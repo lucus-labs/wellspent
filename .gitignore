@@ -1,0 +1,9 @@
+# Personal financial data — never commit
+*.xlsx
+*.xls
+*.csv
+data/
+docs/reference/new-financial-info.md
+
+# OS
+.DS_Store
