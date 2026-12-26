@@ -1,0 +1,62 @@
+geo $trusted_proxy {
+    default 0;
+    ${TRUSTED_PROXY_ENTRIES}
+}
+
+map "$trusted_proxy:$http_x_forwarded_proto" $upstream_proto {
+    default $scheme;
+    ~^1:(https|http)$ $1;
+}
+
+map "$trusted_proxy:$http_x_forwarded_for" $upstream_forwarded_for {
+    default $remote_addr;
+    ~^1:(.+)$ $1;
+}
+
+resolver 127.0.0.11 valid=10s ipv6=off;
+upstream wellspent_api {
+    zone wellspent_api 64k;
+    server api:8000 resolve;
+}
+
+server {
+    listen 80;
+    server_name _;
+    absolute_redirect off;
+
+    ${PREFIX_REDIRECT}
+
+    location = /internal-health {
+        access_log off;
+        return 204;
+    }
+
+    location = ${PUBLIC_PATH}/api {
+        include /etc/nginx/wellspent-proxy.conf;
+    }
+    location ^~ ${PUBLIC_PATH}/api/ {
+        include /etc/nginx/wellspent-proxy.conf;
+    }
+    location = ${PUBLIC_PATH}/health {
+        include /etc/nginx/wellspent-proxy.conf;
+    }
+    location = ${PUBLIC_PATH}/ready {
+        include /etc/nginx/wellspent-proxy.conf;
+    }
+    location = ${PUBLIC_PATH}/docs {
+        include /etc/nginx/wellspent-proxy.conf;
+    }
+    location = ${PUBLIC_PATH}/redoc {
+        include /etc/nginx/wellspent-proxy.conf;
+    }
+    location = ${PUBLIC_PATH}/openapi.json {
+        include /etc/nginx/wellspent-proxy.conf;
+    }
+
+    location ${PUBLIC_PATH}/ {
+        alias /usr/share/nginx/html/;
+        index index.html;
+        sub_filter '<head>' '<head><base href="${PUBLIC_PATH}/">';
+        sub_filter_once on;
+    }
+}

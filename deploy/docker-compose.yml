@@ -7,6 +7,8 @@ services:
       POSTGRES_PASSWORD: wellspent
     volumes:
       - postgres-data:/var/lib/postgresql
+    networks:
+      - data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U wellspent -d wellspent"]
       interval: 5s
@@ -27,13 +29,16 @@ services:
       PGPASSWORD: wellspent
     volumes:
       - ./migrations:/migrations:ro
+    networks:
+      - data
     entrypoint: ["/bin/bash", "-lc"]
     command:
       - psql -v ON_ERROR_STOP=1 -f /migrations/001_initial.sql
 
   api:
     build:
-      context: ../api
+      context: ..
+      dockerfile: api/Dockerfile
     depends_on:
       db:
         condition: service_healthy
@@ -41,8 +46,11 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql://wellspent:wellspent@db:5432/wellspent
-    ports:
-      - "8000:8000"
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
+      FORWARDED_ALLOW_IPS: ${GATEWAY_SUBNET:-172.30.57.0/24}
+    networks:
+      - data
+      - gateway
     healthcheck:
       test:
         [
@@ -58,18 +66,35 @@ services:
 
   web:
     build:
-      context: ../web
+      context: ..
+      dockerfile: web/Dockerfile
     depends_on:
       api:
         condition: service_healthy
+    environment:
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}
     ports:
-      - "8080:80"
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8000}:80"
+    networks:
+      - frontend
+      - gateway
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/internal-health"]
       interval: 5s
       timeout: 5s
       retries: 12
       start_period: 5s
+
+networks:
+  frontend:
+  gateway:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${GATEWAY_SUBNET:-172.30.57.0/24}
+  data:
+    internal: true
 
 volumes:
   postgres-data:

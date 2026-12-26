@@ -9,6 +9,7 @@ docs/reference/new-financial-info.md
 .venv/
 __pycache__/
 *.py[cod]
+.env
 
 # OS
 .DS_Store

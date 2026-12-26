@@ -15,7 +15,7 @@ Build the engine first and prove it against hand-checked cases, then add UI, tra
 ## Architecture
 
 - **Web:** Vue 3 and Vite, shadcn-vue, Tailwind.
-- **BFF and API:** The existing FastAPI app is the backend for frontend (BFF), with Pydantic models and Alembic migrations. The Vue app calls its API through the same origin; the reverse proxy routes web and API requests without exposing a separate browser-facing API origin.
+- **BFF and API:** FastAPI acts as the backend for frontend (BFF), with Pydantic models and Alembic migrations. A separate web container serves Vue and forwards same-origin API requests to FastAPI; any compatible external reverse proxy can route requests to the web container.
 - **Sessions:** FastAPI completes OIDC sign-in and issues an opaque `HttpOnly`, `Secure`, `SameSite` session cookie. Session state and provider tokens stay server-side.
 - **Request security:** Protect state-changing requests against CSRF. Enforce household authorization on every data route; expire sessions according to explicitly configured idle and absolute timeouts, and invalidate server-side state on logout.
 - **Engine:** pure Python package with no web or database imports, so it can be tested alone.

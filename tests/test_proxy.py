@@ -1,0 +1,86 @@
+import asyncio
+
+import pytest
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+from app.main import create_app, public_base_path
+
+
+async def request(app, path: str, *, peer: str, headers: list[tuple[bytes, bytes]]):
+    messages = []
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode("ascii"),
+        "query_string": b"",
+        "root_path": "",
+        "headers": headers,
+        "client": (peer, 12345),
+        "server": ("app", 8000),
+    }
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    await app(scope, receive, send)
+    start = messages[0]
+    return (
+        start["status"],
+        dict(start["headers"]),
+        b"".join(message.get("body", b"") for message in messages[1:]),
+    )
+
+
+@pytest.mark.parametrize("prefix", ["", "/wellspent"])
+def test_api_works_at_public_prefix_without_serving_frontend(prefix: str) -> None:
+    app = create_app(f"https://example.com{prefix}")
+    headers = [(b"host", b"example.com")]
+
+    status, _, body = asyncio.run(request(app, f"{prefix}/", peer="127.0.0.1", headers=headers))
+    assert status == 404
+    status, _, body = asyncio.run(
+        request(app, f"{prefix}/api/health", peer="127.0.0.1", headers=headers)
+    )
+    assert (status, body) == (200, b'{"status":"ok"}')
+
+
+@pytest.mark.parametrize("prefix", ["", "/wellspent"])
+@pytest.mark.parametrize(
+    ("peer", "scheme"),
+    [("192.0.2.10", "https"), ("192.0.2.11", "http")],
+)
+def test_redirect_only_trusts_configured_proxy(
+    prefix: str, peer: str, scheme: str
+) -> None:
+    app = ProxyHeadersMiddleware(
+        create_app(f"https://example.com{prefix}"), trusted_hosts="192.0.2.10"
+    )
+    headers = [
+        (b"host", b"example.com"),
+        (b"x-forwarded-proto", b"https"),
+        (b"x-forwarded-for", b"203.0.113.1"),
+        (b"x-forwarded-host", b"attacker.example"),
+        (b"x-forwarded-prefix", b"/attacker"),
+    ]
+    status, response_headers, _ = asyncio.run(
+        request(app, f"{prefix}/api/health/", peer=peer, headers=headers)
+    )
+    assert status == 307
+    assert response_headers[b"location"] == f"{scheme}://example.com{prefix}/api/health".encode()
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["example.com", "https://user@example.com", "https://example.com/a/../b",
+     "https://example.com/path?query=1", "https://example.com:invalid"],
+)
+def test_invalid_public_base_url_is_rejected(url: str) -> None:
+    with pytest.raises(ValueError, match="PUBLIC_BASE_URL"):
+        public_base_path(url)

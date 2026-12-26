@@ -29,8 +29,8 @@ def test_compose_stack_has_required_services() -> None:
 
 def test_api_has_liveness_and_readiness_endpoints() -> None:
     main = (ROOT / "api" / "app" / "main.py").read_text()
-    assert '@app.get("/health")' in main
-    assert '@app.get("/ready")' in main
+    assert '@app.get("/api/health")' in main
+    assert '@app.get("/api/ready")' in main
     assert "cursor.execute(" in main
 
 

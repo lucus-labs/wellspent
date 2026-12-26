@@ -20,3 +20,5 @@ Use Python 3.14 and Node 26 LTS, then run:
 ```
 
 The build verifies the frontend, Python packages, tax data, tests, and deployment configuration.
+
+For Compose and reverse proxy setup, see [Deployment](deploy/README.md).
