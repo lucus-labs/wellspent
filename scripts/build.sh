@@ -8,21 +8,15 @@ if [ ! -d .venv ]; then
 fi
 
 .venv/bin/python -m pip install --disable-pip-version-check --upgrade pip setuptools wheel
+.venv/bin/python -m pip install --disable-pip-version-check -r requirements.lock
+.venv/bin/python -m pip install --disable-pip-version-check --no-deps \
+  -e ./api -e ./engine -e ./taxdata
 
 echo "Building web..."
 (cd web && npm ci && npm run build)
 
-echo "Building API..."
-(.venv/bin/python -m pip install --disable-pip-version-check -e ./api)
-
-echo "Building engine..."
-(.venv/bin/python -m pip install --disable-pip-version-check -e ./engine)
-
-echo "Building tax data..."
-(.venv/bin/python -m pip install --disable-pip-version-check -e ./taxdata)
-
-echo "Installing test dependencies..."
-.venv/bin/python -m pip install --disable-pip-version-check pytest ruff mypy
+echo "Python dependencies..."
+.venv/bin/python -m pip check
 
 echo "Linting Python..."
 .venv/bin/ruff check . --exclude .venv

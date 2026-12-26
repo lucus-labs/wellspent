@@ -30,8 +30,8 @@ jobs:
       - name: Install Python and web dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ./api -e ./engine -e ./taxdata
-          python -m pip install pytest ruff mypy pip-audit
+          python -m pip install -r requirements.lock
+          python -m pip install --no-deps -e ./api -e ./engine -e ./taxdata
           npm ci --prefix web
 
       - name: Lint Python
@@ -69,7 +69,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ./api -e ./engine -e ./taxdata pytest
+          python -m pip install -r requirements.lock
+          python -m pip install --no-deps -e ./api -e ./engine -e ./taxdata
           npm ci --prefix web
 
       - name: Run tests
@@ -109,7 +110,8 @@ jobs:
       - name: Install Python packages
         run: |
           python -m pip install --upgrade pip pip-audit
-          python -m pip install -e ./api -e ./engine -e ./taxdata
+          python -m pip install -r requirements.lock
+          python -m pip install --no-deps -e ./api -e ./engine -e ./taxdata
 
       - name: Audit Python packages
         run: pip-audit

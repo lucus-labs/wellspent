@@ -11,6 +11,11 @@ def test_required_repository_directories_exist() -> None:
 def test_runtime_versions_are_pinned() -> None:
     assert (ROOT / ".python-version").read_text().strip() == "3.14"
     assert (ROOT / ".nvmrc").read_text().strip() == "26"
+    assert (ROOT / "requirements.in").is_file()
+    assert (ROOT / "requirements.lock").is_file()
+    lock = (ROOT / "requirements.lock").read_text()
+    assert "fastapi==" in lock
+    assert "psycopg==" in lock
 
 
 def test_tax_parameter_years_exist() -> None:
