@@ -37,3 +37,31 @@ def test_api_has_liveness_and_readiness_endpoints() -> None:
 def test_api_readiness_is_used_by_compose() -> None:
     compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
     assert "/ready" in compose
+
+
+def test_configuration_example_and_secret_ignore_rules_exist() -> None:
+    example = (ROOT / ".env.example").read_text()
+    for name in (
+        "PUBLIC_BASE_URL",
+        "POSTGRES_DB",
+        "POSTGRES_USER",
+        "APP_BIND_ADDRESS",
+        "APP_PORT",
+    ):
+        assert f"{name}=" in example
+
+    gitignore = (ROOT / ".gitignore").read_text()
+    assert "*.secret" in gitignore
+    assert "deploy/secrets/" in gitignore
+
+
+def test_compose_supports_config_and_secret_file_settings() -> None:
+    compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
+    for name in (
+        "POSTGRES_DB",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD_FILE",
+        "DATABASE_URL_FILE",
+        "PUBLIC_BASE_URL",
+    ):
+        assert name in compose

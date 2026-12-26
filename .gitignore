@@ -10,6 +10,8 @@ docs/reference/new-financial-info.md
 __pycache__/
 *.py[cod]
 .env
+*.secret
+deploy/secrets/
 
 # OS
 .DS_Store

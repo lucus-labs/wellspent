@@ -1,11 +1,24 @@
 import os
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import psycopg
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+
+def config_value(name: str, default: str | None = None) -> str | None:
+    file_name = os.getenv(f"{name}_FILE")
+    if file_name:
+        try:
+            return Path(file_name).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise RuntimeError(f"{name}_FILE could not be read: {file_name}") from exc
+
+    value = os.getenv(name)
+    return value if value is not None else default
 
 
 def public_base_path(url: str) -> str:
@@ -32,7 +45,7 @@ def public_base_path(url: str) -> str:
 
 
 def database_is_ready() -> bool:
-    database_url = os.getenv("DATABASE_URL")
+    database_url = config_value("DATABASE_URL")
     if not database_url:
         return False
 
@@ -84,4 +97,4 @@ def create_app(base_url: str) -> FastAPI:
     return app
 
 
-app = create_app(os.getenv("PUBLIC_BASE_URL", "http://localhost:8000"))
+app = create_app(config_value("PUBLIC_BASE_URL", "http://localhost:8000") or "http://localhost:8000")

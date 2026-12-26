@@ -20,6 +20,27 @@ Open `http://localhost:8000/`. To configure a public URL and proxy, copy
 docker compose --env-file .env -f deploy/docker-compose.yml up --build
 ```
 
+## Environment and secret configuration
+
+Deployment settings can come from Compose environment variables or from a
+secret file using a matching `_FILE` variable. The API supports
+`PUBLIC_BASE_URL_FILE` and `DATABASE_URL_FILE`; PostgreSQL supports
+`POSTGRES_PASSWORD_FILE`, and the migration job supports `PGPASSWORD_FILE`.
+For example:
+
+```sh
+DATABASE_URL_FILE=/absolute/path/to/database-url.secret
+PUBLIC_BASE_URL=https://example.com/wellspent
+POSTGRES_PASSWORD_FILE=/absolute/path/to/postgres-password.secret
+```
+
+Secret files must contain only the value, without shell quotes. Files ending
+in `.secret` and `deploy/secrets/` are ignored by Git. `_FILE` takes precedence
+over the matching environment variable. The Compose file's database credentials
+are development defaults only and should be replaced for any shared deployment.
+Inside containers, `_FILE` paths must be mounted into the container. The API
+also accepts `DATABASE_URL` directly for Compose-based deployments.
+
 The default published port is `127.0.0.1:8000`. `APP_BIND_ADDRESS` and
 `APP_PORT` can change the host-side binding when needed. A containerized
 proxy can instead join the Compose `frontend` network and connect to `web:80`;

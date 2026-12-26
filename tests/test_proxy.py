@@ -1,9 +1,10 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from app.main import create_app, public_base_path
+from app.main import config_value, create_app, public_base_path
 
 
 async def request(app, path: str, *, peer: str, headers: list[tuple[bytes, bytes]]):
@@ -84,3 +85,21 @@ def test_redirect_only_trusts_configured_proxy(
 def test_invalid_public_base_url_is_rejected(url: str) -> None:
     with pytest.raises(ValueError, match="PUBLIC_BASE_URL"):
         public_base_path(url)
+
+
+def test_config_value_prefers_secret_file(tmp_path: Path, monkeypatch) -> None:
+    secret = tmp_path / "database.secret"
+    secret.write_text("postgresql://secret@db:5432/wellspent\n")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://default@db:5432/wellspent")
+    monkeypatch.setenv("DATABASE_URL_FILE", str(secret))
+
+    assert config_value("DATABASE_URL") == "postgresql://secret@db:5432/wellspent"
+
+
+def test_config_value_reads_environment_and_default(monkeypatch) -> None:
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    monkeypatch.delenv("PUBLIC_BASE_URL_FILE", raising=False)
+
+    assert config_value("PUBLIC_BASE_URL", "http://localhost:8000") == "http://localhost:8000"
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.com")
+    assert config_value("PUBLIC_BASE_URL") == "https://example.com"

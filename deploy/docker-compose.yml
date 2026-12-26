@@ -2,9 +2,10 @@ services:
   db:
     image: postgres:18
     environment:
-      POSTGRES_DB: wellspent
-      POSTGRES_USER: wellspent
-      POSTGRES_PASSWORD: wellspent
+      POSTGRES_DB: ${POSTGRES_DB:-wellspent}
+      POSTGRES_USER: ${POSTGRES_USER:-wellspent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wellspent}
+      POSTGRES_PASSWORD_FILE: ${POSTGRES_PASSWORD_FILE:-}
     volumes:
       - postgres-data:/var/lib/postgresql
     networks:
@@ -24,9 +25,10 @@ services:
     environment:
       PGHOST: db
       PGPORT: "5432"
-      PGDATABASE: wellspent
-      PGUSER: wellspent
-      PGPASSWORD: wellspent
+      PGDATABASE: ${POSTGRES_DB:-wellspent}
+      PGUSER: ${POSTGRES_USER:-wellspent}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-wellspent}
+      PGPASSFILE: ${PGPASSFILE:-}
     volumes:
       - ./migrations:/migrations:ro
     networks:
@@ -45,7 +47,8 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: postgresql://wellspent:wellspent@db:5432/wellspent
+      DATABASE_URL: ${DATABASE_URL:-postgresql://wellspent:wellspent@db:5432/wellspent}
+      DATABASE_URL_FILE: ${DATABASE_URL_FILE:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
       FORWARDED_ALLOW_IPS: ${GATEWAY_SUBNET:-172.30.57.0/24}
     networks:
