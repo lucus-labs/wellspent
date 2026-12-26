@@ -25,3 +25,15 @@ def test_compose_stack_has_required_services() -> None:
     compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
     for service in ("db:", "migrate:", "api:", "web:", "postgres-data:"):
         assert service in compose
+
+
+def test_api_has_liveness_and_readiness_endpoints() -> None:
+    main = (ROOT / "api" / "app" / "main.py").read_text()
+    assert '@app.get("/health")' in main
+    assert '@app.get("/ready")' in main
+    assert "cursor.execute(" in main
+
+
+def test_api_readiness_is_used_by_compose() -> None:
+    compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
+    assert "/ready" in compose
