@@ -25,4 +25,5 @@ ci-check:
 	ruff check . --exclude .venv
 	ruff format --check . --exclude .venv
 	mypy engine/src api/app taxdata/taxdata tests
+	.venv/bin/python scripts/check_engine_boundary.py
 	.venv/bin/python -m pytest tests -q

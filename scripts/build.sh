@@ -31,6 +31,9 @@ echo "Linting Python..."
 echo "Type checking Python..."
 .venv/bin/mypy engine/src api/app taxdata/taxdata tests
 
+echo "Checking engine boundary..."
+.venv/bin/python scripts/check_engine_boundary.py
+
 echo "Running tests..."
 .venv/bin/python -m pytest tests -q
 

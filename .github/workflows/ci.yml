@@ -43,6 +43,9 @@ jobs:
       - name: Type check Python
         run: mypy engine/src api/app taxdata/taxdata tests
 
+      - name: Check engine boundary
+        run: python scripts/check_engine_boundary.py
+
       - name: Build web
         run: npm run build --prefix web
 

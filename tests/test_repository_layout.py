@@ -84,11 +84,39 @@ def test_alembic_migrations_are_configured() -> None:
 
 
 def test_engine_has_no_web_or_database_imports() -> None:
-    engine_files = (ROOT / "engine").rglob("*.py")
-    forbidden = ("fastapi", "sqlalchemy", "psycopg", "alembic", "django")
+    import ast
+    import subprocess
+    import sys
 
-    for path in engine_files:
-        source = path.read_text()
-        for name in forbidden:
-            assert f"import {name}" not in source
-            assert f"from {name}" not in source
+    forbidden = {
+        "fastapi",
+        "sqlalchemy",
+        "psycopg",
+        "psycopg2",
+        "alembic",
+        "django",
+        "flask",
+        "starlette",
+        "sqlite3",
+        "asyncpg",
+    }
+
+    for path in (ROOT / "engine").rglob("*.py"):
+        tree = ast.parse(path.read_text(), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            else:
+                continue
+
+            assert not any(name.split(".", 1)[0] in forbidden for name in names), path
+
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/check_engine_boundary.py")],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
