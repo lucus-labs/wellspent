@@ -19,3 +19,9 @@ def test_tax_parameter_years_exist() -> None:
         year_dir = ROOT / "taxdata" / year
         assert (year_dir / "federal.json").is_file()
         assert (year_dir / "alberta.json").is_file()
+
+
+def test_compose_stack_has_required_services() -> None:
+    compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
+    for service in ("db:", "migrate:", "api:", "web:", "postgres-data:"):
+        assert service in compose

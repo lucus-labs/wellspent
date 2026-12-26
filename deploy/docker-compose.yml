@@ -1,18 +1,75 @@
 services:
   db:
     image: postgres:18
+    environment:
+      POSTGRES_DB: wellspent
+      POSTGRES_USER: wellspent
+      POSTGRES_PASSWORD: wellspent
     volumes:
       - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wellspent -d wellspent"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  migrate:
+    image: postgres:18
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: wellspent
+      PGUSER: wellspent
+      PGPASSWORD: wellspent
+    volumes:
+      - ./migrations:/migrations:ro
+    entrypoint: ["/bin/bash", "-lc"]
+    command:
+      - psql -v ON_ERROR_STOP=1 -f /migrations/001_initial.sql
 
   api:
     build:
       context: ../api
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://wellspent:wellspent@db:5432/wellspent
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
 
   web:
     build:
       context: ../web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
 
 volumes:
   postgres-data:
