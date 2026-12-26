@@ -1,0 +1,8 @@
+pyproject.toml
+app/__init__.py
+app/main.py
+wellspent_api.egg-info/PKG-INFO
+wellspent_api.egg-info/SOURCES.txt
+wellspent_api.egg-info/dependency_links.txt
+wellspent_api.egg-info/requires.txt
+wellspent_api.egg-info/top_level.txt

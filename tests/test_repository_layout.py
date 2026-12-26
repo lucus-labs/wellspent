@@ -1,0 +1,21 @@
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_required_repository_directories_exist() -> None:
+    for name in ("web", "api", "engine", "taxdata", "tests", "deploy"):
+        assert (ROOT / name).is_dir(), name
+
+
+def test_runtime_versions_are_pinned() -> None:
+    assert (ROOT / ".python-version").read_text().strip() == "3.14"
+    assert (ROOT / ".nvmrc").read_text().strip() == "26"
+
+
+def test_tax_parameter_years_exist() -> None:
+    for year in ("2026", "2027"):
+        year_dir = ROOT / "taxdata" / year
+        assert (year_dir / "federal.json").is_file()
+        assert (year_dir / "alberta.json").is_file()

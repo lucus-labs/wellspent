@@ -5,5 +5,10 @@
 data/
 docs/reference/new-financial-info.md
 
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
 # OS
 .DS_Store
