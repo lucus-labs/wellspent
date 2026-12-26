@@ -1,0 +1,118 @@
+# Phased project plan
+
+Build the engine first and prove it against hand-checked cases, then add UI, tracking and optimization. Scope is your household, Alberta, English, with rentals early and the corporation module last.
+
+| Phase | Delivers | Depends on |
+| --- | --- | --- |
+| 0. Design | Skeleton, data model, test cases | None |
+| 1. Engine MVP | Annual projection with tax, benefits and rental | 0 |
+| 2. Planning UI | Scenarios, charts, success rate | 1 |
+| 3. Tracking | Imports, net worth, budget, portfolio | 1, 2 |
+| 4. Optimizer | Ranked retirement strategies | 1, 2; 3 for allocation checkup |
+| 5. Connectors | Optional bank sync | 3 |
+| 6. Corporation | HoldCo/OpCo planning | 1, 4 |
+
+## Architecture
+
+- **Web:** Vue 3 and Vite, shadcn-vue, Tailwind.
+- **BFF and API:** The existing FastAPI app is the backend for frontend (BFF), with Pydantic models and Alembic migrations. The Vue app calls its API through the same origin; the reverse proxy routes web and API requests without exposing a separate browser-facing API origin.
+- **Sessions:** FastAPI completes OIDC sign-in and issues an opaque `HttpOnly`, `Secure`, `SameSite` session cookie. Session state and provider tokens stay server-side.
+- **Request security:** Protect state-changing requests against CSRF. Enforce household authorization on every data route; expire sessions according to explicitly configured idle and absolute timeouts, and invalidate server-side state on logout.
+- **Engine:** pure Python package with no web or database imports, so it can be tested alone.
+- **Data:** Postgres; tax parameters as versioned files by year and province.
+- **Deploy and sign-in:** Docker Compose behind a reverse proxy, OIDC through authentik or another provider.
+
+## Phase 0: Design and foundations
+
+Goal: agree on the data model and the correct answers before writing calculations.
+
+- [ ] Repo layout: web, api, engine, tax data
+- [ ] Compose stack with Postgres, API, web and health checks
+- [ ] Same-origin Vue-to-FastAPI BFF, OIDC sign-in, and household authorization on every data route
+- [ ] Opaque server-backed session cookie, CSRF protection, configured expiry, and logout invalidation
+- [ ] Data model: people, accounts, income, expenses, debts, properties, scenarios
+- [ ] Tax parameter schema and 2026/2027 federal and Alberta files, verified against CRA
+- [ ] 5 reference households calculated by hand, including one with a rental
+
+**Done when:** the stack starts with one command, you can sign in, and the reference cases are signed off.
+
+## Phase 1: Engine MVP and rental property
+
+Goal: an accurate year-by-year projection.
+
+- [ ] Household profile, income and spending phases by age
+- [ ] RRSP/RRIF, TFSA, FHSA, non-registered with ACB, LIRA/LIF, workplace plans
+- [ ] Contribution room, RRIF/LIF minimums and maximums
+- [ ] Debts and mortgages, including renewal rate
+- [ ] Federal and Alberta tax, CPP/CPP2, EI, OAS, GIS, CCB and Alberta benefits
+- [ ] DB pensions and pension splitting
+- [ ] Rental property: ownership share, income, expenses, mortgage interest, optional CCA, recapture, sale and capital gain
+- [ ] Return, inflation and fee assumptions
+- [ ] Estate tax and spousal rollover
+- [ ] Basic input screens and projection table
+
+**Done when:** tax, balances and rental cash flow match the reference cases within a tolerance you set in phase 0.
+
+## Phase 2: Planning UI and scenarios
+
+Goal: compare retirement choices without editing data by hand.
+
+- [ ] Guided input flow that shows only relevant fields
+- [ ] Copy, lock and compare scenarios
+- [ ] Per-year overrides
+- [ ] Home purchase, sale and downsize events
+- [ ] Charts for spending, income, net worth and cash flow Sankey
+- [ ] Historical success rate and Monte Carlo
+- [ ] Lifetime tax, benefits, fees, estate and percent funded
+- [ ] Today’s or future dollars toggle
+
+**Done when:** two retirement ages compare side by side with charts and lifetime totals.
+
+## Phase 3: Tracking and portfolio
+
+Goal: keep the plan fed with real data.
+
+- [ ] CSV/OFX import with duplicate detection, plus manual accounts
+- [ ] Net worth history and plan vs actual
+- [ ] Transaction categories, tags, monthly budget and bills
+- [ ] Holdings, prices, allocation and fee analyzer (pick a price data source)
+- [ ] Debt payoff plan and emergency fund
+- [ ] RESP planner
+- [ ] Rental metrics: cash flow, cap rate, cash-on-cash
+- [ ] Action items, reports, document storage and backups
+
+**Done when:** one month of real data reconciles to your statements and a backup restores cleanly.
+
+## Phase 4: Strategy optimizer
+
+Goal: rank retirement strategies by after-tax outcome.
+
+- [ ] Contribution and withdrawal order across RRSP, TFSA and non-registered
+- [ ] RRSP meltdown targets and RRIF conversion timing
+- [ ] CPP and OAS start ages, GIS maximization, income splitting
+- [ ] Spending levels, cash wedge and survivor scenarios
+- [ ] Rental keep vs sell timing
+- [ ] Target allocation checkup
+
+**Done when:** strategies are ranked by after-tax estate, lifetime spending and success rate, and any result can be saved as a scenario.
+
+## Phase 5: Bank connectors (optional)
+
+Goal: cut manual imports if they become a chore.
+
+- [ ] Plug-in connector interface
+- [ ] Check what a personal app can access from aggregators and at what cost
+- [ ] Encrypted token storage and sync error handling
+
+**Done when:** one institution syncs reliably, with CSV/OFX still working as the fallback.
+
+## Phase 6: Corporation module
+
+Goal: model a corporation alongside the household.
+
+- [ ] HoldCo/OpCo setup, corporate assets, debts, income and expenses
+- [ ] Salary vs dividend scenarios
+- [ ] CDA, RDTOH and GRIP balances
+- [ ] Corporate life insurance, wind-up and share sale
+
+**Done when:** salary and dividend scenarios match hand-checked corporate test cases.
