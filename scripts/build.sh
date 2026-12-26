@@ -22,7 +22,14 @@ echo "Building tax data..."
 (.venv/bin/python -m pip install --disable-pip-version-check -e ./taxdata)
 
 echo "Installing test dependencies..."
-.venv/bin/python -m pip install --disable-pip-version-check pytest
+.venv/bin/python -m pip install --disable-pip-version-check pytest ruff mypy
+
+echo "Linting Python..."
+.venv/bin/ruff check . --exclude .venv
+.venv/bin/ruff format --check . --exclude .venv
+
+echo "Type checking Python..."
+.venv/bin/mypy engine/src api/app taxdata/taxdata tests
 
 echo "Running tests..."
 .venv/bin/python -m pytest tests -q

@@ -4,10 +4,9 @@ Revision ID: 001_initial
 Revises:
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy import inspect
-
 
 revision = "001_initial"
 down_revision = None

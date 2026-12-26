@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -71,9 +70,7 @@ def test_alembic_migrations_are_configured() -> None:
     api_config = (ROOT / "api" / "pyproject.toml").read_text()
     alembic_config = (ROOT / "api" / "alembic.ini").read_text()
     env = (ROOT / "api" / "alembic" / "env.py").read_text()
-    revision = (
-        ROOT / "api" / "alembic" / "versions" / "001_initial.py"
-    ).read_text()
+    revision = (ROOT / "api" / "alembic" / "versions" / "001_initial.py").read_text()
     compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
 
     assert "alembic" in api_config
@@ -84,3 +81,14 @@ def test_alembic_migrations_are_configured() -> None:
     assert "op.create_table" in revision
     assert "op.drop_table" in revision
     assert 'command: ["upgrade", "head"]' in compose
+
+
+def test_engine_has_no_web_or_database_imports() -> None:
+    engine_files = (ROOT / "engine").rglob("*.py")
+    forbidden = ("fastapi", "sqlalchemy", "psycopg", "alembic", "django")
+
+    for path in engine_files:
+        source = path.read_text()
+        for name in forbidden:
+            assert f"import {name}" not in source
+            assert f"from {name}" not in source

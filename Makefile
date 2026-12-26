@@ -1,4 +1,4 @@
-.PHONY: build test web-build api-build engine-build taxdata-build deploy-check
+.PHONY: build test web-build api-build engine-build taxdata-build deploy-check ci-check
 
 build:
 	./scripts/build.sh
@@ -20,3 +20,9 @@ taxdata-build:
 
 deploy-check:
 	docker compose -f deploy/docker-compose.yml config
+
+ci-check:
+	ruff check . --exclude .venv
+	ruff format --check . --exclude .venv
+	mypy engine/src api/app taxdata/taxdata tests
+	.venv/bin/python -m pytest tests -q

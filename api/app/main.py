@@ -40,7 +40,9 @@ def public_base_path(url: str) -> str:
         or not re.fullmatch(r"[A-Za-z0-9._~/-]*", path)
         or any(part in {"", ".", ".."} for part in path.split("/")[1:])
     ):
-        raise ValueError("PUBLIC_BASE_URL must be an HTTP(S) origin with an optional plain path")
+        raise ValueError(
+            "PUBLIC_BASE_URL must be an HTTP(S) origin with an optional plain path"
+        )
     return path
 
 
@@ -50,10 +52,12 @@ def database_is_ready() -> bool:
         return False
 
     try:
-        with psycopg.connect(database_url, connect_timeout=2) as connection:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT 1")
-                cursor.fetchone()
+        with (
+            psycopg.connect(database_url, connect_timeout=2) as connection,
+            connection.cursor() as cursor,
+        ):
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
         return True
     except psycopg.Error:
         return False
@@ -97,4 +101,6 @@ def create_app(base_url: str) -> FastAPI:
     return app
 
 
-app = create_app(config_value("PUBLIC_BASE_URL", "http://localhost:8000") or "http://localhost:8000")
+app = create_app(
+    config_value("PUBLIC_BASE_URL", "http://localhost:8000") or "http://localhost:8000"
+)

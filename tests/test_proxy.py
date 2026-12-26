@@ -1,10 +1,10 @@
 import asyncio
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
-from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-
 from app.main import config_value, create_app, public_base_path
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 
 async def request(app, path: str, *, peer: str, headers: list[tuple[bytes, bytes]]):
@@ -44,7 +44,9 @@ def test_api_works_at_public_prefix_without_serving_frontend(prefix: str) -> Non
     app = create_app(f"https://example.com{prefix}")
     headers = [(b"host", b"example.com")]
 
-    status, _, body = asyncio.run(request(app, f"{prefix}/", peer="127.0.0.1", headers=headers))
+    status, _, body = asyncio.run(
+        request(app, f"{prefix}/", peer="127.0.0.1", headers=headers)
+    )
     assert status == 404
     status, _, body = asyncio.run(
         request(app, f"{prefix}/api/health", peer="127.0.0.1", headers=headers)
@@ -61,7 +63,8 @@ def test_redirect_only_trusts_configured_proxy(
     prefix: str, peer: str, scheme: str
 ) -> None:
     app = ProxyHeadersMiddleware(
-        create_app(f"https://example.com{prefix}"), trusted_hosts="192.0.2.10"
+        cast(Any, create_app(f"https://example.com{prefix}")),
+        trusted_hosts="192.0.2.10",
     )
     headers = [
         (b"host", b"example.com"),
@@ -74,13 +77,21 @@ def test_redirect_only_trusts_configured_proxy(
         request(app, f"{prefix}/api/health/", peer=peer, headers=headers)
     )
     assert status == 307
-    assert response_headers[b"location"] == f"{scheme}://example.com{prefix}/api/health".encode()
+    assert (
+        response_headers[b"location"]
+        == f"{scheme}://example.com{prefix}/api/health".encode()
+    )
 
 
 @pytest.mark.parametrize(
     "url",
-    ["example.com", "https://user@example.com", "https://example.com/a/../b",
-     "https://example.com/path?query=1", "https://example.com:invalid"],
+    [
+        "example.com",
+        "https://user@example.com",
+        "https://example.com/a/../b",
+        "https://example.com/path?query=1",
+        "https://example.com:invalid",
+    ],
 )
 def test_invalid_public_base_url_is_rejected(url: str) -> None:
     with pytest.raises(ValueError, match="PUBLIC_BASE_URL"):
@@ -100,6 +111,9 @@ def test_config_value_reads_environment_and_default(monkeypatch) -> None:
     monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
     monkeypatch.delenv("PUBLIC_BASE_URL_FILE", raising=False)
 
-    assert config_value("PUBLIC_BASE_URL", "http://localhost:8000") == "http://localhost:8000"
+    assert (
+        config_value("PUBLIC_BASE_URL", "http://localhost:8000")
+        == "http://localhost:8000"
+    )
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.com")
     assert config_value("PUBLIC_BASE_URL") == "https://example.com"
