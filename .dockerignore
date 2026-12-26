@@ -2,6 +2,14 @@
 !api/
 api/*
 !api/pyproject.toml
+!api/alembic.ini
+!api/alembic/
+api/alembic/*
+!api/alembic/*.py
+!api/alembic/*.mako
+!api/alembic/versions/
+api/alembic/versions/*
+!api/alembic/versions/*.py
 !api/app/
 api/app/*
 !api/app/*.py

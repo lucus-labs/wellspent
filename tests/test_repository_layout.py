@@ -65,3 +65,22 @@ def test_compose_supports_config_and_secret_file_settings() -> None:
         "PUBLIC_BASE_URL",
     ):
         assert name in compose
+
+
+def test_alembic_migrations_are_configured() -> None:
+    api_config = (ROOT / "api" / "pyproject.toml").read_text()
+    alembic_config = (ROOT / "api" / "alembic.ini").read_text()
+    env = (ROOT / "api" / "alembic" / "env.py").read_text()
+    revision = (
+        ROOT / "api" / "alembic" / "versions" / "001_initial.py"
+    ).read_text()
+    compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
+
+    assert "alembic" in api_config
+    assert "script_location" in alembic_config
+    assert "DATABASE_URL_FILE" in env
+    assert 'revision = "001_initial"' in revision
+    assert "down_revision = None" in revision
+    assert "op.create_table" in revision
+    assert "op.drop_table" in revision
+    assert 'command: ["upgrade", "head"]' in compose

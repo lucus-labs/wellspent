@@ -18,24 +18,19 @@ services:
       start_period: 5s
 
   migrate:
-    image: postgres:18
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
     depends_on:
       db:
         condition: service_healthy
     environment:
-      PGHOST: db
-      PGPORT: "5432"
-      PGDATABASE: ${POSTGRES_DB:-wellspent}
-      PGUSER: ${POSTGRES_USER:-wellspent}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-wellspent}
-      PGPASSFILE: ${PGPASSFILE:-}
-    volumes:
-      - ./migrations:/migrations:ro
+      DATABASE_URL: ${DATABASE_URL:-postgresql://wellspent:wellspent@db:5432/wellspent}
+      DATABASE_URL_FILE: ${DATABASE_URL_FILE:-}
     networks:
       - data
-    entrypoint: ["/bin/bash", "-lc"]
-    command:
-      - psql -v ON_ERROR_STOP=1 -f /migrations/001_initial.sql
+    entrypoint: ["alembic", "-c", "/app/alembic.ini"]
+    command: ["upgrade", "head"]
 
   api:
     build:
