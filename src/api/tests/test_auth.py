@@ -3,14 +3,15 @@ import subprocess
 import sys
 import time
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
 import psycopg
 import pytest
-from app import bootstrap
+from app import auth, bootstrap
 from app.main import create_app
 from app.security import PASSWORD_HASHER, client_bucket, hash_password
 from argon2 import PasswordHasher
@@ -928,3 +929,115 @@ def test_local_session_ends_when_local_sign_in_is_disabled(auth_env, monkeypatch
         "wellspent_session", cookie, domain="example.test", path=f"{PREFIX}/"
     )
     assert restarted.get(f"{PREFIX}/api/auth/session").status_code == 401
+
+
+def run_once_after(monkeypatch, name: str, action: Callable[[], object]) -> None:
+    """Run an action between a sign-in's credential check and its session insert."""
+    original = getattr(auth, name)
+    pending = [action]
+
+    def wrapper(*args):
+        result = original(*args)
+        if pending:
+            pending.pop()()
+        return result
+
+    monkeypatch.setattr(auth, name, wrapper)
+
+
+def change_password(client: TestClient, new_password: str) -> None:
+    response = client.post(
+        f"{PREFIX}/api/auth/password",
+        headers=session_headers(client),
+        json={"current_password": PASSWORD, "new_password": new_password},
+    )
+    assert response.status_code == 200, response.text
+
+
+def wait_until_blocked(database_url: str, request: Future) -> None:
+    """Wait until the request finishes or its database session waits on a lock."""
+    deadline = time.monotonic() + 30
+    while not request.done() and not query(
+        database_url,
+        """SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+           AND cardinality(pg_blocking_pids(pid)) > 0""",
+    ):
+        assert time.monotonic() < deadline, "Request neither finished nor blocked"
+        time.sleep(0.01)
+
+
+def test_password_change_after_login_check_prevents_session(auth_env, monkeypatch):
+    client, database_url, _ = auth_env
+    signin(client)
+    new_password = f"{PASSWORD} two"
+    run_once_after(
+        monkeypatch, "verify_password", lambda: change_password(client, new_password)
+    )
+    late = new_client(client.app)
+    response = local_signin(late, "admin")
+    assert late.get(f"{PREFIX}/api/auth/session").status_code == 401
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid username or password"}
+    assert not query(database_url, "SELECT 1 FROM auth_session")
+    assert local_signin(late, "admin", new_password).status_code == 200
+
+
+def test_login_waits_for_password_change_in_progress(auth_env, monkeypatch):
+    client, database_url, _ = auth_env
+    signin(client)
+    late = new_client(client.app)
+    original = auth.validated_password
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        logins = []
+
+        def start_login_while_row_is_locked(password, username):
+            logins.append(executor.submit(local_signin, late, "admin"))
+            wait_until_blocked(database_url, logins[0])
+            return original(password, username)
+
+        monkeypatch.setattr(auth, "validated_password", start_login_while_row_is_locked)
+        change_password(client, f"{PASSWORD} two")
+        response = logins[0].result(timeout=30)
+    assert late.get(f"{PREFIX}/api/auth/session").status_code == 401
+    assert response.status_code == 401
+    assert not query(database_url, "SELECT 1 FROM auth_session")
+
+
+def test_concurrent_hash_upgrade_does_not_reject_login(auth_env, monkeypatch):
+    client, database_url, _ = auth_env
+    upgraded = PASSWORD_HASHER.hash(PASSWORD)
+    run_once_after(
+        monkeypatch,
+        "verify_password",
+        lambda: query(database_url, "UPDATE app_user SET password_hash = %s", upgraded),
+    )
+    assert local_signin(client, "admin").status_code == 200
+    assert client.get(f"{PREFIX}/api/auth/session").status_code == 200
+
+
+def test_unlink_after_identity_match_prevents_session(
+    auth_env, identity_provider, monkeypatch
+):
+    client, database_url, _ = auth_env
+    signin(client)
+    member_id = add_member(client, email="member@example.test")
+    identity_provider.update(
+        sub="member-sub", email="member@example.test", email_verified=True
+    )
+
+    def unlink():
+        response = client.post(
+            f"{PREFIX}/api/admin/users/{member_id}/identities/unlink",
+            headers=session_headers(client),
+            json={"issuer": ISSUER, "subject": "member-sub"},
+        )
+        assert response.status_code == 200, response.text
+
+    run_once_after(monkeypatch, "match_identity", unlink)
+    member = new_client(client.app)
+    outcome = oidc_flow(member)
+    assert member.get(f"{PREFIX}/api/auth/session").status_code == 401
+    assert outcome == "auth_error=not_authorized"
+    assert not query(
+        database_url, "SELECT 1 FROM auth_session WHERE user_id = %s", member_id
+    )
