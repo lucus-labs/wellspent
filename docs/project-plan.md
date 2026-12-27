@@ -122,3 +122,5 @@ Goal: model a corporation alongside the household.
 - [ ] Corporate life insurance, wind-up and share sale
 
 **Done when:** salary and dividend scenarios match hand-checked corporate test cases.
+
+<!-- Factory gate test line. Not for merging. -->
