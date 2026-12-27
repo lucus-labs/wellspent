@@ -16,11 +16,13 @@ Build the engine first and prove it against hand-checked cases, then add UI, tra
 
 - **Web:** Vue 3 and Vite, shadcn-vue, Tailwind.
 - **BFF and API:** FastAPI acts as the backend for frontend (BFF), with Pydantic models and Alembic migrations. A separate web container serves Vue and forwards same-origin API requests to FastAPI; any compatible external reverse proxy can route requests to the web container.
-- **Sessions:** FastAPI completes OIDC sign-in and issues an opaque `HttpOnly`, `Secure`, `SameSite` session cookie. Session state and provider tokens stay server-side.
-- **Request security:** Protect state-changing requests against CSRF. Enforce household authorization on every data route; expire sessions according to explicitly configured idle and absolute timeouts, and invalidate server-side state on logout.
+- **Authentication:** FastAPI supports configurable local-only, OIDC-only, or both modes and performs OIDC sign-in through authentik or another provider. Local users are administrator-provisioned; local password MFA is not provided in Phase 0.
+- **Identity linking:** A trusted OIDC issuer may auto-match a provider-verified email to one unique, administrator-verified email on an active household account. Ambiguous, unverified or conflicting identities require separate administrator-approved linking, which proves issuer/subject control before approval and never merges accounts.
+- **Sessions:** FastAPI issues an opaque `HttpOnly`, `Secure`, `SameSite` session cookie. Session state and provider tokens stay server-side.
+- **Request security:** Protect state-changing requests against CSRF. Recheck account status and enforce household authorization on every data route; expire sessions according to explicitly configured idle and absolute timeouts, and invalidate server-side state on logout or relevant account changes. Sensitive administrator operations require reauthentication within five minutes. OIDC operations persist validated `auth_time` in server session state and derive the deadline from it, not session issuance time; future timestamps are limited to 30 seconds of clock skew and clamped, while timestamps older than 30 seconds are rejected at sign-in.
 - **Engine:** pure Python package with no web or database imports, so it can be tested alone.
 - **Data:** Postgres; tax parameters as versioned files by year and province.
-- **Deploy and sign-in:** Docker Compose behind a reverse proxy, OIDC through authentik or another provider.
+- **Deploy and sign-in:** Docker Compose behind a reverse proxy with HTTPS. Keep the database and migration job private and the API unpublished. Local sign-in and local MFA risk must be documented; OIDC MFA remains at the identity provider.
 
 ## Phase 0: Design and foundations
 
@@ -28,13 +30,16 @@ Goal: agree on the data model and the correct answers before writing calculation
 
 - [ ] Repo layout: web, api, engine, tax data
 - [ ] Compose stack with Postgres, API, web and health checks
-- [ ] Same-origin Vue-to-FastAPI BFF, OIDC sign-in, and household authorization on every data route
+- [ ] Same-origin Vue-to-FastAPI BFF with configurable local-only, OIDC-only, or both sign-in
+- [ ] Verified-email auto-matching and separate administrator-approved OIDC linking
+- [ ] One-household authorization rechecked on every data route
 - [ ] Opaque server-backed session cookie, CSRF protection, configured expiry, and logout invalidation
+- [ ] Private database and migration network isolation; no Phase 0 backup implementation
 - [ ] Data model: people, accounts, income, expenses, debts, properties, scenarios
 - [ ] Tax parameter schema and 2026/2027 federal and Alberta files, verified against CRA
 - [ ] 5 reference households calculated by hand, including one with a rental
 
-**Done when:** the stack starts with one command, you can sign in, and the reference cases are signed off.
+**Done when:** the stack starts with one command, the configured sign-in modes pass their acceptance checks, household authorization is enforced, database isolation is verified, and the reference cases are signed off. Encrypted backup/restore remains a separate, unscheduled feature with a specification at [`docs/encrypted-backup-restore.md`](encrypted-backup-restore.md).
 
 ## Phase 1: Engine MVP and rental property
 
@@ -79,9 +84,10 @@ Goal: keep the plan fed with real data.
 - [ ] Debt payoff plan and emergency fund
 - [ ] RESP planner
 - [ ] Rental metrics: cash flow, cap rate, cash-on-cash
-- [ ] Action items, reports, document storage and backups
+- [ ] Action items, reports and document storage
+- [ ] Encrypted backup/restore integration only after the separately prioritized feature spec is scheduled
 
-**Done when:** one month of real data reconciles to your statements and a backup restores cleanly.
+**Done when:** one month of real data reconciles to your statements. A backup/restore milestone will be defined separately rather than inferred from this phase.
 
 ## Phase 4: Strategy optimizer
 

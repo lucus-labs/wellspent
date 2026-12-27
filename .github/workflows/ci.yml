@@ -46,12 +46,29 @@ jobs:
       - name: Check engine boundary
         run: python scripts/check_engine_boundary.py
 
+      - name: Test web
+        run: npm run test:run --prefix web
+
       - name: Build web
         run: npm run build --prefix web
 
   tests:
     name: Tests and Compose
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: wellspent_test
+          POSTGRES_USER: wellspent_test
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wellspent_test -d wellspent_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -74,10 +91,22 @@ jobs:
           npm ci --prefix web
 
       - name: Run tests
+        env:
+          TEST_DATABASE_URL: postgresql://wellspent_test:test-only@localhost:5432/wellspent_test
         run: python -m pytest tests -q
 
       - name: Validate Compose
         run: docker compose -f deploy/docker-compose.yml config
+
+      - name: Start the stack
+        run: docker compose -f deploy/docker-compose.yml up --build -d --wait --wait-timeout 240
+
+      - name: Check network isolation
+        run: ./scripts/check_network_isolation.sh -f deploy/docker-compose.yml
+
+      - name: Show stack logs on failure
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml logs --no-color
 
   images:
     name: Build container images

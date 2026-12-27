@@ -1,0 +1,10 @@
+services:
+  api:
+    environment:
+      OIDC_BOOTSTRAP_FILE: /run/secrets/oidc_bootstrap
+    secrets:
+      - oidc_bootstrap
+
+secrets:
+  oidc_bootstrap:
+    file: ./secrets/oidc-bootstrap.json

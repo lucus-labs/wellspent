@@ -20,5 +20,20 @@ Use Python 3.14 and Node 26 LTS, then run:
 ```
 
 The build verifies the frontend, Python packages, tax data, tests, and deployment configuration.
+PostgreSQL-backed authentication tests require `TEST_DATABASE_URL` pointing to
+a disposable PostgreSQL database whose user can create schemas. Without it,
+those tests are skipped; CI supplies a test database.
 
 For Compose and reverse proxy setup, see [Deployment](deploy/README.md).
+
+## Frontend development
+
+The Vue frontend uses Tailwind CSS and shadcn-vue components in
+`web/src/components/ui/`. Run its component tests and build with:
+
+```sh
+cd web
+npm ci
+npm run test:run
+npm run build
+```

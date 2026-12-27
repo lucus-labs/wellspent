@@ -25,7 +25,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://wellspent:wellspent@db:5432/wellspent}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-wellspent}:${POSTGRES_PASSWORD:-wellspent}@db:5432/${POSTGRES_DB:-wellspent}}
       DATABASE_URL_FILE: ${DATABASE_URL_FILE:-}
     networks:
       - data
@@ -42,13 +42,25 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://wellspent:wellspent@db:5432/wellspent}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-wellspent}:${POSTGRES_PASSWORD:-wellspent}@db:5432/${POSTGRES_DB:-wellspent}}
       DATABASE_URL_FILE: ${DATABASE_URL_FILE:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
       FORWARDED_ALLOW_IPS: ${GATEWAY_SUBNET:-172.30.57.0/24}
+      AUTH_MODE: ${AUTH_MODE:-disabled}
+      AUTH_CSRF_SECRET: ${AUTH_CSRF_SECRET:-}
+      AUTH_CSRF_SECRET_FILE: ${AUTH_CSRF_SECRET_FILE:-}
+      AUTH_IDLE_SECONDS: ${AUTH_IDLE_SECONDS:-1800}
+      AUTH_ABSOLUTE_SECONDS: ${AUTH_ABSOLUTE_SECONDS:-43200}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_CLIENT_SECRET_FILE: ${OIDC_CLIENT_SECRET_FILE:-}
+      OIDC_CA_FILE: ${OIDC_CA_FILE:-}
+      OIDC_BOOTSTRAP_FILE: ${OIDC_BOOTSTRAP_FILE:-}
     networks:
       - data
       - gateway
+      - api-egress
     healthcheck:
       test:
         [
@@ -93,6 +105,7 @@ networks:
         - subnet: ${GATEWAY_SUBNET:-172.30.57.0/24}
   data:
     internal: true
+  api-egress:
 
 volumes:
   postgres-data:

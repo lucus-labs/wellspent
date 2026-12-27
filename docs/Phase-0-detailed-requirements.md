@@ -18,22 +18,35 @@ Phase 0 delivers a running skeleton, an agreed data model and five hand-checked 
 
 ## Sign-in and security
 
-The existing FastAPI app is the backend for frontend (BFF): it handles OIDC and serves the browser-facing API for Vue through the same origin. The reverse proxy routes Vue and API requests under that origin. The browser holds only an opaque session cookie; session state and provider tokens stay server-side. This is the backend-for-frontend pattern described in [RFC 10017](https://datatracker.ietf.org/doc/rfc10017/).
+Phase 0 is to add the security boundary described below; these requirements do not describe an existing implementation. The FastAPI app is the backend for frontend (BFF): it handles configured local and/or OIDC authentication and serves the browser-facing API for Vue through the same origin. The reverse proxy routes Vue and API requests under that origin. The browser holds only an opaque session cookie; session state and provider tokens stay server-side. This is the backend-for-frontend pattern described in [RFC 10017](https://datatracker.ietf.org/doc/rfc10017/).
 
 | ID | Requirement | Accepted when |
 | --- | --- | --- |
-| SEC-1 | OIDC authorization code flow with PKCE, FastAPI as confidential client | Works with authentik; only issuer, client ID and secret change per provider |
+| SEC-1 | Support administrator-configured local-only, OIDC-only, or both authentication modes. OIDC uses authorization code flow with PKCE and FastAPI as a confidential client. OIDC sign-in requests authentication no more than 30 seconds old (`max_age=30`) and requires a validated, signed `auth_time` claim. A claimed authentication time must be no more than 30 seconds old and no more than 30 seconds in the future; future timestamps are clamped to server current time for reauthentication accounting. Local users are administrator-provisioned; public registration and self-service email reset are out of scope. HTTPS is required, including for local sign-in, with Secure cookies and no insecure development bypass. | Startup rejects invalid mode/configuration combinations. Automated tests cover all three modes and reject missing, stale or excess-future `auth_time`; an actual authentik deployment proves OIDC interoperability |
 | SEC-2 | Vue calls the FastAPI BFF through the same origin; the browser-facing API is not exposed on a separate origin | Browser requests use the app origin and reverse-proxy routing |
 | SEC-3 | Session cookie is opaque and HttpOnly, Secure and SameSite; session state and provider tokens are stored server-side | No OIDC tokens or session data are exposed to browser scripts or stored in browser storage; the browser holds only the opaque cookie identifier |
 | SEC-4 | Protect state-changing requests against CSRF | Automated tests show a request without valid CSRF protection is rejected |
-| SEC-5 | Allow-list users or an IdP group and authorize access to the household on every data route | Unlisted accounts and requests outside the authorized household are rejected |
+| SEC-5 | Maintain one configured household with explicit account membership and authorization. Admit a previously authorized OIDC identity by stable `(issuer, subject)` or use only the approved verified-email rule for an existing authorized account. Recheck account status, membership and household authorization on every data request. Administrators create and disable local users, establish and verify matching emails, and approve explicit identity links. | Unlisted accounts, mismatches, inactive accounts and requests outside the authorized household are rejected. Authorization tests cover every route and use a genuine household-scoped endpoint |
 | SEC-6 | Define and enforce both idle and absolute session expiry | Automated tests show idle and maximum-lifetime expiration reject the session |
 | SEC-7 | Logout invalidates server-side session state and expires the browser cookie | The logged-out cookie cannot be used to access an authenticated route |
-| SEC-8 | Every data API route requires an authenticated session and household authorization; only documented health and OIDC flow routes are public | Automated tests cover every route and its authorization requirements |
+| SEC-8 | Every data API route requires an authenticated session and household authorization; only explicitly documented health/readiness and necessary authentication-flow routes are public | Automated tests cover route inventory and authorization requirements, including fail-closed behavior for future routes |
 | SEC-9 | No SIN or bank account numbers stored; no financial values in logs | Schema and log review pass |
-| SEC-10 | Database not exposed outside the Compose network; encrypted backups | Restore test passes |
+| SEC-10A | The database and migration job are private; only the BFF has a private database connection, and the BFF's dedicated OIDC egress network is isolated from Postgres and the untrusted host network. | Compose inspection and network tests confirm database isolation and that no API container port or untrusted proxy container has private database access |
+| SEC-10B | Encrypted backup and restore is moved to the independently prioritized feature specification in [`encrypted-backup-restore.md`](encrypted-backup-restore.md); it is not an acceptance requirement for Phase 0. | The standalone feature has unresolved destination/key decisions and explicit acceptance criteria, while Phase 0 remains limited to database isolation |
 
-MFA stays in the identity provider.
+OIDC identity linking is deliberately strict:
+
+- The stable identity key is `(issuer, subject)`, and one key may belong to at most one account.
+- Automatic matching is an exception, not a general email lookup: a newly authenticated identity from the configured trusted issuer may be linked only when the provider supplies `email_verified=true`, the canonicalized email uniquely matches the administrator-verified email of an active, household-authorized account, and no account conflict exists.
+- Missing or unverified email claims, ambiguous matches, inactive accounts, existing identities and provider/account conflicts require administrator resolution and never automatically merge accounts.
+- Administrators establish and verify account matching emails; an IdP claim alone cannot create or change that trusted address. IdP email reassignment or provider verification mistakes can make automatic matching unsafe, so trustworthy provider verification policies are mandatory and this risk must be documented.
+- Explicit linking keeps proof of identity control separate from approval: the person proves control of an issuer/subject, that proof remains unprivileged until an administrator approves the exact issuer/subject for the selected account, and the transaction is expiring and single-use.
+
+Privileged administrator operations require recent authentication. Sensitive account, password, email-verification and linking operations have a five-minute reauthentication bound. OIDC authorization must provide a signed `auth_time` claim from the validated ID token and persist the validated authentication time in server-side session state. The deadline is derived from that persisted, clamped authentication time, never from session issuance time: session issuance must not extend the remaining reauthentication window. Future timestamps are accepted only within 30 seconds of server current time and are clamped to current time. Timestamps older than 30 seconds are rejected at sign-in. Local reauthentication is also required for sensitive operations under the same five-minute bound.
+
+Local credentials do not add MFA in this phase. That creates a higher account-takeover risk than IdP-backed MFA and must be treated as a limitation: strong, maintained password hashing and throttling are required, while MFA remains at the identity provider for OIDC users. Administrators reset local passwords; users change their own. The product must disclose this local-MFA risk in deployment and sign-in documentation.
+
+Initial administrator bootstrap is one-time and transactional. Local deployment may use a secure password CLI input. An OIDC-only deployment may use a mounted Docker secret containing configured issuer and subject, consumed once and never allowed to recreate or override an administrator after bootstrap. Operators must remove the mount/secret after confirmation.
 
 ## Data model
 
@@ -88,7 +101,10 @@ These are the answer key for Phase 1. Use made-up figures, so no real financial 
 ## Exit checklist
 
 - [ ] Stack starts with one command behind your proxy
-- [ ] Sign-in works and unlisted users are refused
+- [ ] Configured local, OIDC, or both sign-in works and unlisted users are refused
+- [ ] Verified-email matching and explicit administrator linking work only under the required rules
+- [ ] One household authorizes every data route and session expiry/revocation is enforced
+- [ ] Database isolation passes; encrypted backup/restore remains separately unimplemented
 - [ ] First migration creates the data model
 - [ ] 2026 and 2027 parameter files verified
 - [ ] Five reference cases signed off
@@ -97,5 +113,5 @@ These are the answer key for Phase 1. Use made-up figures, so no real financial 
 ## Open decisions
 
 - [ ] Git host and CI runner: Github, Actions
-- [ ] Where do encrypted backups go?
+- [ ] Backup destination, key management and schedule: deferred to `encrypted-backup-restore.md`
 - [ ] Component library for Vue? shadcn-vue, tailwind

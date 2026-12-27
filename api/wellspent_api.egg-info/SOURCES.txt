@@ -1,6 +1,10 @@
 pyproject.toml
 app/__init__.py
+app/auth.py
+app/bootstrap.py
 app/main.py
+app/oidc.py
+app/security.py
 wellspent_api.egg-info/PKG-INFO
 wellspent_api.egg-info/SOURCES.txt
 wellspent_api.egg-info/dependency_links.txt

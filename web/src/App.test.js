@@ -1,0 +1,154 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import App from './App.vue'
+import { apiRequest, getCsrfToken, getJson } from './authClient.js'
+
+vi.mock('./authClient.js', () => ({
+  apiRequest: vi.fn(),
+  getJson: vi.fn(),
+  getCsrfToken: vi.fn(),
+  takeCallbackResult: () => ({ error: '', notice: '' }),
+  errorMessage: (error) => error.message,
+}))
+
+const administrator = { id: 'admin', username: 'admin', is_admin: true, active: true, identities: [] }
+const member = { id: 'member', username: 'member', is_admin: false, active: true, identities: [] }
+
+function button(wrapper, text) {
+  const found = wrapper.findAll('button').find((item) => item.text().trim() === text)
+  expect(found, `button ${text}`).toBeDefined()
+  return found
+}
+
+beforeEach(() => {
+  getJson.mockImplementation(async (path) => {
+    if (path === 'api/auth/config') return { local: true, oidc: true }
+    if (path === 'api/auth/session') return { user: administrator, csrf_token: 'csrf-token' }
+    if (path === 'api/admin/users') return [administrator, member]
+    if (path === 'api/admin/link-requests') return []
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  apiRequest.mockResolvedValue(null)
+})
+
+afterEach(() => vi.clearAllMocks())
+
+it('navigates to administration and resets a user password with CSRF protection', async () => {
+  const wrapper = mount(App)
+  await flushPromises()
+  await button(wrapper, 'Administration').trigger('click')
+  await flushPromises()
+  const memberRow = wrapper.findAll('tr').find((row) => row.text().includes('member'))
+  await button(memberRow, 'Reset password').trigger('click')
+  await wrapper.get('#reset-password').setValue('temporary-password')
+  await wrapper.get('form[aria-labelledby="reset-title"]').trigger('submit')
+  await flushPromises()
+  expect(apiRequest).toHaveBeenCalledWith('api/admin/users/member/reset', {
+    method: 'POST',
+    body: { password: 'temporary-password' },
+    csrfToken: 'csrf-token',
+  })
+  expect(wrapper.text()).toContain('A temporary password was set for member.')
+  await button(wrapper, 'Account').trigger('click')
+  expect(wrapper.text()).toContain('Change password')
+  wrapper.unmount()
+})
+
+it('returns to sign-in if an administrator request finds an expired session', async () => {
+  getJson.mockImplementation(async (path) => {
+    if (path === 'api/auth/config') return { local: true, oidc: false }
+    if (path === 'api/auth/session') return { user: administrator, csrf_token: 'csrf-token' }
+    throw Object.assign(new Error('Unauthorized'), { status: 401 })
+  })
+  const wrapper = mount(App)
+  await flushPromises()
+  await button(wrapper, 'Administration').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Your session has expired.')
+  expect(wrapper.get('input[name="username"]').exists()).toBe(true)
+  wrapper.unmount()
+})
+
+it('submits the administrator checkbox value when creating an account', async () => {
+  const wrapper = mount(App, { attachTo: document.body })
+  await flushPromises()
+  await button(wrapper, 'Administration').trigger('click')
+  await flushPromises()
+  await wrapper.get('#create-username').setValue('new-user')
+  await wrapper.get('#create-email').setValue('new@example.com')
+  await wrapper.get('#create-password').setValue('a-secure-password')
+  await wrapper.get('#create-admin').trigger('click')
+  await wrapper.get('form[aria-labelledby="create-user-title"]').trigger('submit')
+  await flushPromises()
+  expect(apiRequest).toHaveBeenCalledWith('api/admin/users', {
+    method: 'POST',
+    body: {
+      username: 'new-user',
+      email: 'new@example.com',
+      password: 'a-secure-password',
+      is_admin: true,
+    },
+    csrfToken: 'csrf-token',
+  })
+  wrapper.unmount()
+})
+
+it('links the account selected in the native select', async () => {
+  getJson.mockImplementation(async (path) => {
+    if (path === 'api/auth/config') return { local: true, oidc: true }
+    if (path === 'api/auth/session') return { user: administrator, csrf_token: 'csrf-token' }
+    if (path === 'api/admin/users') return [administrator, member]
+    if (path === 'api/admin/link-requests') return [{ id: 'request', issuer: 'issuer', subject: 'subject' }]
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  const wrapper = mount(App)
+  await flushPromises()
+  await button(wrapper, 'Administration').trigger('click')
+  await flushPromises()
+  await wrapper.get('#link-request').setValue('member')
+  await wrapper.get('form:has(#link-request)').trigger('submit')
+  await flushPromises()
+  expect(apiRequest).toHaveBeenCalledWith('api/admin/link-requests/request/approve', {
+    method: 'POST',
+    body: { user_id: 'member' },
+    csrfToken: 'csrf-token',
+  })
+  wrapper.unmount()
+})
+
+it('does not show results from an administrator request completed after sign-out', async () => {
+  let resolveUsers
+  let sessionReads = 0
+  let userReads = 0
+  getCsrfToken.mockResolvedValue('login-token')
+  getJson.mockImplementation(async (path) => {
+    if (path === 'api/auth/config') return { local: true, oidc: false }
+    if (path === 'api/auth/session') {
+      sessionReads += 1
+      return { user: { ...administrator, username: sessionReads === 1 ? 'First' : 'Second' }, csrf_token: 'csrf-token' }
+    }
+    if (path === 'api/admin/users') {
+      userReads += 1
+      if (userReads === 1) return new Promise((resolve) => { resolveUsers = resolve })
+      throw new Error('Could not load accounts')
+    }
+    if (path === 'api/admin/link-requests') return []
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  const wrapper = mount(App)
+  await flushPromises()
+  await button(wrapper, 'Administration').trigger('click')
+  await button(wrapper, 'Sign out').trigger('click')
+  await flushPromises()
+  resolveUsers([member])
+  await flushPromises()
+  await wrapper.get('input[name="username"]').setValue('Second')
+  await wrapper.get('input[name="password"]').setValue('password')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  await button(wrapper, 'Administration').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Could not load accounts')
+  expect(wrapper.text()).not.toContain('member')
+  wrapper.unmount()
+})

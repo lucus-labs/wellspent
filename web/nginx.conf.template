@@ -23,6 +23,7 @@ server {
     listen 80;
     server_name _;
     absolute_redirect off;
+    access_log off;
 
     ${PREFIX_REDIRECT}
 
