@@ -16,7 +16,7 @@ admission and pull-request checks are in
 ## Scope and ticket format
 
 The global allowlist is `web/src/**`, `api/**`, `engine/**`, `docs/**`, and
-`tests/**`. The work-item paths must be narrower than both the global allowlist
+`tests/**`, and `src/web/**`, `src/api/**`, `src/engine/**`, `src/taxdata/**`. The work-item paths must be narrower than both the global allowlist
 and its approved parent goal. Changes to `.github/**`, `scripts/**`,
 `taxdata/**`, `deploy/**`, dependency manifests/lockfiles, secrets, and runtime
 configuration are excluded from autonomous assignments.
