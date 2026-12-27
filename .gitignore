@@ -1,7 +1,17 @@
 # Personal financial data — never commit
 *.xlsx
 *.xls
+*.xlsm
+*.xlsb
+*.ods
+*.numbers
 *.csv
+*.tsv
+*.qbo
+*.ofx
+*.qfx
+*.qif
+*.pdf
 data/
 docs/reference/new-financial-info.md
 
