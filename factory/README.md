@@ -139,3 +139,5 @@ possible, otherwise a line in `AGENTS.md`. Record it here.
 | Date | What went wrong twice | Rule added |
 |---|---|---|
 | | | |
+
+<!-- Factory gate test line. Not for merging. -->
