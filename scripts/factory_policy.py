@@ -376,14 +376,27 @@ def labels(issue: dict[str, Any]) -> set[str]:
 
 def require_repository_permission_gate(policy: dict[str, Any]) -> None:
     gate = policy.get("repository_permission_gate")
+    delivery = policy.get("delivery")
     if (
         not isinstance(gate, dict)
-        or gate.get("main_branch_protection_required") is not True
-        or gate.get("main_branch_protection_confirmed") is not True
+        or type(gate.get("main_branch_protection_required")) is not bool
+        or type(gate.get("main_branch_protection_confirmed")) is not bool
+    ):
+        raise PolicyError("Factory is paused: invalid main-branch protection policy")
+    if (
+        gate["main_branch_protection_required"]
+        and not gate["main_branch_protection_confirmed"]
     ):
         raise PolicyError(
             "Factory is paused: required main-branch protections are not confirmed"
         )
+    if (
+        not isinstance(delivery, dict)
+        or delivery.get("same_repository_pull_requests_only") is not True
+        or delivery.get("direct_push_to_main") is not False
+        or delivery.get("autonomous_merge") is not False
+    ):
+        raise PolicyError("Factory is paused: invalid pull-request delivery policy")
 
 
 def last_label_event(

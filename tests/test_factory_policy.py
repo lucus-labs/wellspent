@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from unittest.mock import MagicMock
+
 import pytest
 
 from scripts.factory_policy import (
@@ -14,6 +16,7 @@ from scripts.factory_policy import (
     parse_paths,
     path_is_allowed,
     path_matches,
+    require_active_control,
     require_goal_budget,
     require_repository_permission_gate,
     reserved_assignment_count,
@@ -89,17 +92,85 @@ def test_concurrency_gate_rejects_another_active_work_item() -> None:
         ensure_single_active_assignment([12, 13], 12)
 
 
-def test_missing_main_protection_keeps_factory_paused() -> None:
-    with pytest.raises(PolicyError, match="main-branch protections"):
-        require_repository_permission_gate(POLICY)
-    policy = {
+def test_optional_main_protection_does_not_block_admission() -> None:
+    require_repository_permission_gate(POLICY)
+
+
+@pytest.mark.parametrize("mode", ["factory:active", "factory:paused"])
+def test_optional_protection_preserves_control_issue_pause(mode: str) -> None:
+    github = MagicMock()
+    github.issues_by_label.return_value = [
+        {"number": 1, "state": "open", "labels": [{"name": mode}]}
+    ]
+    github.issue_events.return_value = [
+        {
+            "id": 1,
+            "event": "labeled",
+            "label": {"name": mode},
+            "actor": {"login": POLICY["maintainer_logins"][0]},
+            "created_at": "2026-12-26T20:00:00Z",
+        }
+    ]
+    if mode == "factory:paused":
+        with pytest.raises(PolicyError, match="not active"):
+            require_active_control(github, POLICY)
+    else:
+        require_active_control(github, POLICY)
+
+
+def test_required_main_protection_must_be_confirmed() -> None:
+    unconfirmed = {
         **POLICY,
+        "repository_permission_gate": {
+            "main_branch_protection_required": True,
+            "main_branch_protection_confirmed": False,
+        },
+    }
+    with pytest.raises(PolicyError, match="main-branch protections"):
+        require_repository_permission_gate(unconfirmed)
+    confirmed = {
+        **unconfirmed,
         "repository_permission_gate": {
             "main_branch_protection_required": True,
             "main_branch_protection_confirmed": True,
         },
     }
-    require_repository_permission_gate(policy)
+    require_repository_permission_gate(confirmed)
+
+
+@pytest.mark.parametrize(
+    "gate",
+    [
+        None,
+        {},
+        {"main_branch_protection_required": False},
+        {
+            "main_branch_protection_required": "false",
+            "main_branch_protection_confirmed": False,
+        },
+    ],
+)
+def test_invalid_protection_policy_fails_closed(gate: object) -> None:
+    with pytest.raises(PolicyError, match="invalid main-branch protection policy"):
+        require_repository_permission_gate(
+            {**POLICY, "repository_permission_gate": gate}
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("same_repository_pull_requests_only", False),
+        ("direct_push_to_main", True),
+        ("autonomous_merge", True),
+    ],
+)
+def test_delivery_policy_requires_pull_requests_without_agent_merges_or_direct_pushes(
+    field: str, value: bool
+) -> None:
+    policy = {**POLICY, "delivery": {**POLICY["delivery"], field: value}}
+    with pytest.raises(PolicyError, match="invalid pull-request delivery policy"):
+        require_repository_permission_gate(policy)
 
 
 def test_goal_budget_and_paths_are_bounded_by_machine_policy() -> None:

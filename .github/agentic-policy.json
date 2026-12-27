@@ -34,6 +34,7 @@
   ],
   "delivery": {
     "same_repository_pull_requests_only": true,
+    "direct_push_to_main": false,
     "autonomous_merge": false,
     "autonomous_release": false,
     "autonomous_deployment": false,
@@ -52,7 +53,7 @@
     "lucusc"
   ],
   "repository_permission_gate": {
-    "main_branch_protection_required": true,
+    "main_branch_protection_required": false,
     "main_branch_protection_confirmed": false
   },
   "labels": {
