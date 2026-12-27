@@ -187,6 +187,37 @@ def upgrade_password_hash(
         )
 
 
+def confirm_password(
+    connection: Any, user_id: UUID, password: str, verified_hash: str
+) -> None:
+    # A shared lock waits for a password change without queueing other sign-ins.
+    user = connection.execute(
+        "SELECT password_hash, active FROM app_user WHERE id = %s FOR SHARE",
+        (user_id,),
+    ).fetchone()
+    # The hash also changes when another sign-in upgrades its parameters.
+    if (
+        not user
+        or not user["active"]
+        or not user["password_hash"]
+        or (
+            user["password_hash"] != verified_hash
+            and not verify_password(password, user["password_hash"])
+        )
+    ):
+        logger.info("Local sign-in failed")
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+
+
+def confirm_identity(connection: Any, user_id: UUID, claims: dict[str, Any]) -> None:
+    if not connection.execute(
+        """SELECT 1 FROM oidc_identity
+           WHERE issuer = %s AND subject = %s AND user_id = %s FOR SHARE""",
+        (claims["iss"], claims["sub"], user_id),
+    ).fetchone():
+        raise CallbackError("not_authorized")
+
+
 def record_link_request(
     settings: SecuritySettings,
     transaction: dict[str, Any],
@@ -326,15 +357,18 @@ def create_auth_router(settings: SecuritySettings) -> APIRouter:
         if not user or not user["active"] or not user["password_hash"] or not valid:
             logger.info("Local sign-in failed")
             raise HTTPException(status_code=401, detail="Invalid username or password")
-        upgrade_password_hash(settings, user["id"], payload.password, stored)
-        clear_rate_limit(settings, f"account-peer:{username.lower()}:{client}")
         create_session(
             settings,
             user["id"],
             response,
             "local",
             request.cookies.get(SESSION_COOKIE, ""),
+            confirm_credential=lambda connection: confirm_password(
+                connection, user["id"], payload.password, stored
+            ),
         )
+        upgrade_password_hash(settings, user["id"], payload.password, stored)
+        clear_rate_limit(settings, f"account-peer:{username.lower()}:{client}")
         logger.info("Local sign-in succeeded for user %s", user["id"])
         return {"status": "ok"}
 
@@ -740,6 +774,9 @@ def create_auth_router(settings: SecuritySettings) -> APIRouter:
             request.cookies.get(SESSION_COOKIE, ""),
             authenticated_at=datetime.fromtimestamp(
                 min(float(claims["auth_time"]), now().timestamp()), UTC
+            ),
+            confirm_credential=lambda connection: confirm_identity(
+                connection, user_id, claims
             ),
         )
         logger.info("OIDC sign-in succeeded for user %s", user_id)

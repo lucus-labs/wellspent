@@ -3,6 +3,7 @@ import hmac
 import secrets
 import ssl
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from ipaddress import IPv6Address, ip_address, ip_network
@@ -294,12 +295,20 @@ def create_session(
     auth_method: str,
     previous_session: str = "",
     authenticated_at: datetime | None = None,
+    *,
+    confirm_credential: Callable[[Any], None],
 ) -> str:
+    """Insert a session if its credential is still valid.
+
+    confirm_credential runs in the inserting transaction. It must lock the row
+    that proves the credential and raise if the credential has been revoked.
+    """
     raw = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(32)
     purge_expired(settings)
     timestamp = now()
     with db_connect(settings) as connection:
+        confirm_credential(connection)
         if (
             previous_session
             and previous_session.isascii()
