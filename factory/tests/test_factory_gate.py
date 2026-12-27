@@ -8,7 +8,7 @@ from factory import gate
 from factory.gate import Report, check, plan_numbers, render
 from factory.github import GitHub
 from factory.policy import NEVER, Policy
-from factory.tests.fakes import HEAD, REPO, FakeGitHub, changed
+from factory.tests.fakes import HEAD, REPO, FakeApp, FakeGitHub, changed
 
 POLICY = Policy.load()
 APPROVED = "factory:plan-approved"
@@ -296,7 +296,9 @@ def test_api_errors_fail_the_check(
     )
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
     monkeypatch.setattr(GitHub, "from_environment", lambda: github)
+    monkeypatch.setattr(gate, "sign_in", lambda *_: FakeApp())
     assert gate.main() == 0
     github.failing = failing
     assert gate.main() == 1

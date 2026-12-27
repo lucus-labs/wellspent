@@ -2,7 +2,8 @@ name: Factory gate
 
 # pull_request_target takes this file and everything it runs from main, so a pull
 # request can't change its own check. Never check out or run pull request code here,
-# and keep every permission read-only.
+# and keep every permission read-only. A separate GitHub App reports the result; its
+# key is in the factory-gate environment, which only main can use.
 on:
   pull_request_target:
     branches: ["main"]
@@ -23,6 +24,9 @@ jobs:
     name: Factory gate
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment:
+      name: factory-gate
+      deployment: false
     steps:
       - name: Get the rules from main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,4 +45,6 @@ jobs:
       - name: Check the tier and its approval
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          FACTORY_APP_ID: ${{ vars.FACTORY_APP_ID }}
+          FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
         run: python -m factory.gate

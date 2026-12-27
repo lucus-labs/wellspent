@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from factory.app import Result, sign_in, sign_out
 from factory.github import GitHub, GitHubError
 from factory.policy import NEVER, Change, Policy, folders_in, is_under
 
@@ -295,18 +296,40 @@ def render(report: Report) -> str:
     return "\n".join(lines) + "\n"
 
 
+def run_url() -> str:
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    run = os.environ.get("GITHUB_RUN_ID", "")
+    return f"{server}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run}"
+
+
+def check_and_report(number: int, head_sha: str) -> Report:
+    """Check a pull request, with the App's result blocking it until that's done."""
+    github = GitHub.from_environment()
+    app = sign_in(github.repo, github.api_url)
+    try:
+        result = Result(app, head_sha, run_url())
+        try:
+            report = check(github, Policy.load(), number, head_sha)
+        except GitHubError as error:
+            report = unfinished(error)
+        result.finish(report.passed, render(report))
+    finally:
+        sign_out(app)
+    return report
+
+
+def unfinished(error: GitHubError) -> Report:
+    return Report(problems=[f"Couldn't finish the check: {safe(str(error))}"])
+
+
 def main() -> int:
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
     pull = event["pull_request"]
     try:
-        report = check(
-            GitHub.from_environment(),
-            Policy.load(),
-            int(pull["number"]),
-            str(pull["head"]["sha"]),
-        )
+        report = check_and_report(int(pull["number"]), str(pull["head"]["sha"]))
     except GitHubError as error:
-        report = Report(problems=[f"Couldn't finish the check: {safe(str(error))}"])
+        # The App couldn't report, so this job's own failure has to block the merge.
+        report = unfinished(error)
 
     text = render(report)
     print(text)

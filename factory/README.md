@@ -58,6 +58,35 @@ A new commit needs a new comment. An edited comment doesn't count.
 Agents must never add `factory:plan-approved` or `factory:ready`, or post
 `/factory-approve`, even when they are signed in as the owner.
 
+## Where the result comes from
+
+Each run gives two results, and `main` should require both:
+
+- **Factory result** is the one to trust. A dedicated GitHub App reports it, and no
+  workflow without the App's key can create or change it. In the ruleset, set the App as
+  its source.
+- **Factory gate** is the job that does the checking. It's the backstop for when the App
+  can't report, for example because its key is missing or was revoked: the job fails, and
+  that blocks the merge. In the ruleset, set GitHub Actions as its source.
+
+Every run starts a new **Factory result** as in progress, then finishes it. The newest
+one replaces the ones before it. If a run crashes or is cancelled after that, its result
+stays in progress and blocks the merge. If it stops sooner, only **Factory gate** blocks
+the merge, so don't merge while the newest gate run is missing, cancelled or failed. To
+run the gate again, edit the pull request description.
+
+The gate's token for the App can only write checks, and only in this repository. The
+App's ID is the variable `FACTORY_APP_ID` and its key is the secret
+`FACTORY_APP_PRIVATE_KEY`. Both are in the `factory-gate` environment, which only `main`
+can use. Keep it that way, and never put the key in a repository secret, because
+workflows on any branch can read those.
+
+To replace the key, create a new one in the App's settings, update the secret, check that
+the gate can still report, then delete the old key.
+
+The App's check isn't in `required_checks` in the policy, because that list covers only
+jobs in this repository.
+
 ## Checks for guarded areas
 
 The gate lists the ones that apply on each Tier 2 pull request. It can't tell whether
@@ -68,7 +97,7 @@ the owner did their part.
 | Sign-in | Nothing specific to the change | The security reviewer agent reviewed the final version, and a test covers the case being changed |
 | Migrations | A database holding sample data upgrades one step at a time with nothing lost, and every table and column has sample data | The sample data looks like real use |
 | Engine, tax data, reference cases | Nothing about whether a figure is right | Each figure has an official source and the date it was checked, and the result matches a hand calculation |
-| Dependencies | Packages that ship have no known vulnerabilities (high severity or above for web). Once the repository is public, no pull request adds a vulnerable package | The plan gives a reason and license for each new package |
+| Dependencies | Packages that ship have no known vulnerabilities (high severity or above for web), and no pull request adds a vulnerable package | The plan gives a reason and license for each new package |
 | `.github/`, `scripts/` | Every required check exists, runs its main commands and can fail | No check does less than it did before |
 | Deployment, Dockerfiles | The stack starts, and network isolation passes | Nothing extra |
 
@@ -109,8 +138,9 @@ To run it, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. Run it from one place at 
 
 ## Known gaps
 
-- **Nothing is enforced until `main` is protected.** The gate reports a result, but
-  GitHub still allows a merge when it fails.
+- **The rules on `main` are repository settings.** Nothing here can tell if someone
+  changes them. They should require a pull request, **Factory result**, and every check
+  in `required_checks`.
 - **A plan change takes a moment to reach a pull request.** `factory-recheck.yml` runs
   the gate again when a plan or a Tier 3 approval changes. Until that finishes, the old
   result is still showing. GitHub can't run a check again after 30 days; edit the pull
@@ -118,18 +148,11 @@ To run it, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. Run it from one place at 
 - **Changing the policy doesn't recheck open pull requests.** Edit their descriptions.
 - **A pull request can change `ci.yml` for its own run.** That makes it Tier 2, so read
   those changes closely.
-- **A workflow on any branch can post a result named "Factory gate".** This needs
-  permission to push workflow files. The real gate still fails, but GitHub may show the
-  fake result instead. Before relying on the gate, don't let agents push workflow files,
-  or have a separate GitHub App report the result.
 - **Local agents use the owner's account.** GitHub can't tell their approvals from the
   owner's.
 - **Copilot cloud agent pull requests may wait.** GitHub can hold their workflows until
   someone selects **Approve and run workflows**. We haven't confirmed whether that
   includes the gate.
-- **While the repository is private, new vulnerabilities in development-only web
-  packages aren't blocked.** GitHub's dependency review isn't available. CI shows a
-  warning when it's skipped.
 
 ## Improvement log
 
