@@ -9,6 +9,8 @@ from factory.github import GitHub, GitHubError
 REPO = "lucusc/wellspent"
 OWNER = "lucusc"
 HEAD = "f5842bce316855fe153ab8bf5c26b38c8c03b6a3"
+MAIN = "a" * 40
+MERGE_BASE = "c" * 40
 
 
 def user(login: str) -> dict[str, Any]:
@@ -30,6 +32,9 @@ class FakeGitHub(GitHub):
         self.comments: dict[int, list[Any]] = {}
         self.edited: dict[int | str, str | None] = {}
         self.runs: list[dict[str, Any]] = []
+        self.unchanged = ["README.md"]
+        self.truncated: str | None = None
+        self.compared = ""
         self.failing: str | None = None
         self.sent: list[tuple[str, str]] = []
 
@@ -39,7 +44,6 @@ class FakeGitHub(GitHub):
             "state": "open",
             "body": "",
             "user": user(OWNER),
-            "changed_files": len(files),
             "head": {"sha": HEAD, "ref": "work", "repo": {"full_name": REPO}},
             "base": {"ref": "main", "repo": {"full_name": REPO}},
         } | changes
@@ -106,6 +110,16 @@ class FakeGitHub(GitHub):
             runs = [run for run in self.runs if run["head_sha"] == query["head_sha"]]
             return {"total_count": len(runs), "workflow_runs": runs}
 
+        if url.path == "/git/ref/heads/main":
+            return {"ref": "refs/heads/main", "object": {"sha": MAIN}}
+        if url.path.startswith("/compare/"):
+            main, self.compared = url.path.removeprefix("/compare/").split("...")
+            assert main == MAIN
+            return {"merge_base_commit": {"sha": MERGE_BASE}, "files": []}
+        if url.path.startswith("/git/trees/"):
+            assert query == {"recursive": "1"}
+            return self._tree(url.path.removeprefix("/git/trees/"))
+
         if url.path == "/pulls":
             return self._page(self.pulls.values(), query)
         if url.path == "/issues":
@@ -120,6 +134,42 @@ class FakeGitHub(GitHub):
         if number not in source:
             raise GitHubError(f"{method} {path} returned 404.")
         return source[number]
+
+    def _tree(self, commit: str) -> dict[str, Any]:
+        """List the files before or after the change to the commit just compared."""
+        assert commit in (MERGE_BASE, self.compared)
+        after = commit != MERGE_BASE
+        paths = {path: ("100644", "0" * 40) for path in self.unchanged}
+        for number, pull in self.pulls.items():
+            if pull["head"]["sha"] != self.compared:
+                continue
+            for item in self.files[number]:
+                status, path = item["status"], item["filename"]
+                if not after:
+                    path = item.get("previous_filename", path)
+                if status != ("removed" if after else "added"):
+                    changed_now = after and status == "modified"
+                    mode = item.get("mode", "100644") if after else "100644"
+                    paths[path] = (mode, ("1" if changed_now else "0") * 40)
+        kinds = {"160000": "commit"}  # A submodule.
+        folders = {path.rsplit("/", 1)[0] for path in paths if "/" in path}
+        return {
+            "sha": commit,
+            "truncated": commit == self.truncated,
+            "tree": [
+                {"path": path, "mode": "040000", "type": "tree", "sha": commit}
+                for path in sorted(folders)
+            ]
+            + [
+                {
+                    "path": path,
+                    "mode": mode,
+                    "type": kinds.get(mode, "blob"),
+                    "sha": sha,
+                }
+                for path, (mode, sha) in paths.items()
+            ],
+        }
 
     @staticmethod
     def _matches(query: dict[str, str]) -> Any:

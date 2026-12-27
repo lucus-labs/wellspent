@@ -8,7 +8,14 @@ from factory import gate
 from factory.gate import Report, check, plan_numbers, render
 from factory.github import GitHub
 from factory.policy import NEVER, Policy
-from factory.tests.fakes import HEAD, REPO, FakeApp, FakeGitHub, changed
+from factory.tests.fakes import (
+    HEAD,
+    MERGE_BASE,
+    REPO,
+    FakeApp,
+    FakeGitHub,
+    changed,
+)
 
 POLICY = Policy.load()
 APPROVED = "factory:plan-approved"
@@ -241,15 +248,63 @@ def test_forks_are_rejected(repo: dict[str, str] | None) -> None:
     assert "fork" in render(report)
 
 
-def test_every_page_of_files_is_read() -> None:
-    files = [changed(f"docs/{number}.md") for number in range(250)]
-    assert run(pull_with(*files)).passed
-    assert run(pull_with(*files, changed(AUTH))).tier == 2
+def test_changes_are_read_from_exact_commits() -> None:
+    github = pull_with(changed(AUTH))
+    assert run(github).tier == 2
+    assert not any(path.endswith("/files") for _, path in github.sent)
 
 
-def test_an_incomplete_file_list_fails() -> None:
-    report = run(pull_with(changed("docs/plan.md"), changed_files=3001))
-    assert not report.passed
+@pytest.mark.parametrize(
+    ("old", "new"), [(AUTH, "docs/auth.md"), ("docs/auth.md", AUTH)]
+)
+def test_both_ends_of_a_move_count(old: str, new: str) -> None:
+    report = run(pull_with(changed(new, "renamed", old)))
+    assert report.tier == 2
+    assert {change.path for _, change in report.files} == {old, new}
+
+
+def test_changing_only_a_files_mode_counts() -> None:
+    script = changed("scripts/build.sh", "unchanged")
+    assert run(pull_with(changed("docs/plan.md"), script)).tier == 0
+    executable = script | {"mode": "100755"}
+    assert run(pull_with(changed("docs/plan.md"), executable)).tier == 2
+
+
+def test_a_submodule_counts() -> None:
+    submodule = changed("src/engine/vendored", "added") | {"mode": "160000"}
+    assert run(pull_with(changed("docs/plan.md"), submodule)).tier == 2
+
+
+def test_only_a_new_test_file_is_open() -> None:
+    path = "src/engine/tests/test_new_case.py"
+    assert run(pull_with(changed(path, "added"))).tier == 0
+    assert run(pull_with(changed(path))).tier == 2
+
+
+@pytest.mark.parametrize("commit", [MERGE_BASE, HEAD])
+def test_an_incomplete_file_list_fails(commit: str) -> None:
+    github = pull_with(changed("docs/plan.md"))
+    github.truncated = commit
+    with pytest.raises(gate.GitHubError):
+        run(github)
+
+
+def test_a_file_listed_twice_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    github = pull_with(changed("docs/plan.md"))
+    item = {"path": "a", "mode": "100644", "type": "blob", "sha": "0" * 40}
+    tree = {"truncated": False, "tree": [item, item | {"sha": "1" * 40}]}
+    monkeypatch.setattr(github, "_tree", lambda commit: tree)
+    with pytest.raises(gate.GitHubError):
+        run(github)
+
+
+def test_every_page_of_comments_is_read() -> None:
+    github = tier_3()
+    for _ in range(150):
+        github.add_comment(30, "Looks good.")
+    assert not run(github).passed
+    github.add_comment(30, f"/factory-approve {HEAD}")
+    assert run(github).passed
 
 
 def test_only_pull_requests_into_main_are_checked() -> None:
@@ -257,26 +312,14 @@ def test_only_pull_requests_into_main_are_checked() -> None:
     assert not run(pull_with(changed("docs/plan.md"), base=decoy)).passed
 
 
-def test_changing_the_base_during_the_check_fails(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    github = pull_with(changed("docs/plan.md"))
-    read_files = github.get_all
-
-    def switch_base(path: str) -> list[dict[str, Any]]:
-        base = {"ref": "decoy", "repo": {"full_name": REPO}}
-        github.pulls[30] = github.pulls[30] | {"base": base}
-        return read_files(path)
-
-    monkeypatch.setattr(github, "get_all", switch_base)
-    assert not run(github).passed
-
-
 def test_a_newer_commit_fails_the_older_check() -> None:
     assert not run(pull_with(changed("docs/plan.md")), "b" * 40).passed
 
 
-@pytest.mark.parametrize("failing", ["/files", "/events", "/graphql", "labels="])
+@pytest.mark.parametrize(
+    "failing",
+    ["/git/ref/", "/compare/", "/git/trees/", "/events", "/graphql", "labels="],
+)
 def test_api_errors_fail_the_check(
     failing: str,
     monkeypatch: pytest.MonkeyPatch,

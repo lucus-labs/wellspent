@@ -207,7 +207,7 @@ def test_older_pass_stops_counting_if_github_fails(
     pull: FakeGitHub, fake_app: FakeApp
 ) -> None:
     assert gate.main() == 0
-    pull.failing = "/files"
+    pull.failing = "/compare/"
     assert gate.main() == 1
     assert fake_app.counted == "failure"
 
