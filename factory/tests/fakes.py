@@ -137,3 +137,35 @@ class FakeGitHub(GitHub):
     def _page(items: Any, query: dict[str, str]) -> list[Any]:
         size, page = int(query["per_page"]), int(query["page"])
         return list(items)[size * (page - 1) : size * page]
+
+
+class FakeApp(GitHub):
+    """The App's view of GitHub, holding the checks it reports on one commit."""
+
+    def __init__(self) -> None:
+        super().__init__("app-token", REPO, "https://api.invalid")
+        self.checks: list[dict[str, Any]] = []
+        self.failing: str | None = None
+        self.signed_out = False
+
+    @property
+    def counted(self) -> str | None:
+        """What GitHub goes by: the newest check, or None while it's unfinished."""
+        conclusion: str | None = self.checks[-1]["conclusion"]
+        return conclusion
+
+    def request(self, method: str, path: str, body: Any = None) -> Any:
+        if method == self.failing:
+            raise GitHubError(f"{method} {path} returned 502.")
+        if method == "DELETE":
+            self.signed_out = True
+            return None
+        if method == "POST":
+            assert path == f"/repos/{REPO}/check-runs"
+            self.checks.append({"id": len(self.checks), "conclusion": None} | body)
+            return self.checks[-1]
+        check = self.checks[int(path.rsplit("/", 1)[1])]
+        # GitHub answers 200 but won't reopen a finished check.
+        if not (check["conclusion"] and body["status"] == "in_progress"):
+            check.update(body)
+        return check

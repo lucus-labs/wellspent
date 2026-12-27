@@ -19,7 +19,7 @@ class GitHub:
             raise GitHubError("GITHUB_TOKEN is not set.")
         self.repo = repo
         self._token = token
-        self._api_url = api_url.rstrip("/")
+        self.api_url = api_url.rstrip("/")
 
     @classmethod
     def from_environment(cls) -> GitHub:
@@ -31,7 +31,7 @@ class GitHub:
 
     def request(self, method: str, path: str, body: Any = None) -> Any:
         request = urllib.request.Request(
-            f"{self._api_url}{path}",
+            f"{self.api_url}{path}",
             method=method,
             data=None if body is None else json.dumps(body).encode(),
             headers={
@@ -48,7 +48,9 @@ class GitHub:
         except urllib.error.HTTPError as error:
             raise GitHubError(f"{method} {path} returned {error.code}.") from error
         except (OSError, ValueError) as error:
-            raise GitHubError(f"{method} {path} failed: {error!r}") from error
+            # The error's text can include the token or the whole answer.
+            name = type(error).__name__
+            raise GitHubError(f"{method} {path} failed: {name}.") from None
 
     def get(self, path: str) -> dict[str, Any]:
         """Read one object from the repository."""
