@@ -11,16 +11,17 @@ from uuid import uuid4
 
 import psycopg
 import pytest
-from app import auth, bootstrap
-from app.main import create_app
-from app.security import PASSWORD_HASHER, client_bucket, hash_password
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.rows import dict_row
 from starlette.requests import Request
 
-ROOT = Path(__file__).resolve().parents[3]
+from app.main import create_app
+from app.modules.auth import auth, bootstrap
+from app.modules.auth.security import PASSWORD_HASHER, client_bucket, hash_password
+
+ROOT = Path(__file__).resolve().parents[6]
 PREFIX = "/wellspent"
 ORIGIN = "https://example.test"
 PASSWORD = "correct horse battery staple for tests"
@@ -98,7 +99,9 @@ def identity_provider(monkeypatch):
         async def exchange(self, code, nonce, code_verifier):
             return {"iss": ISSUER, "auth_time": time.time(), **claims}
 
-    monkeypatch.setattr("app.auth.oidc_client", lambda settings: FakeOIDC())
+    monkeypatch.setattr(
+        "app.modules.auth.auth.oidc_client", lambda settings: FakeOIDC()
+    )
     return claims
 
 
@@ -338,7 +341,9 @@ def test_oidc_auto_matching_requires_verified_existing_email(
                 "auth_time": time.time(),
             }
 
-    monkeypatch.setattr("app.auth.oidc_client", lambda settings: FakeOIDC())
+    monkeypatch.setattr(
+        "app.modules.auth.auth.oidc_client", lambda settings: FakeOIDC()
+    )
     csrf = client.get(f"{PREFIX}/api/auth/csrf").json()["csrf_token"]
     start = client.post(
         f"{PREFIX}/api/auth/oidc/start",
@@ -490,7 +495,9 @@ def test_explicit_link_requires_proof_then_admin_approval(auth_env, monkeypatch)
         async def exchange(self, code, nonce, code_verifier):
             return {"iss": "https://idp.example.test", "sub": "linked-subject"}
 
-    monkeypatch.setattr("app.auth.oidc_client", lambda settings: FakeOIDC())
+    monkeypatch.setattr(
+        "app.modules.auth.auth.oidc_client", lambda settings: FakeOIDC()
+    )
     csrf, _ = signin(client)
     headers = {"Origin": ORIGIN, "X-CSRF-Token": csrf}
     start = client.post(f"{PREFIX}/api/auth/oidc/link/start", headers=headers)
@@ -734,7 +741,9 @@ def test_only_configured_sign_in_methods_work(auth_env, monkeypatch, mode, local
     async def authorization_url(self, state, nonce, code_verifier):
         return f"{ISSUER}/authorize?state={state}"
 
-    monkeypatch.setattr("app.oidc.OIDCClient.authorization_url", authorization_url)
+    monkeypatch.setattr(
+        "app.modules.auth.oidc.OIDCClient.authorization_url", authorization_url
+    )
     monkeypatch.setenv("AUTH_MODE", mode)
     client = new_client(create_app(f"{ORIGIN}{PREFIX}"))
     assert client.get(f"{PREFIX}/api/auth/config").json() == {

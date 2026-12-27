@@ -18,5 +18,6 @@ dependencies = [
   "zxcvbn>=4.5",
 ]
 
-[tool.setuptools]
-packages = ["app"]
+[tool.setuptools.packages.find]
+include = ["app", "app.*"]
+exclude = ["*.tests", "*.tests.*"]

@@ -6,8 +6,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
-from app import oidc
 from authlib.jose import JsonWebKey, JsonWebToken
+
+from app.modules.auth import oidc
 
 ISSUER = "https://id.example/tenant"
 CLIENT_ID = "wellspent"

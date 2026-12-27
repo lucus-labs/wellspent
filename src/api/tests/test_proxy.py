@@ -3,7 +3,8 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from app.main import config_value, create_app, public_base_path
+from app.config import config_value, public_base_path
+from app.main import create_app
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 

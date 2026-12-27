@@ -1,10 +1,47 @@
+import re
+import sqlite3
+import tomllib
 from pathlib import Path
+from unittest.mock import MagicMock
+
+import psycopg
+import pytest
+import yaml  # type: ignore[import-untyped]
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from app.main import create_app
+from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def project_dependencies(package: str) -> set[str]:
+    config = tomllib.loads((ROOT / "src" / package / "pyproject.toml").read_text())
+    names = (
+        re.match(r"[A-Za-z0-9._-]+", dependency)
+        for dependency in config["project"]["dependencies"]
+    )
+    return {name.group().lower() for name in names if name}
+
+
+def alembic_config() -> Config:
+    return Config(ROOT / "src" / "api" / "alembic.ini")
+
+
 def test_required_repository_directories_exist() -> None:
-    for name in ("src/web", "src/api", "src/engine", "src/taxdata", "tests", "deploy"):
+    for name in (
+        "src/web",
+        "src/web/src/modules",
+        "src/web/src/features",
+        "src/api",
+        "src/api/app/modules",
+        "src/api/app/features",
+        "src/engine",
+        "src/taxdata",
+        "tests",
+        "deploy",
+    ):
         assert (ROOT / name).is_dir(), name
 
 
@@ -24,23 +61,38 @@ def test_runtime_versions_are_pinned() -> None:
 
 
 def test_tax_parameter_years_exist() -> None:
+    taxdata = ROOT / "src" / "taxdata"
+    config = tomllib.loads((taxdata / "pyproject.toml").read_text())
+    packaged = {
+        path
+        for pattern in config["tool"]["setuptools"]["package-data"]["taxdata"]
+        for path in taxdata.glob(pattern)
+    }
     for year in ("2026", "2027"):
-        year_dir = ROOT / "src" / "taxdata" / year
-        assert (year_dir / "federal.json").is_file()
-        assert (year_dir / "alberta.json").is_file()
+        for name in ("federal.json", "alberta.json"):
+            assert taxdata / year / name in packaged
 
-    engine_config = (ROOT / "src" / "engine" / "pyproject.toml").read_text()
-    taxdata_config = (ROOT / "src" / "taxdata" / "pyproject.toml").read_text()
-    assert "wellspent-taxdata" in engine_config
-    assert "2026/*.json" in taxdata_config
-    assert "2027/*.json" in taxdata_config
+    assert "wellspent-taxdata" in project_dependencies("engine")
 
 
-def test_api_has_liveness_and_readiness_endpoints() -> None:
-    main = (ROOT / "src" / "api" / "app" / "main.py").read_text()
-    assert '@app.get("/api/health")' in main
-    assert '@app.get("/api/ready")' in main
-    assert "cursor.execute(" in main
+def test_api_has_liveness_and_readiness_endpoints(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect = MagicMock()
+    monkeypatch.delenv("DATABASE_URL_FILE", raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://app@db.invalid/app")
+    monkeypatch.setattr(psycopg, "connect", connect)
+    client = TestClient(create_app("http://localhost:8000"))
+
+    assert client.get("/api/health").status_code == 200
+    connect.assert_not_called()
+    assert client.get("/api/ready").status_code == 200
+    calls = [name for name, _, _ in connect.mock_calls]
+    assert any(name.endswith(".execute") for name in calls), "readiness runs no query"
+
+    connect.side_effect = psycopg.OperationalError("database is down")
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/ready").status_code == 503
 
 
 def test_configuration_example_and_secret_ignore_rules_exist() -> None:
@@ -59,23 +111,49 @@ def test_configuration_example_and_secret_ignore_rules_exist() -> None:
     assert "deploy/secrets/" in gitignore
 
 
-def test_alembic_migrations_are_configured() -> None:
-    api_config = (ROOT / "src" / "api" / "pyproject.toml").read_text()
-    alembic_config = (ROOT / "src" / "api" / "alembic.ini").read_text()
-    env = (ROOT / "src" / "api" / "alembic" / "env.py").read_text()
-    revision = (
-        ROOT / "src" / "api" / "alembic" / "versions" / "001_initial.py"
-    ).read_text()
-    compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
+def test_published_migrations_keep_one_linear_history() -> None:
+    scripts = ScriptDirectory.from_config(alembic_config())
+    history = [revision.revision for revision in scripts.walk_revisions()][::-1]
 
-    assert "alembic" in api_config
-    assert "script_location" in alembic_config
-    assert "DATABASE_URL_FILE" in env
-    assert 'revision = "001_initial"' in revision
-    assert "down_revision = None" in revision
-    assert "op.create_table" in revision
-    assert "op.drop_table" in revision
-    assert 'command: ["upgrade", "head"]' in compose
+    # Existing databases record these IDs, so they can be added to but not changed.
+    assert history[:4] == [
+        "001_initial",
+        "002_security_model",
+        "003_session_authentication_time",
+        "004_link_requester",
+    ]
+    assert scripts.get_bases() == ["001_initial"]
+    assert len(scripts.get_heads()) == 1
+
+
+def test_initial_migration_runs_both_ways_using_the_url_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    database = tmp_path / "test.db"
+    url_file = tmp_path / "database-url"
+    url_file.write_text(f"sqlite:///{database}\n")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATABASE_URL_FILE", str(url_file))
+
+    def tables() -> set[str]:
+        connection = sqlite3.connect(database)
+        try:
+            rows = connection.execute("SELECT name FROM sqlite_master")
+            return {name for (name,) in rows}
+        finally:
+            connection.close()
+
+    command.upgrade(alembic_config(), "001_initial")
+    assert "schema_migrations" in tables()
+    command.downgrade(alembic_config(), "base")
+    assert "schema_migrations" not in tables()
+
+
+def test_deployment_migrates_to_the_latest_revision() -> None:
+    compose = yaml.safe_load((ROOT / "deploy" / "docker-compose.yml").read_text())
+
+    assert "alembic" in project_dependencies("api")
+    assert compose["services"]["migrate"]["command"] == ["upgrade", "head"]
 
 
 def test_engine_has_no_web_or_database_imports() -> None:

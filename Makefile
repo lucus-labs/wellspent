@@ -4,7 +4,7 @@ build:
 	./scripts/build.sh
 
 test:
-	.venv/bin/python -m pytest scripts/tests deploy/tests src/api/tests src/engine/tests src/taxdata/tests tests -q
+	.venv/bin/python -m pytest scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
 
 web-build:
 	cd src/web && npm ci && npm run build
@@ -26,4 +26,4 @@ ci-check:
 	ruff format --check . --exclude .venv,.agents
 	mypy src/engine src/api/app src/taxdata scripts/tests deploy/tests src/api/tests
 	.venv/bin/python scripts/check_engine_boundary.py
-	.venv/bin/python -m pytest scripts/tests deploy/tests src/api/tests src/engine/tests src/taxdata/tests tests -q
+	.venv/bin/python -m pytest scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
