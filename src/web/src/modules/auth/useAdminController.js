@@ -1,5 +1,5 @@
 import { computed, reactive, shallowRef } from 'vue'
-import { apiRequest, errorMessage, getJson } from '../authClient.js'
+import { apiRequest, errorMessage, getJson } from './authClient.js'
 
 export function useAdminController({ csrfToken, session, setView, setPageNotice, handleSessionError }) {
   const users = shallowRef([])

@@ -17,8 +17,9 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi import HTTPException, Request, Response
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
-from psycopg.rows import dict_row
 from zxcvbn import zxcvbn  # type: ignore[import-untyped]
+
+from app.modules.database.connection import db_connect
 
 SESSION_COOKIE = "wellspent_session"
 PREAUTH_COOKIE = "wellspent_preauth"
@@ -149,10 +150,6 @@ def build_settings(
         oidc_client_secret=client_secret,
         oidc_ca=oidc_ca,
     )
-
-
-def db_connect(settings: SecuritySettings) -> Any:
-    return psycopg.connect(settings.database_url, row_factory=dict_row)
 
 
 def digest(value: str) -> str:

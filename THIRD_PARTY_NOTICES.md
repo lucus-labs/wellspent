@@ -263,7 +263,7 @@ SOFTWARE.
   - `.agents/skills/shadcn-vue/`
   - `src/web/src/components/ui/`
   - `src/web/src/lib/utils.js`
-  - `src/web/src/style.css`
+  - `src/web/src/styles/style.css`
 
 The skill is an unmodified copy at the commit above. The components (`reka-nova` style), `utils.js` and the theme setup in `style.css` come from shadcn-vue and may include local changes; their exact upstream commit was not recorded.
 
@@ -297,7 +297,7 @@ SOFTWARE.
 - License: MIT
 - Paths:
   - `src/web/src/components/ui/`
-  - `src/web/src/style.css`
+  - `src/web/src/styles/style.css`
 
 shadcn-vue is based on shadcn/ui, so its notice is included as well.
 
@@ -331,8 +331,8 @@ SOFTWARE.
 - License: MIT
 - Paths:
   - `src/api/alembic.ini`
-  - `src/api/alembic/env.py`
-  - `src/api/alembic/script.py.mako`
+  - `src/api/app/modules/migrations/env.py`
+  - `src/api/app/modules/migrations/script.py.mako`
 
 Adapted from Alembic's `generic` migration template. The original template version was not recorded; this notice is from release 1.20.1, the version pinned in `requirements.lock`.
 

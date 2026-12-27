@@ -11,8 +11,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from app.oidc import OIDCClient, OIDCError
-from app.security import (
+from app.modules.auth.oidc import OIDCClient, OIDCError
+from app.modules.auth.security import (
     PASSWORD_HASHER,
     PREAUTH_COOKIE,
     RATE_LIMIT_WINDOW,
@@ -23,7 +23,6 @@ from app.security import (
     check_session_csrf,
     client_bucket,
     create_session,
-    db_connect,
     digest,
     hash_password,
     now,
@@ -34,6 +33,7 @@ from app.security import (
     set_cookie,
     verify_password,
 )
+from app.modules.database.connection import db_connect
 
 logger = logging.getLogger("wellspent.auth")
 LINK_REQUEST_LIFETIME = {"link": timedelta(minutes=15), "access": timedelta(hours=24)}

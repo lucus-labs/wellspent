@@ -5,13 +5,13 @@ import os
 from pathlib import Path
 from uuid import uuid4
 
-from app.main import config_value, public_base_path
-from app.security import (
+from app.config import config_value, public_base_path
+from app.modules.auth.security import (
     build_settings,
     canonical_username,
-    db_connect,
     hash_password,
 )
+from app.modules.database.connection import db_connect
 
 
 def main() -> None:

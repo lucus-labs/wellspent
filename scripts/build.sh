@@ -32,7 +32,7 @@ echo "Checking engine boundary..."
 .venv/bin/python scripts/check_engine_boundary.py
 
 echo "Running tests..."
-.venv/bin/python -m pytest scripts/tests deploy/tests src/api/tests src/engine/tests src/taxdata/tests tests -q
+.venv/bin/python -m pytest scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
 
 echo "Checking deployment configuration..."
 docker compose -f deploy/docker-compose.yml config >/dev/null

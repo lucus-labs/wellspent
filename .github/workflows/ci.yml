@@ -133,7 +133,7 @@ jobs:
       - name: Run tests
         env:
           TEST_DATABASE_URL: postgresql://wellspent_test:test-only@localhost:5432/wellspent_test
-        run: python -m pytest scripts/tests deploy/tests src/api/tests src/engine/tests src/taxdata/tests tests -q
+        run: python -m pytest scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
 
       - name: Validate Compose
         run: docker compose -f deploy/docker-compose.yml config

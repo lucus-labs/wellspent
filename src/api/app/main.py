@@ -1,18 +1,15 @@
 import logging
-import os
-import re
-from pathlib import Path
-from urllib.parse import urlsplit
 
 import psycopg
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from starlette.concurrency import run_in_threadpool
-from starlette.routing import Match
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.auth import create_auth_router
-from app.security import build_settings, check_session_csrf, current_session
+from app.config import config_value, public_base_path
+from app.features import FEATURE_ROUTERS
+from app.modules.auth.access import enforce_sign_in
+from app.modules.auth.auth import create_auth_router
+from app.modules.auth.security import build_settings
 
 
 def configure_logging() -> None:
@@ -25,43 +22,6 @@ def configure_logging() -> None:
             logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
         )
         application_logger.addHandler(handler)
-
-
-def config_value(name: str, default: str | None = None) -> str | None:
-    file_name = os.getenv(f"{name}_FILE")
-    if file_name:
-        try:
-            return Path(file_name).read_text(encoding="utf-8").strip()
-        except OSError as exc:
-            raise RuntimeError(f"{name}_FILE could not be read: {file_name}") from exc
-
-    value = os.getenv(name)
-    return value if value is not None else default
-
-
-def public_base_path(url: str) -> str:
-    try:
-        parsed = urlsplit(url)
-        port = parsed.port
-    except ValueError as exc:
-        raise ValueError("PUBLIC_BASE_URL must be an absolute HTTP(S) URL") from exc
-
-    path = parsed.path.rstrip("/")
-    if (
-        parsed.scheme not in {"http", "https"}
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.query
-        or parsed.fragment
-        or (port is not None and port == 0)
-        or not re.fullmatch(r"[A-Za-z0-9._~/-]*", path)
-        or any(part in {"", ".", ".."} for part in path.split("/")[1:])
-    ):
-        raise ValueError(
-            "PUBLIC_BASE_URL must be an HTTP(S) origin with an optional plain path"
-        )
-    return path
 
 
 def database_is_ready() -> bool:
@@ -98,71 +58,7 @@ def create_app(base_url: str) -> FastAPI:
     app = FastAPI(
         title="wellspent API", docs_url=None, redoc_url=None, openapi_url=None
     )
-    public_routes = {
-        ("GET", "/health"),
-        ("GET", "/ready"),
-        ("GET", "/api/health"),
-        ("GET", "/api/ready"),
-        ("GET", "/api/auth/config"),
-        ("GET", "/api/auth/csrf"),
-        ("POST", "/api/auth/login"),
-        ("POST", "/api/auth/oidc/start"),
-        ("POST", "/api/auth/oidc/access/start"),
-        ("GET", "/api/auth/oidc/callback"),
-    }
-    password_change_routes = {
-        ("GET", "/api/auth/session"),
-        ("POST", "/api/auth/password"),
-        ("POST", "/api/auth/logout"),
-    }
-    health_routes = {
-        ("GET", "/health"),
-        ("GET", "/ready"),
-        ("GET", "/api/health"),
-        ("GET", "/api/ready"),
-    }
-
-    @app.middleware("http")
-    async def enforce_route_security(request: Request, call_next):
-        path = request.scope["path"]
-        if base_path and (path == base_path or path.startswith(f"{base_path}/")):
-            path = path[len(base_path) :] or "/"
-        route_key = (request.method, path)
-        route_exists = any(
-            route.matches(request.scope)[0] == Match.FULL for route in app.router.routes
-        )
-        if (
-            route_exists
-            and settings.mode != "disabled"
-            and route_key not in health_routes
-            and request.url.scheme != "https"
-        ):
-            return JSONResponse(status_code=400, content={"detail": "HTTPS required"})
-        if route_exists and route_key not in public_routes:
-            if settings.mode == "disabled":
-                return JSONResponse(
-                    status_code=503,
-                    content={"detail": "Authentication is not configured"},
-                )
-            try:
-                session = await run_in_threadpool(current_session, request, settings)
-                if request.method not in {"GET", "HEAD", "OPTIONS"}:
-                    check_session_csrf(request, settings, session)
-            except HTTPException as exc:
-                return JSONResponse(
-                    status_code=exc.status_code, content={"detail": exc.detail}
-                )
-            if (
-                session["must_change_password"]
-                and route_key not in password_change_routes
-            ):
-                return JSONResponse(
-                    status_code=403, content={"detail": "Password change required"}
-                )
-            request.state.session = session
-        response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
-        return response
+    enforce_sign_in(app, settings)
 
     @app.get("/health")
     @app.get("/api/health")
@@ -184,6 +80,8 @@ def create_app(base_url: str) -> FastAPI:
         )
 
     app.include_router(create_auth_router(settings))
+    for router in FEATURE_ROUTERS:
+        app.include_router(router)
     app.add_middleware(BasePathMiddleware, base_path=base_path)
     return app
 

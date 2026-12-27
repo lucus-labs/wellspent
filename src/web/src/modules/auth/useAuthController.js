@@ -5,7 +5,7 @@ import {
   getCsrfToken,
   getJson,
   takeCallbackResult,
-} from '../authClient.js'
+} from './authClient.js'
 
 export function useAuthController() {
   const config = shallowRef(null)

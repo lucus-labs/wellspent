@@ -149,7 +149,7 @@ variable:
 
 ```sh
 docker compose --env-file .env -f deploy/docker-compose.yml run --rm api \
-  python -m app.bootstrap local
+  python -m app.modules.auth.bootstrap local
 ```
 
 When using the local HTTPS overlay, use the same two `-f` options for the
@@ -170,7 +170,7 @@ with the example override:
 docker compose --env-file .env \
   -f deploy/docker-compose.yml \
   -f deploy/docker-compose.oidc-bootstrap.example.yml \
-  run --rm api python -m app.bootstrap oidc
+  run --rm api python -m app.modules.auth.bootstrap oidc
 ```
 
 After confirming bootstrap succeeded, remove the override from any subsequent
@@ -275,8 +275,8 @@ and `/api/` routes use that same origin and prefix.
 `GET /health` is the API liveness endpoint and `GET /ready` checks database
 connectivity. Both also exist under `/api/`; restrict health endpoints at the
 external proxy if they should not be public. The migration job applies the
-Alembic revisions in `src/api/alembic/versions`, and the `postgres-data` volume
-persists the database across restarts.
+Alembic revisions in `src/api/app/modules/migrations/versions`, and the
+`postgres-data` volume persists the database across restarts.
 
 ## Request logging
 
