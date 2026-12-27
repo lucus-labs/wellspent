@@ -141,3 +141,4 @@ possible, otherwise a line in `AGENTS.md`. Record it here.
 | | | |
 
 <!-- Factory gate test line. Not for merging. -->
+<!-- Second test line, added after approval. -->
