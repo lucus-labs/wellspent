@@ -1,9 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App.vue'
-import { apiRequest, getCsrfToken, getJson } from './authClient.js'
+import { screens } from './features/index.js'
+import { apiRequest, getCsrfToken, getJson } from './modules/auth/authClient.js'
 
-vi.mock('./authClient.js', () => ({
+vi.mock('./modules/auth/authClient.js', () => ({
   apiRequest: vi.fn(),
   getJson: vi.fn(),
   getCsrfToken: vi.fn(),
@@ -31,7 +32,10 @@ beforeEach(() => {
   apiRequest.mockResolvedValue(null)
 })
 
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  screens.length = 0
+  vi.clearAllMocks()
+})
 
 it('navigates to administration and resets a user password with CSRF protection', async () => {
   const wrapper = mount(App)
@@ -150,5 +154,30 @@ it('does not show results from an administrator request completed after sign-out
   await flushPromises()
   expect(wrapper.text()).toContain('Could not load accounts')
   expect(wrapper.text()).not.toContain('member')
+  wrapper.unmount()
+})
+
+it('shows a listed feature screen and returns to sign-in when it finds an expired session', async () => {
+  getJson.mockImplementation(async (path) => {
+    if (path === 'api/auth/config') return { local: true, oidc: false }
+    return { user: member, csrf_token: 'csrf-token' }
+  })
+  screens.push({
+    id: 'budget',
+    label: 'Budget',
+    component: {
+      props: ['session'],
+      emits: ['session-error'],
+      template: `<button @click="$emit('session-error', { status: 401 })">Load {{ session.csrf_token }}</button>`,
+    },
+  })
+  const wrapper = mount(App)
+  await flushPromises()
+  expect(wrapper.findAll('nav button').map((item) => item.text())).toEqual(['Account', 'Budget'])
+  await button(wrapper, 'Budget').trigger('click')
+  expect(wrapper.text()).not.toContain('Change password')
+  await button(wrapper, 'Load csrf-token').trigger('click')
+  expect(wrapper.text()).toContain('Your session has expired.')
+  expect(wrapper.get('input[name="username"]').exists()).toBe(true)
   wrapper.unmount()
 })
