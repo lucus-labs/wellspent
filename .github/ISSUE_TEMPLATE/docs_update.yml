@@ -1,0 +1,47 @@
+name: Documentation or specification update
+description: Request a README, architecture, deployment, or project-spec update.
+title: "[docs] "
+labels:
+  - documentation
+  - needs-triage
+body:
+  - type: textarea
+    id: gap
+    attributes:
+      label: Documentation gap
+      description: What is missing, stale, confusing, or incorrect?
+    validations:
+      required: true
+  - type: dropdown
+    id: doc_type
+    attributes:
+      label: Documentation type
+      options:
+        - README
+        - repository guidance
+        - product specification
+        - architecture
+        - API behavior
+        - tax-data documentation
+        - deployment runbook
+        - test documentation
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: What must be true when the documentation is updated?
+      placeholder: |
+        - [ ] The documented behavior matches the code and specifications.
+        - [ ] Links and commands are current.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Related code, PR, issue, specification section, or deployment step.
+    validations:
+      required: false

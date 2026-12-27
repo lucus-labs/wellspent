@@ -1,0 +1,38 @@
+name: Factory admission
+run-name: "Factory admission #${{ github.event.issue.number }} [${{ github.event.label.name }}]"
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wellspent-factory-admission
+  cancel-in-progress: false
+
+jobs:
+  reserve-work-item:
+    if: github.event.label.name == 'factory:approved'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Validate authorization and reserve the single work slot
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: python scripts/factory_policy.py admission

@@ -1,10 +1,59 @@
 {
   "skills": {
+    "architecture-patterns": {
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "bfd02e3b52c08838d3a93ac17def96318a41a00f77798f162bfb78669d38e713",
+      "skillPath": "plugins/backend-development/skills/architecture-patterns/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "python-observability": {
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "1b8c7781322aed606f23cf002d3d6b3b4e6c831c491cd1c029cd8a14b70f0c4e",
+      "skillPath": "plugins/python-development/skills/python-observability/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "python-performance-optimization": {
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "81a1369058d4089e208104bbfc384cd73eb6b62d654bda87cf33cb97ea296ccd",
+      "skillPath": "plugins/python-development/skills/python-performance-optimization/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "python-resilience": {
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "795fc383264ac059dc1590600f8afb05dccf4ef759f1d21227de047e5bfd03cc",
+      "skillPath": "plugins/python-development/skills/python-resilience/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "python-testing-patterns": {
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "8113c05a831d4872c9294b0df26a335c09af423ee2e23d8b9b6817b300d96796",
+      "skillPath": "plugins/python-development/skills/python-testing-patterns/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "security-best-practices": {
+      "commit": "49f948faa9258a0c61caceaf225e179651397431",
+      "computedHash": "f3a018deca655724357a5576d36026b78f174a97094d42d3ef5f7ff08c9c1f27",
+      "skillPath": "skills/.curated/security-best-practices/SKILL.md",
+      "source": "openai/skills",
+      "sourceType": "github"
+    },
     "shadcn-vue": {
       "commit": "834601f3d2dc8ac892d6a6966e00f1711051c706",
       "computedHash": "a5a9b576670e98117b103e966dccb833386d4a616cd7e42d338ea8fa7c3f32fe",
       "skillPath": "skills/shadcn-vue/SKILL.md",
       "source": "unovue/shadcn-vue",
+      "sourceType": "github"
+    },
+    "supabase-postgres-best-practices": {
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "computedHash": "3eb972c2d7c818e544e35cc33ea8d7147d4d78ae08142ef40037b0fbac7a2505",
+      "skillPath": "skills/supabase-postgres-best-practices/SKILL.md",
+      "source": "supabase/agent-skills",
       "sourceType": "github"
     },
     "tailwind-css-patterns": {

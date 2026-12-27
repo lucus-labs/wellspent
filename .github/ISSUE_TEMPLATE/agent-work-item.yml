@@ -1,0 +1,116 @@
+name: Agent work item
+description: Request bounded research, planning, implementation, QA, documentation, or release work.
+title: "[work] "
+labels:
+  - needs-triage
+body:
+  - type: dropdown
+    id: work_type
+    attributes:
+      label: Work type
+      options:
+        - research
+        - product-triage
+        - planning
+        - implementation
+        - qa
+        - security-review
+        - docs-sync
+        - release-readiness
+    validations:
+      required: true
+  - type: textarea
+    id: parent_goal
+    attributes:
+      label: Approved parent issue
+      description: Link an open goal issue carrying the factory:goal-approved label.
+      placeholder: "#123"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or goal
+      description: What should change, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and non-goals
+      description: State permitted files or subsystems and explicit non-goals. Paths must be within both the approved goal and global factory allowlist.
+    validations:
+      required: true
+  - type: textarea
+    id: allowed_paths
+    attributes:
+      label: Allowed paths
+      description: One exact repository-relative file or terminal directory glob (`path/**`) per line. Only these ticket paths may change.
+      placeholder: |
+        web/src/**
+        web/src/App.test.js
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk tier
+      options:
+        - routine
+        - sensitive
+        - boundary
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - P0
+        - P1
+        - P2
+        - P3
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: List blocking issue numbers or write "None". Unresolved dependencies block admission.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: What must be true when this is done?
+      placeholder: |
+        - [ ] The requested outcome is delivered.
+        - [ ] Relevant validation or review is complete.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation plan
+      description: List exact existing commands, checks, and evidence that prove completion. Include ./scripts/build.sh and relevant focused checks.
+      placeholder: |
+        - ./scripts/build.sh
+        - .venv/bin/python -m pytest tests/test_proxy.py -q
+        - npm run test:run --prefix web (when web code changes)
+    validations:
+      required: true
+  - type: textarea
+    id: rollback
+    attributes:
+      label: Rollback or safe reversal
+      description: Explain how the change is reverted or why it is safely reversible.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context, links, or constraints
+      description: Include relevant specifications, files, screenshots, risks, or non-goals.
+    validations:
+      required: false

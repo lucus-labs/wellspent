@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "mission": "Deliver maintainer-approved Wellspent software improvements as same-repository pull requests. No autonomous merge, release, deployment, financial action, or secret access.",
+  "allowed_paths": [
+    "web/src/**",
+    "api/**",
+    "engine/**",
+    "docs/**",
+    "tests/**"
+  ],
+  "excluded_path_patterns": [
+    ".github/**",
+    "scripts/**",
+    "taxdata/**",
+    "deploy/**",
+    "**/pyproject.toml",
+    "**/package.json",
+    "**/package-lock.json",
+    "requirements.in",
+    "requirements.lock",
+    ".python-version",
+    ".nvmrc",
+    "**/.env",
+    "**/.env.*",
+    "**/*.secret",
+    "**/*.secret.*",
+    "**/secrets/**",
+    "api/alembic.ini",
+    "api/Dockerfile",
+    "web/Dockerfile",
+    "web/vite.config.js",
+    "web/components.json",
+    "web/jsconfig.json"
+  ],
+  "delivery": {
+    "same_repository_pull_requests_only": true,
+    "direct_push_to_main": false,
+    "autonomous_merge": false,
+    "autonomous_release": false,
+    "autonomous_deployment": false,
+    "autonomous_financial_actions": false,
+    "secret_access": false,
+    "agent_dispatch": "manual_after_admission"
+  },
+  "limits": {
+    "assignments_per_utc_day": 5,
+    "max_concurrent_assignments": 1,
+    "authorized_incremental_usd_spend": 0,
+    "separately_billed_services": false,
+    "billing_cap_enforcement": "unavailable_without_trusted_provider_telemetry"
+  },
+  "maintainer_logins": [
+    "lucusc"
+  ],
+  "repository_permission_gate": {
+    "main_branch_protection_required": false,
+    "main_branch_protection_confirmed": false
+  },
+  "labels": {
+    "control_issue": "factory-control",
+    "active": "factory:active",
+    "shadow": "factory:shadow",
+    "paused": "factory:paused",
+    "goal_approved": "factory:goal-approved",
+    "work_approved": "factory:approved",
+    "work_admitted": "factory:admitted",
+    "work_in_progress": "factory:in-progress"
+  },
+  "required_validation": [
+    "./scripts/build.sh",
+    ".venv/bin/python -m pytest tests -q"
+  ],
+  "fail_closed": [
+    "Missing or ambiguous control issue or mode",
+    "Unverified maintainer approval or resume",
+    "Missing, malformed, or out-of-scope ticket",
+    "Exhausted or incomplete assignment-budget evidence",
+    "An existing active assignment",
+    "Unavailable GitHub API evidence"
+  ]
+}
