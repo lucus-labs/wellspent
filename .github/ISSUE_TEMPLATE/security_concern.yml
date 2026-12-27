@@ -1,5 +1,5 @@
 name: Security concern
-description: Flag authentication, secrets, dependency, prompt/tool, or deployment risk.
+description: Raise a security risk or improvement that is safe to discuss in public. Report vulnerabilities privately instead.
 title: "[security] "
 labels:
   - security
@@ -8,6 +8,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Found a real vulnerability? Don't use this form, because issues are public.** [Report it privately](https://github.com/lucusc/wellspent/security/advisories/new) instead.
+
         Do not paste secrets, credentials, private keys, API tokens, or exploit payloads into a public issue.
   - type: dropdown
     id: concern_type
