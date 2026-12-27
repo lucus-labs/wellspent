@@ -1,0 +1,44 @@
+name: Factory gate
+
+# pull_request_target takes this file and everything it runs from main, so a pull
+# request can't change its own check. Never check out or run pull request code here,
+# and keep every permission read-only.
+on:
+  pull_request_target:
+    branches: ["main"]
+    types: [opened, reopened, synchronize, edited, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  # Let a running check finish so that the last one to report used the latest state.
+  group: factory-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Factory gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the rules from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            factory
+            .python-version
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Check the tier and its approval
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m factory.gate

@@ -1,0 +1,320 @@
+"""Decide whether a pull request has the approval its changes need.
+
+Runs from main and reads everything it judges from the GitHub API. Text from the
+pull request and its issues is untrusted: it is compared, never executed.
+"""
+
+import json
+import os
+import re
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from factory.github import GitHub, GitHubError
+from factory.policy import NEVER, Change, Policy, folders_in, is_under
+
+GUIDE = "factory/README.md"
+BASE = "main"
+APPROVE_COMMAND = "/factory-approve"
+TIER_NAMES = {
+    0: "Tier 0 (open)",
+    1: "Tier 1 (standard)",
+    2: "Tier 2 (guarded)",
+    3: "Tier 3 (owner)",
+    NEVER: "Never allowed",
+}
+
+
+class Rejected(Exception):
+    """The pull request can't be judged at all, for example because it's a fork."""
+
+
+@dataclass
+class Report:
+    tier: int | None = None
+    files: list[tuple[int, Change]] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    areas: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def passed(self) -> bool:
+        return self.tier is not None and not self.problems
+
+
+def same_login(user: dict[str, Any] | None, login: str) -> bool:
+    return bool(user and str(user.get("login", "")).lower() == login.lower())
+
+
+def plan_numbers(body: str | None) -> set[int]:
+    """Return the issues named on "Plan: #12" lines, ignoring hidden comments."""
+    visible = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.DOTALL)
+    return {
+        int(number)
+        for number in re.findall(
+            r"^[ \t]*plan:[ \t]*#([0-9]{1,9})[ \t]*\r?$",
+            visible,
+            re.IGNORECASE | re.MULTILINE,
+        )
+    }
+
+
+def read_pull_request(
+    github: GitHub, number: int, head_sha: str, wait: float
+) -> tuple[dict[str, Any], list[Change]]:
+    """Read the pull request and its complete file list for one exact commit."""
+    reason = ""
+    for attempt in range(3):
+        if attempt:
+            time.sleep(wait)
+        pull = github.get(f"/pulls/{number}")
+        head_repo = pull["head"]["repo"]
+        if head_repo is None or head_repo["full_name"] != github.repo:
+            raise Rejected(
+                "This comes from a fork. Only branches in this repository can merge."
+            )
+        # A different base gives a different file list, but the result would still
+        # count for this commit.
+        if pull["base"]["ref"] != BASE:
+            raise Rejected(f"This doesn't merge into {BASE}, so it can't be checked.")
+        if pull["head"]["sha"] != head_sha:
+            reason = "The pull request has a newer commit than the one being checked."
+            continue
+        files = github.get_all(f"/pulls/{number}/files")
+        if len(files) != pull["changed_files"]:
+            reason = (
+                f"GitHub listed {len(files)} of {pull['changed_files']} changed files. "
+                "Split the pull request if it changes 3,000 files or more."
+            )
+            continue
+        latest = github.get(f"/pulls/{number}")
+        if (latest["head"]["sha"], latest["base"]["ref"]) != (head_sha, BASE):
+            reason = "The pull request or its base branch changed during the check."
+            continue
+        if not files:
+            raise Rejected("The pull request doesn't change any files.")
+        return pull, [
+            Change(item["filename"], item["status"], item.get("previous_filename"))
+            for item in files
+        ]
+    raise Rejected(reason)
+
+
+def owner_labeled_at(
+    github: GitHub, policy: Policy, number: int, label: str
+) -> str | None:
+    """Return when the owner added a label, unless something since then voids it."""
+    labeled_at = None
+    for event in github.get_all(f"/issues/{number}/events"):
+        if event["event"] == "labeled" and event["label"]["name"] == label:
+            by_owner = same_login(event["actor"], policy.owner)
+            labeled_at = event["created_at"] if by_owner else None
+        elif event["event"] in ("renamed", "closed", "reopened"):
+            labeled_at = None
+    return labeled_at
+
+
+def plan_approval_problem(
+    github: GitHub, policy: Policy, plan: dict[str, Any]
+) -> str | None:
+    """Return why a plan isn't approved, or None if the owner's approval stands."""
+    number = plan["number"]
+    label = policy.labels["plan_approved"]
+    if "pull_request" in plan:
+        return f"#{number} is a pull request, not a plan issue."
+    if plan["state"] != "open":
+        return f"Plan #{number} is closed. Link the current plan instead."
+    if label not in {item["name"] for item in plan["labels"]}:
+        return f"Plan #{number} doesn't have the `{label}` label yet."
+
+    approved_at = owner_labeled_at(github, policy, number, label)
+    if approved_at is None:
+        return (
+            f"The approval on plan #{number} doesn't count: someone other than "
+            f"@{policy.owner} added the label, or the plan was renamed, closed or "
+            "reopened afterwards. "
+            f"Remove and reapply `{label}`."
+        )
+
+    edited_at = github.issue_last_edited(number)
+    # Both times come from GitHub in the same format. They're whole seconds, so an
+    # edit in the same second as the label counts as after it.
+    if edited_at is not None and edited_at >= approved_at:
+        return (
+            f"Plan #{number} was edited after it was approved. "
+            f"Read it again, then remove and reapply `{label}`."
+        )
+    return None
+
+
+def check_plan(
+    github: GitHub, policy: Policy, pull: dict[str, Any], report: Report
+) -> None:
+    numbers = plan_numbers(pull["body"])
+    if len(numbers) != 1:
+        found = "no plan" if not numbers else f"{len(numbers)} plans"
+        report.problems.append(
+            f"Tier 2 needs one approved plan, and this links {found}. Put it on its "
+            "own line in the description, like `Plan: #12`."
+        )
+        return
+
+    number = numbers.pop()
+    plan = github.get(f"/issues/{number}")
+    if problem := plan_approval_problem(github, policy, plan):
+        report.problems.append(problem)
+        return
+
+    label = policy.labels["plan_approved"]
+    active = sorted(
+        issue["number"]
+        for issue in github.get_all(f"/issues?state=open&labels={label}")
+        if "pull_request" not in issue
+    )
+    if active != [number]:
+        listed = ", ".join(f"#{item}" for item in active) or "none"
+        report.problems.append(
+            f"Only one plan can be active at a time. Open approved plans: {listed}. "
+            f"Close the others or remove their `{label}` label."
+        )
+        return
+
+    report.notes.append(f"Plan #{number} is approved.")
+    folders = folders_in(plan["body"])
+    outside = [
+        path
+        for tier, change in report.files
+        if tier == 2
+        for path in (change.path, change.old_path)
+        if path is not None
+        and not policy.is_open(path)
+        and not any(is_under(path, item) for item in folders)
+    ]
+    if outside:
+        report.notes.append(
+            "These guarded files aren't in a folder the plan lists. Check that you "
+            f"expected them: {quote_paths(outside)}"
+        )
+
+
+def check_owner_approval(
+    github: GitHub, policy: Policy, pull: dict[str, Any], report: Report
+) -> None:
+    others = [change.path for tier, change in report.files if tier != 3]
+    if others:
+        report.problems.append(
+            "Factory changes need their own pull request. Move these out: "
+            f"{quote_paths(others)}"
+        )
+
+    line = f"{APPROVE_COMMAND} {pull['head']['sha']}"
+    for comment in github.get_all(f"/issues/{pull['number']}/comments"):
+        if (
+            comment["body"].strip() == line
+            and same_login(comment["user"], policy.owner)
+            and comment["created_at"] == comment["updated_at"]
+            # Those times are whole seconds, so also ask whether it was ever edited.
+            and github.comment_last_edited(comment["node_id"]) is None
+        ):
+            report.notes.append(f"@{policy.owner} approved this exact commit.")
+            return
+    report.problems.append(
+        f"Tier 3 needs @{policy.owner} to approve this exact commit. After reviewing "
+        f"it, add a new comment with only this line: `{line}`"
+    )
+
+
+def check(
+    github: GitHub, policy: Policy, number: int, head_sha: str, wait: float = 5
+) -> Report:
+    report = Report()
+    try:
+        pull, changes = read_pull_request(github, number, head_sha, wait)
+    except Rejected as error:
+        report.problems.append(str(error))
+        return report
+
+    report.files = [(policy.tier_of(change), change) for change in changes]
+    report.tier = max(tier for tier, _ in report.files)
+    paths = {
+        path
+        for _, change in report.files
+        for path in (change.path, change.old_path)
+        if path is not None
+    }
+
+    if report.tier == NEVER:
+        blocked = [change.path for tier, change in report.files if tier == NEVER]
+        report.problems.append(
+            "These look like secrets, settings or personal data, which can never be "
+            f"committed: {quote_paths(blocked)}"
+        )
+    elif report.tier == 3:
+        check_owner_approval(github, policy, pull, report)
+    elif report.tier == 2:
+        report.areas = policy.areas_for(paths)
+        check_plan(github, policy, pull, report)
+    return report
+
+
+def safe(text: str) -> str:
+    """Make a file name harmless in logs, Markdown and workflow commands."""
+    return "".join(
+        character
+        if character.isascii() and (character.isalnum() or character in " ._/@+=,()-")
+        else f"\\u{ord(character):04x}"
+        for character in text
+    )
+
+
+def quote_paths(paths: list[str], limit: int = 20) -> str:
+    shown = ", ".join(f"`{safe(path)}`" for path in paths[:limit])
+    extra = len(paths) - limit
+    return f"{shown} and {extra} more" if extra > 0 else shown
+
+
+def render(report: Report) -> str:
+    lines = [f"## Factory gate: {'passed' if report.passed else 'not yet'}", ""]
+    if report.tier is not None:
+        lines.append(f"This is **{TIER_NAMES[report.tier]}**.")
+        deciding = [c.path for tier, c in report.files if tier == report.tier]
+        lines += [f"Set by: {quote_paths(deciding)}", ""]
+    if report.problems:
+        lines += ["### To fix", "", *(f"- {item}" for item in report.problems), ""]
+    if report.notes:
+        lines += ["### Notes", "", *(f"- {item}" for item in report.notes), ""]
+    for area in report.areas:
+        lines += [f"### {area['name']}", ""]
+        lines += [f"- Checked by CI: {item}" for item in area["checked_by_ci"]]
+        lines += [f"- **Check yourself:** {item}" for item in area["checked_by_you"]]
+        lines.append("")
+    lines.append(f"The rules are in `{GUIDE}`.")
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
+    pull = event["pull_request"]
+    try:
+        report = check(
+            GitHub.from_environment(),
+            Policy.load(),
+            int(pull["number"]),
+            str(pull["head"]["sha"]),
+        )
+    except GitHubError as error:
+        report = Report(problems=[f"Couldn't finish the check: {safe(str(error))}"])
+
+    text = render(report)
+    print(text)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a", encoding="utf-8") as file:
+            file.write(text)
+    return 0 if report.passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

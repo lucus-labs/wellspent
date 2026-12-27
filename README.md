@@ -10,7 +10,8 @@ A self-hosted Canadian retirement planning application.
 - `src/taxdata/` - versioned Canadian tax parameter data
 - `tests/` - end-to-end and cross-component tests
 - `deploy/` - local and production deployment configuration
-- `scripts/tests/` - repository and policy checks
+- `scripts/tests/` - repository checks
+- `factory/` - rules for how much approval a change needs
 - `deploy/tests/` - deployment checks
 
 The browser app (`src/web/src/`) and the API (`src/api/app/`) are each split into:
@@ -31,14 +32,14 @@ Use Python 3.14 and Node 26 LTS, then run:
 The build verifies the frontend, Python packages, tax data, tests, and deployment configuration.
 Run all Python test suites with `make test`; the root `tests/` directory is
 reserved for future end-to-end coverage.
-PostgreSQL-backed authentication tests require `TEST_DATABASE_URL` pointing to
+PostgreSQL-backed sign-in and migration tests require `TEST_DATABASE_URL` pointing to
 a disposable PostgreSQL database whose user can create schemas. Without it,
 those tests are skipped; CI supplies a test database.
 
 For Compose and reverse proxy setup, see [Deployment](deploy/README.md).
 
-For the bounded autonomous-work mission and its controls, see
-[Software factory](docs/software-factory.md).
+Changes to some folders need an approved plan. See the
+[Factory guide](factory/README.md).
 
 ## Frontend development
 

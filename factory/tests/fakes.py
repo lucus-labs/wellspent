@@ -1,0 +1,139 @@
+"""A stand-in for GitHub that answers requests in the shapes the real API uses."""
+
+import re
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from factory.github import GitHub, GitHubError
+
+REPO = "lucusc/wellspent"
+OWNER = "lucusc"
+HEAD = "f5842bce316855fe153ab8bf5c26b38c8c03b6a3"
+
+
+def user(login: str) -> dict[str, Any]:
+    return {"login": login, "type": "User"}
+
+
+def changed(path: str, status: str = "modified", old: str | None = None) -> Any:
+    item = {"filename": path, "status": status, "sha": "0" * 40, "changes": 1}
+    return item | ({"previous_filename": old} if old else {})
+
+
+class FakeGitHub(GitHub):
+    def __init__(self) -> None:
+        super().__init__("test-token", REPO, "https://api.invalid")
+        self.pulls: dict[int, dict[str, Any]] = {}
+        self.files: dict[int, list[Any]] = {}
+        self.issues: dict[int, dict[str, Any]] = {}
+        self.events: dict[int, list[Any]] = {}
+        self.comments: dict[int, list[Any]] = {}
+        self.edited: dict[int | str, str | None] = {}
+        self.runs: list[dict[str, Any]] = []
+        self.failing: str | None = None
+        self.sent: list[tuple[str, str]] = []
+
+    def add_pull(self, number: int, files: list[Any], **changes: Any) -> dict[str, Any]:
+        pull = {
+            "number": number,
+            "state": "open",
+            "body": "",
+            "user": user(OWNER),
+            "changed_files": len(files),
+            "head": {"sha": HEAD, "ref": "work", "repo": {"full_name": REPO}},
+            "base": {"ref": "main", "repo": {"full_name": REPO}},
+        } | changes
+        self.pulls[number] = pull
+        self.files[number] = files
+        return pull
+
+    def add_issue(self, number: int, *labels: str, **changes: Any) -> dict[str, Any]:
+        issue = {
+            "number": number,
+            "state": "open",
+            "title": "An issue",
+            "body": "",
+            "user": user(OWNER),
+            "labels": [{"name": label} for label in labels],
+            "assignees": [],
+            "locked": False,
+        } | changes
+        self.issues[number] = issue
+        self.events[number] = [
+            self.event("labeled", "2026-12-27T04:49:45Z", label=label)
+            for label in labels
+        ]
+        return issue
+
+    @staticmethod
+    def event(
+        name: str, created_at: str, label: str | None = None, actor: str = OWNER
+    ) -> dict[str, Any]:
+        return {
+            "event": name,
+            "actor": user(actor),
+            "created_at": created_at,
+            "label": {"name": label} if label else None,
+        }
+
+    def add_comment(self, number: int, body: str, **changes: Any) -> None:
+        self.comments.setdefault(number, []).append(
+            {
+                "node_id": f"comment-{number}",
+                "body": body,
+                "user": user(OWNER),
+                "created_at": "2026-12-27T06:00:00Z",
+                "updated_at": "2026-12-27T06:00:00Z",
+            }
+            | changes
+        )
+
+    def request(self, method: str, path: str, body: Any = None) -> Any:
+        self.sent.append((method, path))
+        if self.failing and self.failing in path:
+            raise GitHubError(f"{method} {path} returned 502.")
+        if path == "/graphql":
+            if comment := body["variables"].get("id"):
+                return {"data": {"node": {"lastEditedAt": self.edited.get(comment)}}}
+            edited = self.edited.get(body["variables"]["number"])
+            return {"data": {"repository": {"issue": {"lastEditedAt": edited}}}}
+
+        url = urlsplit(path.removeprefix(f"/repos/{REPO}"))
+        query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        if method == "POST":
+            return None
+        if url.path.endswith("/runs"):
+            runs = [run for run in self.runs if run["head_sha"] == query["head_sha"]]
+            return {"total_count": len(runs), "workflow_runs": runs}
+
+        if url.path == "/pulls":
+            return self._page(self.pulls.values(), query)
+        if url.path == "/issues":
+            return self._page(filter(self._matches(query), self.issues.values()), query)
+        found = re.fullmatch(r"/(pulls|issues)/(\d+)(?:/(\w+))?", url.path)
+        assert found, path
+        kind, number, detail = found[1], int(found[2]), found[3]
+        if detail:
+            source = getattr(self, detail)
+            return self._page(source.get(number, []), query)
+        source = getattr(self, kind)
+        if number not in source:
+            raise GitHubError(f"{method} {path} returned 404.")
+        return source[number]
+
+    @staticmethod
+    def _matches(query: dict[str, str]) -> Any:
+        def matches(issue: dict[str, Any]) -> bool:
+            names = {label["name"] for label in issue["labels"]}
+            return (
+                query["state"] in ("all", issue["state"])
+                and ("labels" not in query or query["labels"] in names)
+                and ("assignee" not in query or bool(issue["assignees"]))
+            )
+
+        return matches
+
+    @staticmethod
+    def _page(items: Any, query: dict[str, str]) -> list[Any]:
+        size, page = int(query["per_page"]), int(query["page"])
+        return list(items)[size * (page - 1) : size * page]

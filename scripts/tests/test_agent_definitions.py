@@ -25,5 +25,5 @@ def test_factory_custom_agents_have_explicit_least_role_tools() -> None:
         assert metadata["name"] == name
         assert metadata["description"].strip()
         assert set(metadata["tools"]) == expected_tools
-        assert "agentic-policy.json" in body
-        assert "docs/software-factory.md" in body
+        assert "../../AGENTS.md" in body
+        assert "../../factory/README.md" in body

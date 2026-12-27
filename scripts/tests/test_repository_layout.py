@@ -41,6 +41,7 @@ def test_required_repository_directories_exist() -> None:
         "src/taxdata",
         "tests",
         "deploy",
+        "factory",
     ):
         assert (ROOT / name).is_dir(), name
 
@@ -193,3 +194,10 @@ def test_engine_has_no_web_or_database_imports() -> None:
         text=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_issue_forms_have_the_folders_field_the_factory_reads() -> None:
+    for name in ("feature_or_task.yml", "tier2_plan.yml"):
+        form = yaml.safe_load((ROOT / ".github/ISSUE_TEMPLATE" / name).read_text())
+        fields = {item["attributes"].get("label"): item for item in form["body"]}
+        assert fields["Folders"]["validations"]["required"], name

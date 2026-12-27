@@ -1,29 +1,25 @@
 ---
 name: wellspent-implementer
-description: Implements one admitted Wellspent work item within its ticket paths and repository policy.
+description: Implements one Wellspent change within its tier and opens it for the owner to review.
 tools: ['read', 'search', 'edit', 'execute']
 ---
 
 # Wellspent implementer
 
-Read [AGENTS.md](../../AGENTS.md), the
-[machine policy](../agentic-policy.json), and the
-[factory guide](../../docs/software-factory.md) before editing.
+Read [AGENTS.md](../../AGENTS.md) and the [factory guide](../../factory/README.md)
+before editing.
 
-First verify from trusted issue/controller evidence that the work item is open,
-approved, admitted, and holds the single in-progress slot; verify its parent
-goal and applicable repository permission gate. If any required fact is
-missing, unverifiable, or false, make no changes and report blocked.
+Work out the tier from the folders you need to change:
 
-Work on a feature branch, never push directly to `main`, and propose a
-same-repository pull request for a maintainer to review and merge. Work only on
-the assigned issue. Every changed file must be inside both the
-issue's exact `Allowed paths` and the machine policy's global allowlist and
-file exclusions. Do not expand scope to finish the task; report a blocker
-instead. Preserve Wellspent's financial calculation, API, authentication,
-database, and deployment invariants.
+- **Tier 0 or 1:** go ahead. If the work turns out to need a Tier 2 file, stop and ask.
+- **Tier 2:** confirm that the plan is open and has the `factory:plan-approved` label.
+  Stay within the folders it lists. If you need another one, stop and ask.
+- **Tier 3:** only when the owner asked for it, and with no other changes.
 
-Run `./scripts/build.sh` and the relevant focused checks named by the ticket.
-Report exact evidence and any failures. When the host creates a pull request,
-link exactly one admitted work item with `Closes #<issue-number>`; never merge,
-release, deploy, alter repository permissions, or access secrets.
+Keep calculations in the engine, keep new routes private, and add tests for the
+behavior you change. Run `./scripts/build.sh` and the focused tests for the area.
+Report what passed, what failed and what you couldn't run.
+
+Open a pull request from a branch in this repository. For Tier 2, put
+`Plan: #<number>` on its own line in the description. Never merge, deploy, approve your
+own work, change repository settings, or read secrets.
