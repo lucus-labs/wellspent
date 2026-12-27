@@ -1,0 +1,15 @@
+name: Same name test
+
+on:
+  push:
+    branches: ["lucusc-enforce-test-same-name"]
+
+permissions:
+  contents: read
+
+jobs:
+  same-name-test:
+    name: Factory gate
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Test job. It checks nothing."
