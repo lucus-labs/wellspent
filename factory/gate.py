@@ -63,11 +63,43 @@ def plan_numbers(body: str | None) -> set[int]:
     }
 
 
+def files_at(github: GitHub, commit: str) -> dict[str, tuple[str, str]]:
+    """Return the mode and content hash of every file in a commit."""
+    tree = github.get(f"/git/trees/{commit}?recursive=1")
+    if tree["truncated"] is not False:
+        raise GitHubError(f"GitHub didn't list every file in commit {commit}.")
+    items = [item for item in tree["tree"] if item["type"] != "tree"]
+    files = {item["path"]: (item["mode"], item["sha"]) for item in items}
+    if len(files) != len(items):
+        raise GitHubError(f"GitHub listed a file twice in commit {commit}.")
+    return files
+
+
+def read_changes(github: GitHub, head_sha: str) -> list[Change]:
+    """List what a commit changes since it left main. A move is two changes.
+
+    The result counts for one commit, so compare that commit's files directly. Commit
+    hashes always give the same answer, and an incomplete list is an error.
+    """
+    main_sha = github.get(f"/git/ref/heads/{BASE}")["object"]["sha"]
+    compared = github.get(f"/compare/{main_sha}...{head_sha}?per_page=1")
+    before = files_at(github, compared["merge_base_commit"]["sha"])
+    after = files_at(github, head_sha)
+    changes = []
+    for path in sorted(before.keys() | after.keys()):
+        if path not in before:
+            changes.append(Change(path, "added"))
+        elif path not in after:
+            changes.append(Change(path, "removed"))
+        elif before[path] != after[path]:
+            changes.append(Change(path, "modified"))
+    return changes
+
+
 def read_pull_request(
     github: GitHub, number: int, head_sha: str, wait: float
 ) -> tuple[dict[str, Any], list[Change]]:
-    """Read the pull request and its complete file list for one exact commit."""
-    reason = ""
+    """Read the pull request and everything one exact commit changes."""
     for attempt in range(3):
         if attempt:
             time.sleep(wait)
@@ -77,31 +109,15 @@ def read_pull_request(
             raise Rejected(
                 "This comes from a fork. Only branches in this repository can merge."
             )
-        # A different base gives a different file list, but the result would still
-        # count for this commit.
         if pull["base"]["ref"] != BASE:
             raise Rejected(f"This doesn't merge into {BASE}, so it can't be checked.")
         if pull["head"]["sha"] != head_sha:
-            reason = "The pull request has a newer commit than the one being checked."
             continue
-        files = github.get_all(f"/pulls/{number}/files")
-        if len(files) != pull["changed_files"]:
-            reason = (
-                f"GitHub listed {len(files)} of {pull['changed_files']} changed files. "
-                "Split the pull request if it changes 3,000 files or more."
-            )
-            continue
-        latest = github.get(f"/pulls/{number}")
-        if (latest["head"]["sha"], latest["base"]["ref"]) != (head_sha, BASE):
-            reason = "The pull request or its base branch changed during the check."
-            continue
-        if not files:
+        changes = read_changes(github, head_sha)
+        if not changes:
             raise Rejected("The pull request doesn't change any files.")
-        return pull, [
-            Change(item["filename"], item["status"], item.get("previous_filename"))
-            for item in files
-        ]
-    raise Rejected(reason)
+        return pull, changes
+    raise Rejected("The pull request has a newer commit than the one being checked.")
 
 
 def owner_labeled_at(
