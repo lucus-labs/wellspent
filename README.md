@@ -44,3 +44,11 @@ npm ci
 npm run test:run
 npm run build
 ```
+
+## License and disclaimer
+
+wellspent is available under the [MIT License](LICENSE). Third-party code
+included in this repository is listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) under its own licenses.
+
+This is a personal project. It is not tax or financial advice.
