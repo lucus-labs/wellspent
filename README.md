@@ -13,6 +13,13 @@ A self-hosted Canadian retirement planning application.
 - `scripts/tests/` - repository and policy checks
 - `deploy/tests/` - deployment checks
 
+The browser app (`src/web/src/`) and the API (`src/api/app/`) are each split into:
+
+- `modules/` - guarded code: sign-in, database access and migrations
+- `features/` - everything else. A feature lives in its own folder and is added
+  to the list in `features/index.js` or `features/__init__.py`. Its API routes
+  need a signed-in session.
+
 ## Clean-clone build
 
 Use Python 3.14 and Node 26 LTS, then run:
