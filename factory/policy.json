@@ -1,0 +1,182 @@
+{
+  "owner": "lucusc",
+  "labels": {
+    "plan_approved": "factory:plan-approved",
+    "ready": "factory:ready",
+    "paused": "factory:paused"
+  },
+  "tiers": {
+    "0": ["docs/**"],
+    "1": [
+      "src/api/app/features/**",
+      "src/web/src/features/**",
+      "src/web/src/components/**",
+      "src/web/src/styles/**",
+      "tests/**"
+    ],
+    "3": ["factory/**", ".github/workflows/factory-gate.yml"]
+  },
+  "new_test_files": [
+    "**/tests/**/test_*.py",
+    "src/web/**/*.test.js",
+    "src/web/**/*.test.ts",
+    "src/web/**/*.spec.js",
+    "src/web/**/*.spec.ts"
+  ],
+  "always_guarded": [
+    "tests/reference/**",
+    "**/.gitattributes",
+
+    "**/.github/**",
+    "**/.agents/**",
+    "**/.claude/**",
+    "**/.cursor/**",
+    "**/.vscode/**",
+    "**/.mcp.json",
+    "**/AGENTS.md",
+    "**/AGENTS.override.md",
+    "**/CLAUDE.md",
+    "**/CLAUDE.local.md",
+    "**/GEMINI.md",
+    "**/SKILL.md",
+    "**/copilot-instructions.md",
+    "**/*.instructions.md",
+    "**/*.agent.md",
+    "**/*.prompt.md",
+
+    "**/package.json",
+    "**/package-lock.json",
+    "**/npm-shrinkwrap.json",
+    "**/yarn.lock",
+    "**/pnpm-lock.yaml",
+    "**/pnpm-workspace.yaml",
+    "**/bun.lock",
+    "**/bun.lockb",
+    "**/.npmrc",
+    "**/.yarnrc*",
+    "**/.nvmrc",
+    "**/node_modules/**",
+    "**/pyproject.toml",
+    "**/requirements*.txt",
+    "**/requirements*.in",
+    "**/requirements*.lock",
+    "**/setup.py",
+    "**/setup.cfg",
+    "**/uv.lock",
+    "**/poetry.lock",
+    "**/Pipfile",
+    "**/Pipfile.lock",
+    "**/.python-version",
+
+    "**/Dockerfile*",
+    "**/*.Dockerfile",
+    "**/.dockerignore",
+    "**/*compose*.yml",
+    "**/*compose*.yaml"
+  ],
+  "never": [
+    "**/.env",
+    "**/.env.*",
+    "**/*.env",
+    "**/*.secret",
+    "**/secrets/**",
+    "**/*.pem",
+    "**/*.key",
+    "**/*.p12",
+    "**/*.pfx",
+    "**/id_rsa",
+    "**/id_ed25519",
+    "**/*.xls",
+    "**/*.xlsx",
+    "**/*.xlsm",
+    "**/*.xlsb",
+    "**/*.ods",
+    "**/*.numbers",
+    "**/*.csv",
+    "**/*.tsv",
+    "**/*.qbo",
+    "**/*.ofx",
+    "**/*.qfx",
+    "**/*.qif",
+    "**/*.pdf",
+    "**/data/**",
+    "docs/reference/new-financial-info.md"
+  ],
+  "never_exceptions": [".env.example"],
+  "areas": [
+    {
+      "name": "Sign-in and accounts",
+      "paths": ["src/api/app/modules/auth/**", "src/web/src/modules/auth/**"],
+      "checked_by_ci": [],
+      "checked_by_you": [
+        "The security reviewer agent has reviewed the final version.",
+        "There is a test for the case being changed."
+      ]
+    },
+    {
+      "name": "Database migrations",
+      "paths": ["src/api/app/modules/migrations/**"],
+      "checked_by_ci": [
+        "A database holding sample data upgrades with nothing lost (Tests and Compose)."
+      ],
+      "checked_by_you": [
+        "The sample data in the migration test looks like real use of any new table."
+      ]
+    },
+    {
+      "name": "Calculations and tax data",
+      "paths": ["src/engine/**", "src/taxdata/**", "tests/reference/**"],
+      "checked_by_ci": [],
+      "checked_by_you": [
+        "Each changed figure has an official source and the date it was checked.",
+        "The result matches a case calculated by hand."
+      ]
+    },
+    {
+      "name": "Dependencies",
+      "paths": [
+        "**/package.json",
+        "**/package-lock.json",
+        "**/pyproject.toml",
+        "**/requirements*.in",
+        "**/requirements*.lock"
+      ],
+      "checked_by_ci": [
+        "Packages that ship have no known vulnerabilities, high severity or above for web (Dependency scan).",
+        "Once the repo is public: no newly added vulnerability in any package (Dependency review)."
+      ],
+      "checked_by_you": ["The plan gives a reason and license for each new package."]
+    },
+    {
+      "name": "Checks and scripts",
+      "paths": [".github/**", "scripts/**"],
+      "checked_by_ci": [
+        "Every required check still exists and can fail (Tests and Compose)."
+      ],
+      "checked_by_you": ["No check does less than it did before."]
+    },
+    {
+      "name": "Deployment",
+      "paths": ["deploy/**", "**/Dockerfile*", "**/.dockerignore"],
+      "checked_by_ci": [
+        "The stack starts and network isolation passes (Tests and Compose)."
+      ],
+      "checked_by_you": []
+    }
+  ],
+  "required_checks": [
+    "Clean-clone build",
+    "Lint and type check",
+    "Tests and Compose",
+    "Build container images",
+    "Dependency scan",
+    "Dependency review",
+    "Secret scan",
+    "Factory gate"
+  ],
+  "picker": {
+    "max_open_agent_prs": 1,
+    "agent_logins": ["Copilot", "copilot-swe-agent", "copilot-swe-agent[bot]"],
+    "agent_branch_prefix": "copilot/"
+  }
+}

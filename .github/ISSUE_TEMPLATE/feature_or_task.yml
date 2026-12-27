@@ -1,0 +1,55 @@
+name: Feature or task
+description: Ask for a feature, an improvement or maintenance in the open folders (Tier 0 or 1).
+labels:
+  - needs-triage
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: User need
+      description: Who needs this, and what can't they do today? For maintenance, say what it makes easier.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: What must be true when this is done? Write things someone can check.
+      placeholder: |
+        - Someone can ...
+        - When ..., the page shows ...
+    validations:
+      required: true
+  - type: textarea
+    id: folders
+    attributes:
+      label: Folders
+      description: >-
+        One folder per line. If this needs a folder outside the open ones, use the
+        Tier 2 plan form instead. The tiers are in factory/README.md.
+      placeholder: |
+        src/api/app/features/debts
+        src/web/src/features/debts
+    validations:
+      required: true
+  - type: dropdown
+    id: ux_review
+    attributes:
+      label: UX review
+      description: Choose everything this changes. Anything except the last option means a person checks the screens before merging.
+      multiple: true
+      options:
+        - Wording about money
+        - Navigation
+        - New required fields
+        - Actions that delete or can't be undone
+        - None of these
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Links, examples, or anything this should not do.
+    validations:
+      required: false

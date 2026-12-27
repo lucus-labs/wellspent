@@ -1,0 +1,75 @@
+name: Tier 2 plan
+description: Plan a change to guarded folders, such as sign-in, migrations, calculations, dependencies or deployment.
+title: "[plan] "
+labels:
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The owner approves this plan by adding the `factory:plan-approved` label. Any later edit to the title or text cancels the approval, so put progress updates in comments.
+  - type: textarea
+    id: what_and_why
+    attributes:
+      label: What and why
+      description: What will change, and what problem does it solve?
+    validations:
+      required: true
+  - type: textarea
+    id: folders
+    attributes:
+      label: Folders
+      description: One folder or file per line. The gate points out guarded files that aren't covered here.
+      placeholder: |
+        src/api/app/modules/auth
+        requirements.lock
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risks
+      description: What could go wrong, who would notice, and how will you prevent it?
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Tests
+      description: Which tests will show that this works and that nothing else broke?
+    validations:
+      required: true
+  - type: textarea
+    id: area_checks
+    attributes:
+      label: Checks CI can't do
+      description: Fill in each line that applies and delete the rest. The owner checks these before merging.
+      value: |
+        - Sign-in: which case changes, which test covers it, and when the security reviewer agent will review it.
+        - Migrations: the sample rows to add to the migration test.
+        - Calculations and tax data: the official source, the date it was checked, and the hand-calculated case it must match.
+        - New packages: why each one is needed, and its license.
+        - Checks and scripts: what each changed check did before, and what it does now.
+    validations:
+      required: true
+  - type: textarea
+    id: undo
+    attributes:
+      label: How to undo it
+      description: Is reverting the pull request enough? If data changes, say how to get it back.
+    validations:
+      required: true
+  - type: dropdown
+    id: ux_review
+    attributes:
+      label: UX review
+      description: Choose everything this changes. Anything except the last option means a person checks the screens before merging.
+      multiple: true
+      options:
+        - Wording about money
+        - Navigation
+        - New required fields
+        - Actions that delete or can't be undone
+        - None of these
+    validations:
+      required: true

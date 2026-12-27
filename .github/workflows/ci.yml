@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  factory-build:
-    name: Factory clean-clone build
+  clean-build:
+    name: Clean-clone build
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -29,26 +29,6 @@ jobs:
 
       - name: Run required clean-clone build
         run: ./scripts/build.sh
-
-  factory-policy:
-    name: Factory path and ticket policy
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-
-      - name: Check approved ticket scope
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_EVENT_PATH: ${{ github.event_path }}
-        run: python scripts/factory_policy.py check-pr
 
   quality:
     name: Lint and type check
@@ -81,10 +61,13 @@ jobs:
         run: ruff format --check . --exclude .venv,.agents
 
       - name: Type check Python
-        run: mypy src/engine src/api/app src/taxdata scripts/tests deploy/tests src/api/tests
+        run: mypy factory scripts src/engine src/api/app src/taxdata deploy/tests src/api/tests
 
       - name: Check engine boundary
         run: python scripts/check_engine_boundary.py
+
+      - name: Check feature boundary
+        run: python scripts/check_feature_boundary.py
 
       - name: Test web
         run: npm run test:run --prefix src/web
@@ -133,7 +116,7 @@ jobs:
       - name: Run tests
         env:
           TEST_DATABASE_URL: postgresql://wellspent_test:test-only@localhost:5432/wellspent_test
-        run: python -m pytest scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
+        run: python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
 
       - name: Validate Compose
         run: docker compose -f deploy/docker-compose.yml config
@@ -188,19 +171,47 @@ jobs:
       - name: Audit web packages
         run: npm audit --prefix src/web --omit=dev --audit-level=high
 
-      - name: Dependency review
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@v4
+      - name: Say that dependency review is off
+        if: github.event_name == 'pull_request' && github.event.repository.private
+        run: echo "::warning title=Dependency review skipped::GitHub does not offer it for this private repository. It starts when the repository is public. Until then, new vulnerabilities in development-only web packages are not blocked."
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Block newly added vulnerabilities
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
 
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Scan repository for secrets
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Install gitleaks
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+
+      - name: Scan all commits and files
+        run: python scripts/scan_secrets.py
