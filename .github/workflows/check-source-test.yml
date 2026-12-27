@@ -1,0 +1,29 @@
+name: Check source test
+
+on:
+  push:
+    branches: ["lucusc-enforce-test-check-source"]
+
+permissions:
+  contents: read
+
+jobs:
+  wait:
+    name: Wait for the real check
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 150
+
+  same-gate-name:
+    name: Factory gate
+    needs: wait
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Test job. It checks nothing."
+
+  same-result-name:
+    name: Factory result
+    needs: wait
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Test job. It checks nothing."

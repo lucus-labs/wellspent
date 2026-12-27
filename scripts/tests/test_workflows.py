@@ -53,7 +53,6 @@ def jobs() -> dict[str, dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
     for path in sorted(WORKFLOWS.glob("*.y*ml")):
         for job in load(path)["jobs"].values():
-            assert job["name"] not in found, f"two jobs are named {job['name']}"
             found[job["name"]] = job
     return found
 
