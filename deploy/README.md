@@ -292,3 +292,5 @@ container log using account IDs, never usernames, credentials or tokens.
 
 **Security:** Compose database credentials are development defaults. HTTPS
 alone does not make this stack safe to expose publicly.
+
+<!-- Factory gate enforcement test. Not for merging. -->
