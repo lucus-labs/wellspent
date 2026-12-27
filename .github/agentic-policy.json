@@ -2,9 +2,6 @@
   "schema_version": 1,
   "mission": "Deliver maintainer-approved Wellspent software improvements as same-repository pull requests. No autonomous merge, release, deployment, financial action, or secret access.",
   "allowed_paths": [
-    "web/src/**",
-    "api/**",
-    "engine/**",
     "src/web/**",
     "src/api/**",
     "src/engine/**",
@@ -33,13 +30,7 @@
     "src/web/Dockerfile",
     "src/web/vite.config.js",
     "src/web/components.json",
-    "src/web/jsconfig.json",
-    "api/alembic.ini",
-    "api/Dockerfile",
-    "web/Dockerfile",
-    "web/vite.config.js",
-    "web/components.json",
-    "web/jsconfig.json"
+    "src/web/jsconfig.json"
   ],
   "delivery": {
     "same_repository_pull_requests_only": true,
@@ -77,7 +68,7 @@
   },
   "required_validation": [
     "./scripts/build.sh",
-    ".venv/bin/python -m pytest tests -q"
+    "make test"
   ],
   "fail_closed": [
     "Missing or ambiguous control issue or mode",

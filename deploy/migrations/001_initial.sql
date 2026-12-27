@@ -1,1 +1,1 @@
--- Replaced by Alembic migrations in api/alembic/versions/001_initial.py.
+-- Replaced by Alembic migrations in src/api/alembic/versions/001_initial.py.

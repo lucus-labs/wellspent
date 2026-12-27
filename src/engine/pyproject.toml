@@ -6,7 +6,10 @@ build-backend = "setuptools.build_meta"
 name = "wellspent-engine"
 version = "0.1.0"
 requires-python = ">=3.14"
+dependencies = [
+  "wellspent-taxdata>=0.1",
+]
 
 [tool.setuptools]
-package-dir = {"" = "src"}
+package-dir = {engine = "."}
 packages = ["engine"]

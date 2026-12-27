@@ -47,8 +47,8 @@ body:
       label: Allowed paths
       description: One exact repository-relative file or terminal directory glob (`path/**`) per line. Only these ticket paths may change.
       placeholder: |
-        web/src/**
-        web/src/App.test.js
+        src/web/src/**
+        src/web/src/App.test.js
     validations:
       required: true
   - type: dropdown
@@ -96,8 +96,8 @@ body:
       description: List exact existing commands, checks, and evidence that prove completion. Include ./scripts/build.sh and relevant focused checks.
       placeholder: |
         - ./scripts/build.sh
-        - .venv/bin/python -m pytest tests/test_proxy.py -q
-        - npm run test:run --prefix web (when web code changes)
+        - .venv/bin/python -m pytest src/api/tests/test_proxy.py -q
+        - npm run test:run --prefix src/web (when web code changes)
     validations:
       required: true
   - type: textarea

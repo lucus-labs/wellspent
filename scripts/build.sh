@@ -10,26 +10,29 @@ fi
 .venv/bin/python -m pip install --disable-pip-version-check --upgrade pip setuptools wheel
 .venv/bin/python -m pip install --disable-pip-version-check -r requirements.lock
 .venv/bin/python -m pip install --disable-pip-version-check --no-deps \
-  -e ./api -e ./engine -e ./taxdata
+  -e ./src/api -e ./src/engine -e ./src/taxdata
 
 echo "Building web..."
-(cd web && npm ci && npm run build)
+(cd src/web && npm ci && npm run build)
+
+echo "Testing web..."
+(cd src/web && npm run test:run)
 
 echo "Python dependencies..."
 .venv/bin/python -m pip check
 
 echo "Linting Python..."
-.venv/bin/ruff check . --exclude .venv
-.venv/bin/ruff format --check . --exclude .venv
+.venv/bin/ruff check . --exclude .venv,.agents
+.venv/bin/ruff format --check . --exclude .venv,.agents
 
 echo "Type checking Python..."
-.venv/bin/mypy engine/src api/app taxdata/taxdata tests
+.venv/bin/mypy src/engine src/api/app src/taxdata scripts/tests deploy/tests src/api/tests
 
 echo "Checking engine boundary..."
 .venv/bin/python scripts/check_engine_boundary.py
 
 echo "Running tests..."
-.venv/bin/python -m pytest tests -q
+.venv/bin/python -m pytest scripts/tests deploy/tests src/api/tests src/engine/tests src/taxdata/tests tests -q
 
 echo "Checking deployment configuration..."
 docker compose -f deploy/docker-compose.yml config >/dev/null

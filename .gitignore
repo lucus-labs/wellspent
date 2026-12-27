@@ -9,6 +9,10 @@ docs/reference/new-financial-info.md
 .venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
+/src/api/build/
+/src/engine/build/
+/src/taxdata/build/
 .env
 *.secret
 deploy/secrets/

@@ -19,7 +19,7 @@ from psycopg import sql
 from psycopg.rows import dict_row
 from starlette.requests import Request
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 PREFIX = "/wellspent"
 ORIGIN = "https://example.test"
 PASSWORD = "correct horse battery staple for tests"
@@ -46,7 +46,7 @@ def database_url() -> Iterator[str]:
                 "-m",
                 "alembic",
                 "-c",
-                str(ROOT / "api/alembic.ini"),
+                str(ROOT / "src/api/alembic.ini"),
                 "upgrade",
                 "head",
             ],

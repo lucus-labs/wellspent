@@ -1,11 +1,16 @@
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_required_repository_directories_exist() -> None:
-    for name in ("web", "api", "engine", "taxdata", "tests", "deploy"):
+    for name in ("src/web", "src/api", "src/engine", "src/taxdata", "tests", "deploy"):
         assert (ROOT / name).is_dir(), name
+
+
+def test_engine_package_is_flat() -> None:
+    assert (ROOT / "src" / "engine" / "__init__.py").is_file()
+    assert not (ROOT / "src" / "engine" / "src" / "engine" / "__init__.py").exists()
 
 
 def test_runtime_versions_are_pinned() -> None:
@@ -20,27 +25,22 @@ def test_runtime_versions_are_pinned() -> None:
 
 def test_tax_parameter_years_exist() -> None:
     for year in ("2026", "2027"):
-        year_dir = ROOT / "taxdata" / year
+        year_dir = ROOT / "src" / "taxdata" / year
         assert (year_dir / "federal.json").is_file()
         assert (year_dir / "alberta.json").is_file()
 
-
-def test_compose_stack_has_required_services() -> None:
-    compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
-    for service in ("db:", "migrate:", "api:", "web:", "postgres-data:"):
-        assert service in compose
+    engine_config = (ROOT / "src" / "engine" / "pyproject.toml").read_text()
+    taxdata_config = (ROOT / "src" / "taxdata" / "pyproject.toml").read_text()
+    assert "wellspent-taxdata" in engine_config
+    assert "2026/*.json" in taxdata_config
+    assert "2027/*.json" in taxdata_config
 
 
 def test_api_has_liveness_and_readiness_endpoints() -> None:
-    main = (ROOT / "api" / "app" / "main.py").read_text()
+    main = (ROOT / "src" / "api" / "app" / "main.py").read_text()
     assert '@app.get("/api/health")' in main
     assert '@app.get("/api/ready")' in main
     assert "cursor.execute(" in main
-
-
-def test_api_readiness_is_used_by_compose() -> None:
-    compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
-    assert "/ready" in compose
 
 
 def test_configuration_example_and_secret_ignore_rules_exist() -> None:
@@ -59,23 +59,13 @@ def test_configuration_example_and_secret_ignore_rules_exist() -> None:
     assert "deploy/secrets/" in gitignore
 
 
-def test_compose_supports_config_and_secret_file_settings() -> None:
-    compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
-    for name in (
-        "POSTGRES_DB",
-        "POSTGRES_USER",
-        "POSTGRES_PASSWORD_FILE",
-        "DATABASE_URL_FILE",
-        "PUBLIC_BASE_URL",
-    ):
-        assert name in compose
-
-
 def test_alembic_migrations_are_configured() -> None:
-    api_config = (ROOT / "api" / "pyproject.toml").read_text()
-    alembic_config = (ROOT / "api" / "alembic.ini").read_text()
-    env = (ROOT / "api" / "alembic" / "env.py").read_text()
-    revision = (ROOT / "api" / "alembic" / "versions" / "001_initial.py").read_text()
+    api_config = (ROOT / "src" / "api" / "pyproject.toml").read_text()
+    alembic_config = (ROOT / "src" / "api" / "alembic.ini").read_text()
+    env = (ROOT / "src" / "api" / "alembic" / "env.py").read_text()
+    revision = (
+        ROOT / "src" / "api" / "alembic" / "versions" / "001_initial.py"
+    ).read_text()
     compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
 
     assert "alembic" in api_config
@@ -106,7 +96,7 @@ def test_engine_has_no_web_or_database_imports() -> None:
         "asyncpg",
     }
 
-    for path in (ROOT / "engine").rglob("*.py"):
+    for path in (ROOT / "src" / "engine").rglob("*.py"):
         tree = ast.parse(path.read_text(), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
