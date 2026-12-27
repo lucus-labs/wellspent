@@ -2,11 +2,13 @@
 
 ## Repository overview
 
-- `web/` is a Vue 3 + Vite browser application.
-- `api/` is a FastAPI backend-for-frontend (BFF).
-- `engine/` is a pure Python projection and calculation engine.
-- `taxdata/` contains versioned Canadian tax parameter data.
-- `tests/` contains cross-component acceptance and integration tests.
+- `src/web/` is a Vue 3 + Vite browser application.
+- `src/api/` is a FastAPI backend-for-frontend (BFF).
+- `src/engine/` is a pure Python projection and calculation engine.
+- `src/taxdata/` contains versioned Canadian tax parameter data.
+- `tests/` contains end-to-end and cross-component acceptance tests.
+- `scripts/tests/` contains repository and policy checks.
+- `deploy/tests/` contains deployment checks.
 - `deploy/` contains Docker Compose, migrations, and deployment documentation.
 
 Python is pinned to 3.14 in `.python-version`; Node.js is pinned to 26 in
@@ -35,14 +37,14 @@ make deploy-check
 Run the complete Python test suite with:
 
 ```sh
-.venv/bin/python -m pytest tests -q
+make test
 ```
 
 Run one test module or test:
 
 ```sh
-.venv/bin/python -m pytest tests/test_proxy.py -q
-.venv/bin/python -m pytest tests/test_proxy.py::test_invalid_public_base_url_is_rejected -q
+.venv/bin/python -m pytest src/api/tests/test_proxy.py -q
+.venv/bin/python -m pytest src/api/tests/test_proxy.py::test_invalid_public_base_url_is_rejected -q
 ```
 
 Do not report a build or deployment change as working until the relevant
@@ -115,12 +117,12 @@ this area.
 
 ## Project conventions
 
-- Keep projection calculations in `engine/`; do not duplicate financial
+- Keep projection calculations in `src/engine/`; do not duplicate financial
   formulas across the web and API layers.
 - Use `Decimal` for monetary values. The engine rejects binary `float` inputs
   and rejects floats before they can enter Decimal calculations.
 - Keep Canadian federal and provincial tax parameters versioned under
-  `taxdata/<year>/`. Update the matching tests when adding a tax year or
+  `src/taxdata/<year>/`. Update the matching tests when adding a tax year or
   required data file.
 - Use the API's existing public base path handling and `/api/health`,
   `/api/ready`, `/health`, and `/ready` endpoint conventions when extending

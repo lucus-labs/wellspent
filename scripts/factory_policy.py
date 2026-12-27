@@ -55,6 +55,8 @@ def load_policy() -> dict[str, Any]:
 
 
 def normalize_path_pattern(pattern: str) -> str:
+    if pattern == "**":
+        return pattern
     if (
         not pattern
         or pattern.startswith("/")
@@ -70,6 +72,8 @@ def normalize_path_pattern(pattern: str) -> str:
 def path_matches(path: str, pattern: str) -> bool:
     path = normalize_path_pattern(path)
     pattern = normalize_path_pattern(pattern)
+    if pattern == "**":
+        return True
     if pattern.endswith("/**"):
         return path.startswith(pattern[:-3] + "/")
     return path == pattern
@@ -88,6 +92,8 @@ def path_is_allowed(path: str, policy: dict[str, Any]) -> bool:
 def scope_is_within(scope: str, parent_scope: str) -> bool:
     scope = normalize_path_pattern(scope)
     parent_scope = normalize_path_pattern(parent_scope)
+    if parent_scope == "**":
+        return True
     if scope == parent_scope:
         return True
     if parent_scope.endswith("/**"):

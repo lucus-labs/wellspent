@@ -275,7 +275,7 @@ and `/api/` routes use that same origin and prefix.
 `GET /health` is the API liveness endpoint and `GET /ready` checks database
 connectivity. Both also exist under `/api/`; restrict health endpoints at the
 external proxy if they should not be public. The migration job applies the
-Alembic revisions in `api/alembic/versions`, and the `postgres-data` volume
+Alembic revisions in `src/api/alembic/versions`, and the `postgres-data` volume
 persists the database across restarts.
 
 ## Request logging

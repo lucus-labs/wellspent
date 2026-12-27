@@ -4,12 +4,14 @@ A self-hosted Canadian retirement planning application.
 
 ## Repository layout
 
-- `web/` - Vue 3 browser application
-- `api/` - FastAPI backend-for-frontend
-- `engine/` - pure Python projection engine
-- `taxdata/` - versioned Canadian tax parameter data
-- `tests/` - cross-component acceptance and integration tests
+- `src/web/` - Vue 3 browser application
+- `src/api/` - FastAPI backend-for-frontend
+- `src/engine/` - pure Python projection engine
+- `src/taxdata/` - versioned Canadian tax parameter data
+- `tests/` - end-to-end and cross-component tests
 - `deploy/` - local and production deployment configuration
+- `scripts/tests/` - repository and policy checks
+- `deploy/tests/` - deployment checks
 
 ## Clean-clone build
 
@@ -20,6 +22,8 @@ Use Python 3.14 and Node 26 LTS, then run:
 ```
 
 The build verifies the frontend, Python packages, tax data, tests, and deployment configuration.
+Run all Python test suites with `make test`; the root `tests/` directory is
+reserved for future end-to-end coverage.
 PostgreSQL-backed authentication tests require `TEST_DATABASE_URL` pointing to
 a disposable PostgreSQL database whose user can create schemas. Without it,
 those tests are skipped; CI supplies a test database.
@@ -32,10 +36,10 @@ For the bounded autonomous-work mission and its controls, see
 ## Frontend development
 
 The Vue frontend uses Tailwind CSS and shadcn-vue components in
-`web/src/components/ui/`. Run its component tests and build with:
+`src/web/src/components/ui/`. Run its component tests and build with:
 
 ```sh
-cd web
+cd src/web
 npm ci
 npm run test:run
 npm run build

@@ -6,7 +6,7 @@ Phase 0 delivers a running skeleton, an agreed data model and five hand-checked 
 
 | ID | Requirement | Accepted when |
 | --- | --- | --- |
-| PLT-1 | One repo with `web/`, `api/`, `engine/`, `taxdata/`, `tests/`, `deploy/` | Each builds from a clean clone |
+| PLT-1 | One repo with `src/web/`, `src/api/`, `src/engine/`, `src/taxdata/`, `tests/`, `deploy/` | Each builds from a clean clone |
 | PLT-2 | Pin versions: Python 3.14, PostgreSQL 18 or later, [Node 26 LTS](https://dev.to/its2pawan/the-latest-nodejs-packages-worth-updating-in-december-2026-nlk), [Vue 3.5 and Vite 8.4](https://dev.to/digitechgenai/whats-new-in-front-end-december-2026-j9n) | Lock files committed |
 | PLT-3 | Compose services: web, api, db, one-off migration job | `docker compose up` yields healthy services |
 | PLT-4 | Health and readiness endpoints; db has a persistent volume | Data survives a restart |

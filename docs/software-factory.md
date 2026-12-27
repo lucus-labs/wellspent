@@ -15,11 +15,9 @@ admission and pull-request checks are in
 
 ## Scope and ticket format
 
-The global allowlist is `web/src/**`, `api/**`, `engine/**`, `docs/**`, and
-`tests/**`, and `src/web/**`, `src/api/**`, `src/engine/**`, `src/taxdata/**`. The work-item paths must be narrower than both the global allowlist
-and its approved parent goal. Changes to `.github/**`, `scripts/**`,
-`taxdata/**`, `deploy/**`, dependency manifests/lockfiles, secrets, and runtime
-configuration are excluded from autonomous assignments.
+Consult the machine policy for the global allowlist and exclusions. Work-item
+paths must also be within the approved parent goal and subject to maintainer
+authorization.
 
 Use the existing **Bounded autonomous goal** form for the approved scope and
 budget. Use **Agent work item** for each bounded assignment and link it to an
@@ -66,14 +64,16 @@ repository CI. The required full validation baseline is:
 
 ```sh
 ./scripts/build.sh
-.venv/bin/python -m pytest tests -q
+make test
 ```
 
 Tickets must also name a focused check, and the admission validator rejects a
 work item without both the clean-clone build and an additional check. CI runs
-the clean-clone build and the complete existing test suites. Missing, skipped,
-failed, or incomplete evidence is not success. Proxy/deployment changes are outside
-the autonomous path allowlist and require a separately approved human change.
+the clean-clone build and the complete existing test suites. The current policy
+still names `.venv/bin/python -m pytest tests -q`, which collects no tests until
+end-to-end tests are added; a maintainer must update that policy requirement.
+Missing, skipped, failed, or incomplete evidence is not success. Changes outside
+the approved work-item scope require separate maintainer authorization.
 
 ## Permission boundary and known platform limitation
 

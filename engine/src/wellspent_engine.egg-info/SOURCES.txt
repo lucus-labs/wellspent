@@ -1,6 +1,0 @@
-pyproject.toml
-src/engine/__init__.py
-src/wellspent_engine.egg-info/PKG-INFO
-src/wellspent_engine.egg-info/SOURCES.txt
-src/wellspent_engine.egg-info/dependency_links.txt
-src/wellspent_engine.egg-info/top_level.txt

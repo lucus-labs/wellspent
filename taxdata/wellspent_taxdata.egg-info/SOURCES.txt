@@ -1,7 +1,0 @@
-README.md
-pyproject.toml
-taxdata/__init__.py
-wellspent_taxdata.egg-info/PKG-INFO
-wellspent_taxdata.egg-info/SOURCES.txt
-wellspent_taxdata.egg-info/dependency_links.txt
-wellspent_taxdata.egg-info/top_level.txt

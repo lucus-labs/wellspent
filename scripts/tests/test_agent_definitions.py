@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml  # type: ignore[import-untyped]
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 AGENT_TOOLS = {
     "factory-planner": {"read", "search"},
     "wellspent-implementer": {"read", "search", "edit", "execute"},

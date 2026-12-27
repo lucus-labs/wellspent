@@ -8,4 +8,8 @@ version = "0.1.0"
 requires-python = ">=3.14"
 
 [tool.setuptools]
+package-dir = {taxdata = "."}
 packages = ["taxdata"]
+
+[tool.setuptools.package-data]
+taxdata = ["2026/*.json", "2027/*.json"]

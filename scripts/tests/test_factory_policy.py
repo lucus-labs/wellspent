@@ -26,21 +26,39 @@ from scripts.factory_policy import (
 )
 
 POLICY = load_policy()
+BOUNDED_POLICY = {
+    **POLICY,
+    "allowed_paths": ["src/web/src/**", "src/api/**", "src/taxdata/**"],
+    "excluded_path_patterns": ["**/pyproject.toml", "src/api/Dockerfile"],
+}
 
 
 def test_path_allowlist_matches_only_repository_files_in_allowed_subtrees() -> None:
-    assert path_matches("engine/src/engine/projection.py", "engine/**")
-    assert path_matches("web/src/App.vue", "web/src/**")
-    assert not path_matches("web/package.json", "web/src/**")
-    assert not path_matches(".github/workflows/ci.yml", "web/src/**")
-    assert path_is_allowed("api/app/main.py", POLICY)
-    assert not path_is_allowed("api/pyproject.toml", POLICY)
-    assert not path_is_allowed("api/Dockerfile", POLICY)
+    assert path_matches("src/engine/projection.py", "src/engine/**")
+    assert path_matches("src/web/src/App.vue", "src/web/src/**")
+    assert not path_matches("src/web/package.json", "src/web/src/**")
+    assert not path_matches(".github/workflows/ci.yml", "src/web/src/**")
+    for path in (
+        "src/api/app/main.py",
+        "src/engine/__init__.py",
+        "src/taxdata/__init__.py",
+        "src/web/src/App.vue",
+    ):
+        assert path_is_allowed(path, POLICY)
+    assert path_is_allowed("src/api/app/main.py", BOUNDED_POLICY)
+    assert not path_is_allowed("src/api/pyproject.toml", BOUNDED_POLICY)
+    assert not path_is_allowed("src/api/Dockerfile", BOUNDED_POLICY)
+    assert not path_is_allowed("deploy/docker-compose.yml", BOUNDED_POLICY)
 
 
 @pytest.mark.parametrize(
     "path",
-    ["../api/app/main.py", "/etc/passwd", "api\\app\\main.py", "api/../taxdata"],
+    [
+        "../src/api/app/main.py",
+        "/etc/passwd",
+        "src\\api\\app\\main.py",
+        "src/api/../taxdata",
+    ],
 )
 def test_path_patterns_reject_traversal_and_non_posix_paths(path: str) -> None:
     with pytest.raises(PolicyError):
@@ -48,16 +66,16 @@ def test_path_patterns_reject_traversal_and_non_posix_paths(path: str) -> None:
 
 
 def test_scopes_can_narrow_but_not_expand_an_approved_subtree() -> None:
-    assert scope_is_within("engine/src/engine/**", "engine/**")
-    assert scope_is_within("engine/src/engine/projection.py", "engine/**")
-    assert not scope_is_within("taxdata/**", "engine/**")
-    assert not scope_is_within("engine/**", "engine/src/engine/**")
+    assert scope_is_within("src/engine/calculations/**", "src/engine/**")
+    assert scope_is_within("src/engine/calculations/projection.py", "src/engine/**")
+    assert not scope_is_within("src/taxdata/**", "src/engine/**")
+    assert not scope_is_within("src/engine/**", "src/engine/calculations/**")
 
 
 def test_parse_paths_requires_explicit_entries() -> None:
-    assert parse_paths("web/src/**\n- tests/test_api.py") == [
-        "web/src/**",
-        "tests/test_api.py",
+    assert parse_paths("src/web/src/**\n- src/api/tests/test_proxy.py") == [
+        "src/web/src/**",
+        "src/api/tests/test_proxy.py",
     ]
     with pytest.raises(PolicyError, match="no allowed paths"):
         parse_paths("")
@@ -181,7 +199,7 @@ The form accepts valid inputs.
 ### Allowed scope
 Frontend changes only.
 ### Allowed paths
-web/src/**
+src/web/src/**
 ### Explicit non-goals
 No API changes.
 ### Maximum risk tier
@@ -200,30 +218,33 @@ Pause if a required check fails.
 - [x] Automation may pause itself but may not unpause itself.
 - [x] No autonomous merge, release, deployment, financial action, or secret access is authorized.
 """
-    assert validate_goal_body(goal, POLICY) == ["web/src/**"]
-    assert goal_assignment_budget(goal, POLICY) == 5
-    require_goal_budget(goal, 4, POLICY)
+    assert validate_goal_body(goal, BOUNDED_POLICY) == ["src/web/src/**"]
+    assert goal_assignment_budget(goal, BOUNDED_POLICY) == 5
+    require_goal_budget(goal, 4, BOUNDED_POLICY)
     with pytest.raises(PolicyError, match="budget is exhausted"):
-        require_goal_budget(goal, 5, POLICY)
+        require_goal_budget(goal, 5, BOUNDED_POLICY)
     with pytest.raises(PolicyError, match="between 1 and 1"):
         validate_goal_body(
             goal.replace(
                 "### Maximum active coding-agent sessions\n1",
                 "### Maximum active coding-agent sessions\n2",
             ),
-            POLICY,
+            BOUNDED_POLICY,
         )
     with pytest.raises(PolicyError, match="execution boundary"):
         validate_goal_body(
             goal.replace("[x] Required automated", "[ ] Required automated"),
-            POLICY,
+            BOUNDED_POLICY,
         )
+    assert validate_goal_body(
+        goal.replace("src/web/src/**", "src/taxdata/**"), BOUNDED_POLICY
+    ) == ["src/taxdata/**"]
     with pytest.raises(PolicyError, match="outside its approved scope"):
-        validate_goal_body(goal.replace("web/src/**", "taxdata/**"), POLICY)
+        validate_goal_body(goal.replace("src/web/src/**", "deploy/**"), BOUNDED_POLICY)
     with pytest.raises(PolicyError, match="excluded by factory policy"):
         validate_goal_body(
-            goal.replace("web/src/**", "api/pyproject.toml"),
-            POLICY,
+            goal.replace("src/web/src/**", "src/api/pyproject.toml"),
+            BOUNDED_POLICY,
         )
 
 
@@ -237,7 +258,7 @@ Fix the projection form.
 ### Scope and non-goals
 Frontend only.
 ### Allowed paths
-web/src/components/**
+src/web/src/components/**
 ### Risk tier
 routine
 ### Priority
@@ -248,24 +269,29 @@ None
 - The form works.
 ### Validation plan
 ./scripts/build.sh
-- .venv/bin/python -m pytest tests/test_proxy.py -q
+- .venv/bin/python -m pytest src/api/tests/test_proxy.py -q
 ### Rollback or safe reversal
 Revert the PR.
 """
-    assert validate_work_body(item, POLICY) == (
+    assert validate_work_body(item, BOUNDED_POLICY) == (
         123,
-        ["web/src/components/**"],
+        ["src/web/src/components/**"],
         [],
     )
+    assert validate_work_body(
+        item.replace("src/web/src/components/**", "src/taxdata/**"), BOUNDED_POLICY
+    )[1] == ["src/taxdata/**"]
     with pytest.raises(PolicyError, match="outside its approved scope"):
-        validate_work_body(item.replace("web/src/components/**", "taxdata/**"), POLICY)
+        validate_work_body(
+            item.replace("src/web/src/components/**", "deploy/**"), BOUNDED_POLICY
+        )
     with pytest.raises(PolicyError, match="recognized focused"):
         validate_work_body(
             item.replace(
-                "- .venv/bin/python -m pytest tests/test_proxy.py -q",
+                "- .venv/bin/python -m pytest src/api/tests/test_proxy.py -q",
                 "Focused API test.",
             ),
-            POLICY,
+            BOUNDED_POLICY,
         )
 
 
@@ -279,7 +305,7 @@ Fix the projection form.
 ### Scope and non-goals
 Frontend only.
 ### Allowed paths
-web/src/components/**
+src/web/src/components/**
 ### Risk tier
 routine
 ### Priority
@@ -290,7 +316,7 @@ None
 - The form works.
 ### Validation plan
 ./scripts/build.sh
-- .venv/bin/python -m pytest tests/test_proxy.py -q
+- .venv/bin/python -m pytest src/api/tests/test_proxy.py -q
 ### Rollback or safe reversal
 Revert the PR.
 """

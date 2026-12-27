@@ -20,7 +20,7 @@ services:
   migrate:
     build:
       context: ..
-      dockerfile: api/Dockerfile
+      dockerfile: src/api/Dockerfile
     depends_on:
       db:
         condition: service_healthy
@@ -35,7 +35,7 @@ services:
   api:
     build:
       context: ..
-      dockerfile: api/Dockerfile
+      dockerfile: src/api/Dockerfile
     depends_on:
       db:
         condition: service_healthy
@@ -77,7 +77,7 @@ services:
   web:
     build:
       context: ..
-      dockerfile: web/Dockerfile
+      dockerfile: src/web/Dockerfile
     depends_on:
       api:
         condition: service_healthy
