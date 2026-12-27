@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Repository guidance
+    url: https://github.com/lucusc/wellspent/blob/main/AGENTS.md
+    about: Read the repository conventions and validation requirements before proposing or implementing work.
+  - name: Deployment documentation
+    url: https://github.com/lucusc/wellspent/blob/main/deploy/README.md
+    about: Review the Compose topology, public URL behavior, and deployment operations.

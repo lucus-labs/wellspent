@@ -26,6 +26,9 @@ those tests are skipped; CI supplies a test database.
 
 For Compose and reverse proxy setup, see [Deployment](deploy/README.md).
 
+For the bounded autonomous-work mission and its controls, see
+[Software factory](docs/software-factory.md).
+
 ## Frontend development
 
 The Vue frontend uses Tailwind CSS and shadcn-vue components in

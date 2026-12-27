@@ -1,0 +1,59 @@
+name: Security concern
+description: Flag authentication, secrets, dependency, prompt/tool, or deployment risk.
+title: "[security] "
+labels:
+  - security
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste secrets, credentials, private keys, API tokens, or exploit payloads into a public issue.
+  - type: dropdown
+    id: concern_type
+    attributes:
+      label: Concern type
+      options:
+        - authentication or session security
+        - secret or credential handling
+        - prompt or tool injection
+        - dependency or supply-chain risk
+        - financial calculation invariant
+        - tax-data integrity
+        - proxy or deployment security
+        - database or migration security
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What risk should be investigated?
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Potential impact
+      description: What could go wrong if this is real?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: What must be true for this concern to be resolved safely?
+      placeholder: |
+        - [ ] The risk is confirmed or ruled out.
+        - [ ] The fix preserves existing financial and deployment invariants.
+        - [ ] Tests or review evidence cover the scenario.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Affected files, sanitized logs, related PR/issue, or safe reproduction notes.
+    validations:
+      required: false
