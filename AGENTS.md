@@ -108,8 +108,8 @@ Each is a GitHub issue, and a sub-issue of the one above it.
   updates the docs it makes out of date.
 - **Build only from approved work.** Anyone can open an issue titled "[Feature]", so go by
   the approval labels, which only the owner adds.
-- **Only one approved design without a feature can be open at a time,** and only one with
-  a feature. Both Projects share those limits.
+- **Any number of approved features and designs can be open at once,** across both
+  Projects. A feature has only one open design at a time.
 
 ### Who does each step
 
