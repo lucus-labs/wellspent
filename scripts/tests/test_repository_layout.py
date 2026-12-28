@@ -4,6 +4,7 @@ import sqlite3
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import psycopg
@@ -15,7 +16,7 @@ from alembic.script import ScriptDirectory
 from app.main import create_app
 from fastapi.testclient import TestClient
 
-from factory.gate import plan_numbers
+from factory.gate import design_numbers
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -199,29 +200,50 @@ def test_engine_has_no_web_or_database_imports() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def form_fields(name: str) -> dict[str, Any]:
+    form = yaml.safe_load((ROOT / ".github/ISSUE_TEMPLATE" / name).read_text())
+    return {item["attributes"].get("label"): item for item in form["body"]}
+
+
+def test_each_kind_of_issue_has_one_form() -> None:
+    folder = ROOT / ".github/ISSUE_TEMPLATE"
+    assert {path.stem for path in folder.iterdir()} == {
+        "config",
+        "epic",
+        "feature",
+        "design",
+        "story",
+        "fix",
+        "bug_report",
+        "docs_update",
+        "security_concern",
+    }
+
+
 def test_issue_forms_have_the_folders_field_the_factory_reads() -> None:
-    for name in ("feature_or_task.yml", "tier2_plan.yml"):
-        form = yaml.safe_load((ROOT / ".github/ISSUE_TEMPLATE" / name).read_text())
-        fields = {item["attributes"].get("label"): item for item in form["body"]}
-        assert fields["Folders"]["validations"]["required"], name
+    for name in ("design.yml", "story.yml", "fix.yml"):
+        assert form_fields(name)["Folders"]["validations"]["required"], name
+    # A feature says what, never how.
+    assert "Folders" not in form_fields("feature.yml")
 
 
 def test_pull_request_template_asks_the_same_ux_question_as_the_forms() -> None:
     template = (ROOT / ".github/pull_request_template.md").read_text()
     choices = re.findall(r"^- \[ \] (.+)$", template, re.MULTILINE)
-    for name in ("feature_or_task.yml", "tier2_plan.yml"):
-        form = yaml.safe_load((ROOT / ".github/ISSUE_TEMPLATE" / name).read_text())
-        fields = {item["attributes"].get("label"): item for item in form["body"]}
-        assert fields["UX review"]["attributes"]["options"] == choices, name
+    for name in ("design.yml", "story.yml", "fix.yml"):
+        options = form_fields(name)["UX review"]["attributes"]["options"]
+        assert options == choices, name
 
 
-def test_pull_request_template_links_a_plan_only_when_someone_adds_one() -> None:
+def test_pull_request_template_links_a_design_only_when_someone_adds_one() -> None:
     template = (ROOT / ".github/pull_request_template.md").read_text()
+    assert "Design:" in template and "Closes" in template
+    assert "## What you can try" in template
     # The picker looks for issue numbers even in hidden comments.
     assert not re.search(r"#\d", template)
-    assert plan_numbers(template) == set()
-    filled_in = template.replace("## UX review", "Plan: #12\n\n## UX review")
-    assert plan_numbers(filled_in) == {12}
+    assert design_numbers(template) == set()
+    filled_in = template.replace("## What you", "Design: #13\n\n## What you")
+    assert design_numbers(filled_in) == {13}
 
 
 @pytest.mark.parametrize(

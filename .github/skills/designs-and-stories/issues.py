@@ -1,0 +1,932 @@
+"""Check, file and label Wellspent issues. Previews unless run with --apply."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+
+from factory.approved_text import Unclear, feature_of, folders_of
+from factory.gate import (
+    NotApproved,
+    Report,
+    active_design_problem,
+    check_approval,
+    check_feature,
+)
+from factory.github import GitHub, GitHubError
+from factory.policy import Policy, folders_in, is_plain_path, is_under, same_login
+
+Issue = dict[str, Any]
+
+GUARDED = "factory:guarded"
+NEEDS_OWNER, READY = "factory:needs-owner", "factory:ready"
+LABELS = {GUARDED, NEEDS_OWNER, READY}
+
+# These match the issue forms. A test compares them.
+HEADINGS = {
+    "epic": ["Who it's for", "Outcome", "Limits", "Possible features"],
+    "feature": [
+        "Epic",
+        "Outcome",
+        "Who it's for",
+        "Included",
+        "Not included",
+        "How it works",
+        "What's saved and why",
+        "Acceptance criteria",
+        "Sources",
+        "Open decisions",
+    ],
+    "design": [
+        "Feature",
+        "What and why",
+        "Acceptance criteria",
+        "Stories",
+        "Technical design",
+        "Folders",
+        "Risks",
+        "Tests",
+        "Checks CI can't do",
+        "How to undo it",
+        "UX review",
+    ],
+    "story": [
+        "Design",
+        "Outcome",
+        "Acceptance criteria",
+        "Technical design",
+        "Tests",
+        "Folders",
+        "Waits for",
+        "UX review",
+    ],
+}
+UX_OPTIONS = [
+    "Wording about money",
+    "Navigation",
+    "New required fields",
+    "Actions that delete or can't be undone",
+    "None of these",
+]
+# The heading that names each type's parent.
+PARENTS = {"feature": "Epic", "design": "Feature"}
+DELIVERS = "After this merges, you can "
+PREPARES = re.compile(r"This only prepares for story (\d+): \S")
+NUMBER = r"#([1-9][0-9]{0,8})"
+BACK_END = ("src/api", "src/engine", "src/taxdata")
+SCREENS = "src/web/src"
+NOT_FILED: Issue = {"number": 0, "id": 0, "labels": [], "locked": False}
+
+
+class Stop(Exception):
+    """Something isn't right, so nothing more may be changed."""
+
+
+@dataclass
+class Filing:
+    """What an issue should look like once it's filed."""
+
+    kind: str
+    title: str
+    body: str
+    labels: set[str] = field(default_factory=set)
+    parent: int | None = None
+    after: list[Issue] = field(default_factory=list)
+
+
+@dataclass
+class Story:
+    """One story as a design describes it."""
+
+    number: int
+    title: str
+    outcome: str
+    criteria: list[str]
+    folders: list[str]
+    waits_for: set[int]
+
+
+def stop_on(problems: list[str]) -> None:
+    if problems:
+        raise Stop("\n".join(["Fix these first:", *(f"- {item}" for item in problems)]))
+
+
+# Reading drafts
+
+
+def tidy(text: str | None) -> str:
+    return (text or "").replace("\r\n", "\n").strip()
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def prefix(kind: str) -> str:
+    return f"[{kind.capitalize()}] "
+
+
+def read_draft(kind: str, text: str) -> tuple[str, str]:
+    """Split a draft into the title GitHub should show and the body."""
+    first, _, body = tidy(text).partition("\n")
+    title = first.removeprefix("# ").strip().removeprefix(prefix(kind)).strip()
+    if not first.startswith("# ") or not title or title.startswith("["):
+        raise Stop(f"Start with a title, like `# {prefix(kind)}Title`.")
+    return prefix(kind) + title, tidy(body)
+
+
+def sections(body: str | None) -> dict[str, str]:
+    parts = re.split(r"^### (.+)$", tidy(body), flags=re.MULTILINE)
+    return {
+        name.strip(): text.strip().replace("_No response_", "")
+        for name, text in zip(parts[1::2], parts[2::2], strict=True)
+    }
+
+
+def criteria_in(body: str | None) -> tuple[dict[str, str], list[str]]:
+    """Read the numbered acceptance criteria, and what's wrong with them."""
+    found: dict[str, str] = {}
+    groups = re.fullmatch(
+        r"\*\*Functional\*\*\n(.+?)\n\*\*Non-functional\*\*\n(.+)",
+        sections(body).get("Acceptance criteria", ""),
+        re.DOTALL,
+    )
+    if not groups:
+        return found, [
+            "Acceptance criteria needs `**Functional**` and `**Non-functional**` lists."
+        ]
+    problems = []
+    for letter, text in zip("FN", groups.groups(), strict=True):
+        if letter == "N" and re.match(r"None: *\w", text.strip()):
+            continue
+        for item in re.split(r"^- ", f"\n{text.strip()}", flags=re.MULTILINE):
+            if not item.strip():
+                continue
+            match = re.fullmatch(rf"({letter}[1-9]\d*)\. (\S.*)", item, re.DOTALL)
+            if not match:
+                problems.append(
+                    f"Write each criterion like `- {letter}1. Text`, not "
+                    f"`{one_line(item)[:60]}`. If no non-functional criteria apply, "
+                    "write `None:` and why."
+                )
+            elif match[1] in found:
+                problems.append(f"{match[1]} is used twice. Give each its own number.")
+            else:
+                found[match[1]] = one_line(match[2])
+    return found, problems
+
+
+def parent_of(kind: str, body: str | None) -> int | None:
+    """Return the issue a feature or design belongs under, or None if it says none."""
+    name = PARENTS[kind]
+    text = sections(body).get(name, "")
+    if number := re.fullmatch(NUMBER, text):
+        return int(number[1])
+    if re.match(r"None: *\w", text):
+        return None
+    raise Stop(f"{name} must be a number, like `#12`, or `None:` and a reason.")
+
+
+def story_ref(body: str | None) -> tuple[int, int, bool]:
+    """Return a story's design, its number there, and whether it's only part of it."""
+    match = re.fullmatch(
+        rf"{NUMBER}, (part of )?story ([1-4])", sections(body).get("Design", "")
+    )
+    if not match:
+        raise Stop("Design must say which story this is, like `#13, story 1`.")
+    return int(match[1]), int(match[3]), bool(match[2])
+
+
+def waits_in(body: str | None) -> set[int]:
+    text = sections(body).get("Waits for", "")
+    if not re.fullmatch(rf"Nothing\.?|{NUMBER}(, {NUMBER})*", text):
+        raise Stop("Waits for must be `Nothing`, or stories like `#14` or `#14, #15`.")
+    return {int(number) for number in re.findall(NUMBER, text)}
+
+
+def stories_in(body: str | None) -> tuple[list[Story], list[str]]:
+    """Read the stories a design lists, and what's wrong with how they're written."""
+    text = sections(body).get("Stories", "")
+    start, *parts = re.split(r"^#### (\d+)\. (.+)$", text, flags=re.MULTILINE)
+    stories, problems = [], []
+    if start.strip() or parts[::3] != [str(n + 1) for n in range(len(parts) // 3)]:
+        problems.append("Start each story with `#### 1. Title`, numbered in order.")
+    for number, title, about in zip(parts[::3], parts[1::3], parts[2::3], strict=True):
+        found = re.fullmatch(
+            r"(.+?)\n+- \*\*Criteria:\*\* (.+)\n- \*\*Folders:\*\* (.+)\n"
+            r"- \*\*Waits for:\*\* (.+)\n- \*\*Technical design:\*\* (\S.*)",
+            about.strip(),
+            re.DOTALL,
+        )
+        if not found:
+            problems.append(
+                f"Story {number} needs its outcome, then `- **Criteria:**`, "
+                "`- **Folders:**`, `- **Waits for:**` and `- **Technical design:**`."
+            )
+            continue
+        criteria = found[2].split(", ")
+        if not all(re.fullmatch(r"[FN][1-9]\d*", item) for item in criteria):
+            problems.append(f"Story {number} must list criteria like `F1, F2, N1`.")
+        if not re.fullmatch(r"Nothing\.?|story \d+(, story \d+)*", found[4]):
+            problems.append(
+                f"Story {number} must wait for `Nothing`, or for `story 1`."
+            )
+        waits_for = {int(item) for item in re.findall(r"story (\d+)", found[4])}
+        if any(not 0 < item < int(number) for item in waits_for):
+            problems.append(f"Story {number} can only wait for an earlier story.")
+        listed = "\n".join(["### Folders", *found[3].split(",")])
+        stories.append(
+            Story(
+                int(number),
+                title.strip(),
+                one_line(found[1]),
+                criteria,
+                folders_in(listed),
+                waits_for,
+            )
+        )
+    return stories, problems
+
+
+# Checking drafts
+
+
+def guarded(policy: Policy, paths: list[str]) -> list[str]:
+    return [path for path in paths if policy.tier_of_folder(path) > 1]
+
+
+def uncovered(policy: Policy, paths: list[str], listed: list[str]) -> list[str]:
+    """Return the paths that a design should list but doesn't."""
+    counted = guarded(policy, paths) if guarded(policy, listed) else paths
+    return [path for path in counted if not any(is_under(path, g) for g in listed)]
+
+
+def path_problems(policy: Policy, paths: list[str]) -> list[str]:
+    return [
+        f"`{path}` isn't a plain path from the repository root."
+        if not is_plain_path(path)
+        else f"`{path}` is Tier 3 or never allowed, so leave it out."
+        for path in paths
+        if not is_plain_path(path) or policy.tier_of_folder(path) > 2
+    ]
+
+
+def folder_problems(policy: Policy, body: str) -> list[str]:
+    """Return why the gate, the picker or this script can't read the Folders list."""
+    lines = sections(body).get("Folders", "").splitlines()
+    problems = [
+        f"`{line.strip()}` must be one path on its own line, like `src/api/app` or "
+        "`- src/api/app`. Use backticks if it has double underscores."
+        for line in filter(str.strip, lines)
+        if not re.fullmatch(r"(?:[-*] )?(`?)[^`\s*]+?(?:/|/\*\*)?\1", line.rstrip())
+        or ("__" in line and "`" not in line)
+    ]
+    return problems or path_problems(policy, folders_in(body))
+
+
+def story_folder_problem(paths: list[str], *, prepares: bool) -> str | None:
+    """Return why a story would leave nothing to try, going by its folders."""
+
+    def covers(path: str, root: str) -> bool:
+        return is_under(path, root) or is_under(root, path)
+
+    screens = [
+        path
+        for path in paths
+        if covers(path, SCREENS) and not re.search(r"\.(test|spec)\.|/tests\b", path)
+    ]
+    if screens or prepares:
+        return None
+    if any(covers(path, root) for path in paths for root in BACK_END):
+        return (
+            "covers the API, database, calculations or tax data but no screen, so "
+            "there's nothing to try after it merges. Add the screen, or combine it with "
+            "the story that has one."
+        )
+    return None
+
+
+def shape_problems(policy: Policy, kind: str, body: str) -> list[str]:
+    parts, wanted = sections(body), HEADINGS[kind]
+    problems = []
+    has_feature = re.fullmatch(NUMBER, parts.get("Feature", ""))
+    if kind == "design" and not has_feature and not parts.get("Stories"):
+        # GitHub's form still adds the heading when it's left empty.
+        parts.pop("Stories", None)
+        wanted = [name for name in wanted if name != "Stories"]
+        body = re.sub(r"(?m)^### Stories\s*(_No response_\s*)?(?=^###)", "", body)
+    problems += [f"{name} is empty." for name, text in parts.items() if not text]
+    found = re.findall(r"^[ \t]*(#{1,3}[ \t]+.+?)[ \t]*$", body, re.MULTILINE)
+    if found != [f"### {name}" for name in wanted] or not body.startswith("### "):
+        problems.append(
+            f"Use exactly these ### headings, in order: {', '.join(wanted)}. Any other "
+            "line that starts with one to three # counts too, even in a code block."
+        )
+    for name in re.findall(r"^[ \t]*#{4,6}[ \t]+(.+)$", body, re.MULTILINE):
+        letters = "".join(filter(str.isalpha, name))
+        if not letters.isascii() or letters.lower() in ("feature", "folders"):
+            problems.append(
+                f"Rename the heading `{name.strip()}`. The gate refuses letters outside "
+                "A to Z, and a second Feature or Folders heading."
+            )
+    if "<!--" in body:
+        problems.append("Take out the hidden comments.")
+    if "Folders" in wanted:
+        problems += folder_problems(policy, body)
+    if "UX review" in wanted:
+        picked = parts.get("UX review", "").split(", ")
+        alone = UX_OPTIONS[-1] in picked and len(picked) > 1
+        if alone or not set(picked) <= set(UX_OPTIONS):
+            problems.append(
+                "UX review must be one or more of these, separated by commas: "
+                f"{', '.join(UX_OPTIONS)}. The last one goes on its own."
+            )
+    if "Acceptance criteria" in wanted:
+        problems += criteria_in(body)[1]
+    return problems
+
+
+def outcome_problem(outcome: str) -> str | None:
+    if outcome.startswith(DELIVERS) or PREPARES.match(outcome):
+        return None
+    return (
+        f"must start with `{DELIVERS.strip()}`, or with `This only prepares for story "
+        "2:` and that story's number."
+    )
+
+
+def design_problems(policy: Policy, body: str) -> list[str]:
+    """Return what's wrong with a design, apart from how it matches its feature."""
+    problems = shape_problems(policy, "design", body)
+    paths = folders_in(body)
+    try:
+        has_feature = parent_of("design", body) is not None
+    except Stop as error:
+        return [*problems, str(error)]
+    if guarded(policy, paths) not in ([], paths):
+        problems.append("Folders mixes guarded and open paths. List only the guarded.")
+    if not has_feature:
+        if sections(body).get("Stories"):
+            problems.append("A design without a feature has no stories.")
+        if paths and not guarded(policy, paths):
+            problems.append("This uses only open folders, so it needs no design.")
+        return problems
+
+    stories, unreadable = stories_in(body)
+    if unreadable:
+        return problems + unreadable
+    if not 2 <= len(stories) <= 4:
+        problems.append(
+            f"A design with a feature has two to four stories. This has {len(stories)}."
+        )
+    if sum(bool(PREPARES.match(story.outcome)) for story in stories) > 1:
+        problems.append("Only one story in a design can just prepare for another.")
+    known = criteria_in(body)[0]
+    for story in stories:
+        name = f"Story {story.number}"
+        if problem := outcome_problem(story.outcome):
+            problems.append(f"{name} {problem}")
+        prepares = PREPARES.match(story.outcome)
+        if prepares and not story.number < int(prepares[1]) <= len(stories):
+            problems.append(f"{name} must prepare for a later story.")
+        if not story.folders:
+            problems.append(f"{name} lists no folders.")
+        if problem := story_folder_problem(story.folders, prepares=bool(prepares)):
+            problems.append(f"{name} {problem}")
+        problems += path_problems(policy, story.folders)
+        problems += [
+            f"{name} needs `{path}`, which the design's Folders doesn't cover."
+            for path in uncovered(policy, story.folders, paths)
+        ]
+        problems += [
+            f"{name} lists {number}, which isn't in Acceptance criteria."
+            for number in story.criteria
+            if number not in known
+        ]
+    problems += [
+        f"No story has {number}. Give it to at least one."
+        for number in known
+        if not any(number in story.criteria for story in stories)
+    ]
+    return problems + [
+        f"No story uses `{path}`, so take it out of the design's Folders."
+        for path in paths
+        if not any(is_under(item, path) for story in stories for item in story.folders)
+    ]
+
+
+def draft_problems(policy: Policy, kind: str, body: str) -> list[str]:
+    """Return what's wrong with a draft, without looking at any other issue."""
+    if kind == "design":
+        return design_problems(policy, body)
+    problems = shape_problems(policy, kind, body)
+    outcome = one_line(sections(body).get("Outcome", ""))
+    try:
+        if kind == "feature":
+            if not re.fullmatch(r"You can ((?!\. ).)+\.", outcome):
+                problems.append("Outcome must be one sentence starting with `You can`.")
+            parent_of(kind, body)
+        elif kind == "story":
+            if problem := outcome_problem(outcome):
+                problems.append(f"Outcome {problem}")
+            prepares = bool(PREPARES.match(outcome))
+            if problem := story_folder_problem(folders_in(body), prepares=prepares):
+                problems.append(f"This {problem}")
+            story_ref(body)
+            waits_in(body)
+    except Stop as error:
+        problems.append(str(error))
+    return problems
+
+
+def wording_problems(ours: dict[str, str], theirs: dict[str, str], who: str) -> Any:
+    for number, text in theirs.items():
+        if number not in ours:
+            yield f"This leaves out {number} from the {who}: {text}"
+        elif ours[number] != text:
+            yield f"This rewords {number}. The {who} says: {text}"
+
+
+def feature_mismatches(body: str, feature: str) -> list[str]:
+    """Return how a design's criteria differ from its feature's."""
+    ours, theirs = criteria_in(body)[0], criteria_in(feature)[0]
+    problems = list(wording_problems(ours, theirs, "feature"))
+    if not theirs:
+        problems.append("The feature has no numbered acceptance criteria.")
+    return problems + [
+        f"This adds {number}, but only a feature can add a functional criterion."
+        for number in ours
+        if number.startswith("F") and number not in theirs
+    ]
+
+
+def story_from(body: str, design: str) -> Story:
+    number = story_ref(body)[1]
+    for story in stories_in(design)[0]:
+        if story.number == number:
+            return story
+    raise Stop(f"The design has no story {number}.")
+
+
+def design_mismatches(
+    policy: Policy, title: str, body: str, design: str, folders: list[str]
+) -> list[str]:
+    """Return how a story differs from the approved design that covers it."""
+    story, part = story_from(body, design), story_ref(body)[2]
+    ours, everything = criteria_in(body)[0], criteria_in(design)[0]
+    theirs = {number: everything[number] for number in story.criteria}
+    outcome, paths = one_line(sections(body)["Outcome"]), folders_in(body)
+    problems = [
+        f"The design doesn't give {number} to story {story.number}."
+        for number in ours
+        if number not in theirs
+    ]
+    if part:
+        if ours.keys() == theirs.keys():
+            problems.append(
+                f"This has every criterion, so it's `story {story.number}`, not part "
+                "of it."
+            )
+        theirs = {number: text for number, text in theirs.items() if number in ours}
+        if PREPARES.match(outcome) and not PREPARES.match(story.outcome):
+            problems.append("Only a story the design says prepares can just prepare.")
+    else:
+        if title != prefix("story") + story.title:
+            problems.append(f"The design calls this story `{story.title}`.")
+        if outcome != story.outcome:
+            problems.append(f"The design's outcome for this is: {story.outcome}")
+    problems += wording_problems(ours, theirs, "design")
+    problems += [
+        f"The design doesn't give `{path}` to story {story.number}."
+        for path in paths
+        if not any(is_under(path, item) for item in story.folders)
+    ]
+    return problems + [
+        f"The design's Folders doesn't cover `{path}`. Ask the owner."
+        for path in uncovered(policy, paths, folders)
+    ]
+
+
+# GitHub
+
+
+def names(issue: Issue) -> set[str]:
+    return {label["name"] for label in issue["labels"]}
+
+
+def ids_of(issues: list[Issue]) -> set[int]:
+    """Return the IDs. A linked issue can be elsewhere, so numbers aren't enough."""
+    return {issue["id"] for issue in issues}
+
+
+def finished(issue: Issue) -> bool:
+    return bool(issue["state"] == "closed" and issue["state_reason"] == "completed")
+
+
+class Issues:
+    def __init__(
+        self, github: GitHub, policy: Policy, guide: str, *, apply: bool = False
+    ) -> None:
+        self.github, self.policy, self.apply = github, policy, apply
+        self.ready_allowed = "designs-and-stories" in guide
+
+    def change(self, says: str, method: str, path: str, body: Any = None) -> Any:
+        """Make one change. Nothing else in this script sends any."""
+        print(says if self.apply else f"Preview: {says}")
+        if self.apply:
+            path = f"/repos/{self.github.repo}{path}"
+            return self.github.request(method, path, body)
+        return None
+
+    def require_labels(self, labels: set[str]) -> None:
+        """Stop if a label is missing, because GitHub would create it."""
+        if refused := labels - LABELS:
+            raise Stop(f"This script can't add {', '.join(sorted(refused))}.")
+        existing = {label["name"] for label in self.github.get_all("/labels")}
+        if missing := labels - existing:
+            raise Stop(f"Ask the owner to create {', '.join(sorted(missing))}.")
+
+    def set_label(self, issue: Issue, label: str, wanted: bool) -> None:
+        number = issue["number"]
+        path = f"/issues/{number}/labels"
+        if wanted and label not in names(issue):
+            self.require_labels({label})
+            self.change(f"#{number}: add {label}", "POST", path, {"labels": [label]})
+        elif not wanted and label in names(issue):
+            self.change(f"#{number}: remove {label}", "DELETE", f"{path}/{label}")
+
+    def paused(self) -> bool:
+        label = self.policy.labels["paused"]
+        return bool(self.github.get_all(f"/issues?state=all&labels={label}"))
+
+    def children(self, number: int) -> list[Issue]:
+        return self.github.get_all(f"/issues/{number}/sub_issues")
+
+    def waits_for(self, number: int) -> list[Issue]:
+        return self.github.get_all(f"/issues/{number}/dependencies/blocked_by")
+
+    def approved_feature(self, feature: Issue) -> None:
+        """Stop unless the gate would accept the owner's approval of a feature."""
+        try:
+            check_approval(self.github, self.policy, feature, "feature", Report())
+        except NotApproved as error:
+            raise Stop(str(error)) from error
+
+    def approved_design(self, design: Issue) -> tuple[int | None, list[str]]:
+        """Return a design's feature and folders. Stop if the gate would refuse it."""
+        github, policy, report = self.github, self.policy, Report()
+        number = design["number"]
+        try:
+            at = check_approval(github, policy, design, "design", report)
+            feature, folders = feature_of(design), folders_of(design)
+            if feature is not None:
+                check_feature(github, policy, feature, design, at, report)
+        except NotApproved as error:
+            raise Stop(str(error)) from error
+        except Unclear as error:
+            raise Stop(f"Design #{number} {error}.") from error
+        has_feature = feature is not None
+        if problem := active_design_problem(
+            github, policy, number, has_feature=has_feature
+        ):
+            raise Stop(problem)
+        return feature, folders
+
+    def check_parent(self, kind: str, number: int) -> Issue:
+        """Return the parent. Stop unless something can be filed under it."""
+        parent = self.github.get(f"/issues/{number}")
+        if kind == "design":
+            self.approved_feature(parent)
+        elif kind == "story":
+            if self.approved_design(parent)[0] is None:
+                raise Stop(
+                    f"Design #{number} has no feature, so it has no stories. Build it "
+                    "in one pull request."
+                )
+        elif (
+            "pull_request" in parent
+            or parent["state"] != "open"
+            or not parent["title"].startswith(prefix("epic"))
+            or not same_login(parent["user"], self.policy.owner)
+        ):
+            raise Stop(f"#{number} isn't an open epic the owner filed.")
+        return parent
+
+    # Filing
+
+    def file_draft(self, kind: str, draft: str, *, ask: bool = False) -> None:
+        title, body = read_draft(kind, draft)
+        stop_on(draft_problems(self.policy, kind, body))
+        if kind == "story":
+            self.file(self.story_filing(title, body, ask=ask))
+            return
+        # An epic only sets direction. The others wait for the owner's approval.
+        new = Filing(kind, title, body, set() if kind == "epic" else {NEEDS_OWNER})
+        if kind in PARENTS and (parent := parent_of(kind, body)):
+            above = self.check_parent(kind, parent)
+            if kind == "design":
+                stop_on(feature_mismatches(body, above["body"]))
+            new.parent = parent
+        self.file(new)
+
+    def story_filing(self, title: str, body: str, *, ask: bool) -> Filing:
+        parent, number, part = story_ref(body)
+        design = self.check_parent("story", parent)
+        paths, text = folders_in(body), tidy(design["body"])
+        stop_on(design_problems(self.policy, text))
+        problems = design_mismatches(self.policy, title, body, text, folders_of(design))
+
+        linked = self.children(parent)
+        others = [item for item in linked if item["title"] != title]
+        if sum(item["state"] == "open" for item in others) >= 2:
+            problems.append(f"Design #{parent} already has two unfinished stories.")
+        # One that was closed without being finished can be filed again.
+        kept = [
+            item
+            for item in linked
+            if finished(item) or (item["state"] == "open" and item in others)
+        ]
+        if len(kept) >= 4:
+            problems.append(f"Design #{parent} already has four stories.")
+        for item in kept:
+            _, same, only_part = story_ref(item["body"])
+            if same == number and not (part and only_part):
+                problems.append(
+                    f"Story {number} is already filed as #{item['number']}."
+                )
+
+        waiting = waits_in(body)
+        blockers = [item for item in kept if item["number"] in waiting]
+        if waiting - {item["number"] for item in blockers}:
+            problems.append(
+                f"Waits for can only name other stories of design #{parent} that are "
+                "open or finished."
+            )
+        due = story_from(body, text).waits_for
+        given = {story_ref(item["body"])[1] for item in blockers}
+        if part:
+            given -= {number}
+        if given != due:
+            named = ", ".join(f"story {item}" for item in sorted(due)) or "nothing"
+            problems.append(f"The design says this waits for {named}.")
+        stop_on(problems)
+
+        labels = {GUARDED} if guarded(self.policy, paths) else set()
+        labels |= {NEEDS_OWNER} if ask else set()
+        return Filing("story", title, body, labels, parent, blockers)
+
+    def file(self, new: Filing) -> None:
+        """Create an issue, or finish the one an earlier run left incomplete."""
+        if self.paused():
+            raise Stop("The factory is paused.")
+        self.require_labels(new.labels)
+        item = None
+        # GitHub lists pull requests here too.
+        for issue in self.github.get_all("/issues?state=open"):
+            if issue["title"] != new.title:
+                continue
+            same_title = f"#{issue['number']} has this title but"
+            if "pull_request" in issue:
+                raise Stop(f"{same_title} is a pull request.")
+            if not same_login(issue["user"], self.policy.owner):
+                raise Stop(f"{same_title} the owner didn't write it.")
+            if tidy(issue["body"]) != new.body:
+                raise Stop(f"{same_title} different text.")
+            item = issue
+        content = {"title": new.title, "body": new.body}
+        item = item or self.change(f"file {new.title!r}", "POST", "/issues", content)
+        item = item or NOT_FILED
+        try:
+            self.finish(item, new)
+            if self.apply:
+                self.read_back(item["number"], new)
+        except (Stop, GitHubError) as error:
+            raise Stop(
+                f"#{item['number']} isn't finished. {error} "
+                "Fix that, then run the same command again."
+            ) from error
+
+    def finish(self, item: Issue, new: Filing) -> None:
+        """Add whatever a filed issue is still missing."""
+        number = item["number"]
+        path = f"/issues/{number}"
+        if not item["locked"]:
+            self.change(f"#{number}: lock", "PUT", f"{path}/lock")
+        for label in sorted(new.labels):
+            self.set_label(item, label, True)
+
+        if new.parent and item["id"] not in ids_of(self.children(new.parent)):
+            self.change(
+                f"#{number}: link to #{new.parent}",
+                "POST",
+                f"/issues/{new.parent}/sub_issues",
+                {"sub_issue_id": item["id"]},
+            )
+
+        # In a preview the issue doesn't exist yet, so there's nothing to look up.
+        linked = ids_of(self.waits_for(number)) if number else set()
+        for blocker in new.after:
+            if blocker["id"] not in linked:
+                self.change(
+                    f"#{number}: wait for #{blocker['number']}",
+                    "POST",
+                    f"{path}/dependencies/blocked_by",
+                    {"issue_id": blocker["id"]},
+                )
+
+    def read_back(self, number: int, new: Filing) -> None:
+        """Stop if what GitHub saved isn't what was meant."""
+        saved = self.github.get(f"/issues/{number}")
+        wrong = []
+        if saved["title"] != new.title or tidy(saved["body"]) != new.body:
+            wrong.append("text")
+        if not same_login(saved["user"], self.policy.owner):
+            wrong.append("author")
+        if not saved["locked"]:
+            wrong.append("lock")
+        if not new.labels <= names(saved):
+            wrong.append("labels")
+        if ids_of(self.waits_for(number)) != ids_of(new.after):
+            wrong.append("stories it waits for")
+        if new.parent and saved["id"] not in ids_of(self.children(new.parent)):
+            wrong.append("parent issue")
+        if wrong:
+            raise Stop(f"What GitHub saved doesn't match: {', '.join(wrong)}.")
+
+        if new.kind == "design":
+            try:
+                read = feature_of(saved), folders_of(saved)
+            except Unclear as error:
+                raise Stop(f"The gate can't use this design: it {error}.") from error
+            if read != (new.parent, folders_in(new.body)):
+                raise Stop("The gate reads a different feature or folders from this.")
+        if new.parent:
+            # Linking to the parent must not have cancelled its approval.
+            self.check_parent(new.kind, new.parent)
+        print(f"#{number}: read back, and it all matches")
+
+    # Labels
+
+    def ready_problem(self, item: Issue, approval: str | None) -> str | None:
+        """Return why a story can't have factory:ready, or None if it can."""
+        policy, paths = self.policy, folders_in(item["body"])
+        if approval:
+            return approval
+        if not same_login(item["user"], policy.owner) or not item["locked"]:
+            return "It isn't a locked issue the owner filed."
+        if not paths or path_problems(policy, paths) or guarded(policy, paths):
+            return "It isn't only in open folders."
+        waiting = [s for s in self.waits_for(item["number"]) if not finished(s)]
+        if waiting:
+            return f"It waits for #{', #'.join(str(s['number']) for s in waiting)}."
+        if NEEDS_OWNER in names(item):
+            return "It has a question for the owner."
+        if not self.ready_allowed:
+            return "factory/README.md doesn't let this script add factory:ready yet."
+        return None
+
+    def started(self) -> set[int]:
+        """Return the issues that an open pull request in this repository closes."""
+        closes = re.compile(
+            r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+"
+            rf"(?:{re.escape(self.github.repo)})?#(\d+)\b",
+            re.IGNORECASE,
+        )
+        return {
+            int(number)
+            for pull in self.github.get_all("/pulls?state=open")
+            if pull["head"]["repo"]
+            and pull["head"]["repo"]["full_name"] == self.github.repo
+            for number in closes.findall(pull["body"] or "")
+        }
+
+    def survey(self) -> tuple[list[tuple[Issue, bool]], dict[int, str | None]]:
+        """Return the open features and designs, and whether each waits for the owner.
+
+        Also return each open story, and why its design doesn't cover it. Titles find a
+        design even after it loses its approval label.
+        """
+        waiting: list[tuple[Issue, bool]] = []
+        issues = {
+            issue["id"]: issue
+            for issue in self.github.get_all("/issues?state=all")
+            if "pull_request" not in issue
+        }
+        stories: dict[int, str | None] = {
+            id: "It isn't linked to a design the owner filed."
+            for id, issue in issues.items()
+            if issue["title"].startswith(prefix("story"))
+        }
+        approved = self.policy.labels["design_approved"]
+        for issue in issues.values():
+            if not same_login(issue["user"], self.policy.owner):
+                continue
+            problem = None
+            try:
+                if issue["title"].startswith(prefix("design")) or approved in names(
+                    issue
+                ):
+                    if self.approved_design(issue)[0] is None:
+                        problem = f"Design #{issue['number']} has no feature."
+                elif issue["title"].startswith(prefix("feature")):
+                    self.approved_feature(issue)
+                else:
+                    continue
+                unapproved = False
+            except Stop as error:
+                problem, unapproved = str(error), True
+            if issue["state"] == "open":
+                waiting.append((issue, unapproved))
+            if not issue["title"].startswith(prefix("feature")):
+                for item in self.children(issue["number"]):
+                    if item["id"] in issues:
+                        stories[item["id"]] = problem
+        return waiting, {
+            issues[id]["number"]: problem
+            for id, problem in stories.items()
+            if issues[id]["state"] == "open"
+        }
+
+    def sync(self, *, remove_only: bool = False) -> None:
+        """Take factory:ready off each story that lost it, then add it where it's due.
+
+        Only stories. The owner decides which other issues are ready.
+        """
+        if not remove_only and self.paused():
+            print("The factory is paused, so this only removes.")
+            remove_only = True
+        started = self.started()
+        waiting, stories = self.survey()
+        ready: list[Issue] = []
+        for number, approval in stories.items():
+            item = self.github.get(f"/issues/{number}")
+            if item["assignees"] or number in started:
+                print(f"#{number}: started, so its label stays as it is")
+            elif problem := self.ready_problem(item, approval):
+                print(f"#{number}: not ready. {problem}")
+                self.set_label(item, READY, False)
+            else:
+                ready.append(item)
+        if remove_only:
+            return
+        for issue, unapproved in waiting:
+            self.set_label(issue, NEEDS_OWNER, unapproved)
+        for item in ready:
+            self.set_label(item, READY, True)
+        if ready and self.apply:
+            # Something may have changed while this was running.
+            self.sync(remove_only=True)
+
+
+def read_arguments(arguments: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check", help="check a draft without using GitHub")
+    file = commands.add_parser("file", help="check a draft against GitHub and file it")
+    for command in (check, file):
+        command.add_argument("kind", choices=HEADINGS)
+        command.add_argument("draft", type=Path)
+    file.add_argument("--ask", action="store_true", help="the story has a question")
+    sync = commands.add_parser("sync", help="update factory:ready on every story")
+    sync.add_argument("--remove-only", action="store_true")
+    for command in (file, sync):
+        command.add_argument("--apply", action="store_true")
+    args = parser.parse_args(arguments)
+    if args.command == "file" and args.ask and args.kind != "story":
+        parser.error("--ask is only for stories. The others always wait for the owner.")
+    return args
+
+
+def run(args: argparse.Namespace) -> None:
+    policy = Policy.load()
+    draft = "" if args.command == "sync" else args.draft.read_text(encoding="utf-8")
+    if args.command == "check":
+        stop_on(draft_problems(policy, args.kind, read_draft(args.kind, draft)[1]))
+        print("The draft passes. Now go through the checklist in SKILL.md.")
+        return
+    guide = (ROOT / "factory" / "README.md").read_text(encoding="utf-8")
+    issues = Issues(GitHub.from_environment(), policy, guide, apply=args.apply)
+    if args.command == "sync":
+        issues.sync(remove_only=args.remove_only)
+    else:
+        issues.file_draft(args.kind, draft, ask=args.ask)
+
+
+def main(arguments: list[str] | None = None) -> int:
+    try:
+        run(read_arguments(arguments))
+    except (Stop, GitHubError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

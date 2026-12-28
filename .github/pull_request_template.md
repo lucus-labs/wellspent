@@ -2,9 +2,18 @@
 
 <!-- What changes, and what problem does it solve? -->
 
-## Plan
+## Design and story
 
-<!-- Tier 2 only: below this comment, on its own line, write Plan: #<number> with the approved plan's number. -->
+<!--
+Skip this if AGENTS.md says the change needs neither. Otherwise, write these below this
+comment, each on its own line:
+- Design: and the approved design's number, for a story or a change to guarded files.
+- Closes and the story's number, for a story. Close nothing else.
+-->
+
+## What you can try
+
+<!-- After this merges, what can someone do that they couldn't before, and how do they try it? If nothing, say why. -->
 
 ## UX review
 

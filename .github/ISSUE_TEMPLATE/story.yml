@@ -1,0 +1,90 @@
+name: Story
+description: The next piece of an approved design, built in one pull request. The tech lead agent writes these.
+title: "[Story] "
+labels:
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Copy the title, outcome and criteria from the approved design without changing them. [How work flows](https://github.com/lucusc/wellspent/blob/main/AGENTS.md#how-work-flows) says who files stories and when.
+  - type: textarea
+    id: design
+    attributes:
+      label: Design
+      description: The approved design's number, and which of its stories this is.
+      placeholder: |
+        #13, story 1
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What can someone do once this merges?
+      placeholder: |
+        After this merges, you can see where you're signed in.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: "Copy the ones the design gives this story, with their numbers. If no non-functional ones apply, write `None:` and why."
+      value: |
+        **Functional**
+
+        - F1. 
+
+        **Non-functional**
+
+        - N1. 
+    validations:
+      required: true
+  - type: textarea
+    id: technical
+    attributes:
+      label: Technical design
+      description: Which tables, routes, screens and existing code does this use or change?
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Tests
+      description: How will each criterion be checked?
+    validations:
+      required: true
+  - type: textarea
+    id: folders
+    attributes:
+      label: Folders
+      description: One folder or file per line, including docs this makes out of date.
+      placeholder: |
+        src/api/app/modules/auth
+        src/web/src/features/sign_ins
+    validations:
+      required: true
+  - type: textarea
+    id: waits_for
+    attributes:
+      label: Waits for
+      description: "The numbers of the stories that must merge first, or `Nothing`."
+      placeholder: |
+        #14
+    validations:
+      required: true
+  - type: dropdown
+    id: ux_review
+    attributes:
+      label: UX review
+      description: Choose everything this changes. Anything except the last option means a person checks the screens before merging.
+      multiple: true
+      options:
+        - Wording about money
+        - Navigation
+        - New required fields
+        - Actions that delete or can't be undone
+        - None of these
+    validations:
+      required: true

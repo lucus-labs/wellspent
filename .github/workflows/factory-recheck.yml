@@ -1,7 +1,7 @@
 name: Factory recheck
 
-# Changing a plan or a Tier 3 approval doesn't start a check on the pull requests
-# that rely on it. This runs their gate again. It needs permission to start runs, so
+# Changing a feature, a design or a Tier 3 approval doesn't start a check on the pull
+# requests that rely on it. This runs their gate again. It needs permission to start runs, so
 # it is separate from the gate, and it only ever runs code from main.
 on:
   issues:
@@ -20,8 +20,10 @@ jobs:
     name: Run the gate again
     if: >-
       (github.event_name == 'issues' && (
-        github.event.label.name == 'factory:plan-approved' ||
-        contains(github.event.issue.labels.*.name, 'factory:plan-approved')
+        github.event.label.name == 'factory:feature-approved' ||
+        github.event.label.name == 'factory:design-approved' ||
+        contains(github.event.issue.labels.*.name, 'factory:feature-approved') ||
+        contains(github.event.issue.labels.*.name, 'factory:design-approved')
       )) ||
       (github.event_name == 'issue_comment' &&
         github.event.issue.pull_request &&
