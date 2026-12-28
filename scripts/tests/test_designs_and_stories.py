@@ -1043,3 +1043,34 @@ def test_sync_shows_which_issues_wait_for_the_owner(open_github: Fake) -> None:
     session(open_github).sync()
     assert open_github.labels(12) == {FEATURE_YES}
     assert open_github.labels(13) == {DESIGN_YES, "factory:needs-owner"}
+
+
+def test_other_approved_designs_dont_get_in_the_way(open_github: Fake) -> None:
+    github = open_github
+    title, renamed = "See where you're signed in", "See which devices are signed in"
+    github.add_draft(21, "feature", FEATURE.replace("] ", "] Then ", 1), FEATURE_YES)
+    github.events[21][0]["created_at"] = EARLIER
+    other = opened(DESIGN).replace("] ", "] Then ", 1).replace("#12", "#21")
+    github.add_draft(22, "design", other.replace(title, renamed), DESIGN_YES)
+    github.add_draft(23, "design", ALONE, DESIGN_YES)
+    github.add_draft(24, "design", ALONE.replace("] ", "] Then ", 1), DESIGN_YES)
+    github.sub_issues[11].append(github.issues[21])
+    github.sub_issues[21] = [github.issues[22]]
+
+    story = opened(STORY)
+    session(github).file_draft("story", story)
+    story = story.replace(title, renamed).replace("#13,", "#22,")
+    session(github).file_draft("story", story)
+    assert github.sub_issues[13] == [github.issues[25]]
+    assert github.sub_issues[22] == [github.issues[26]]
+
+    session(github).sync()
+    assert github.labels(25) == github.labels(26) == {"factory:ready"}
+    assert github.labels(12) == github.labels(21) == {FEATURE_YES}
+    for number in (13, 22, 23, 24):
+        assert github.labels(number) == {DESIGN_YES}
+
+    github.edited[22] = LATER
+    session(github).sync()
+    assert "factory:ready" not in github.labels(26)
+    assert github.labels(25) == {"factory:ready"}
