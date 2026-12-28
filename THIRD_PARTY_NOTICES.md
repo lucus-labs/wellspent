@@ -263,9 +263,10 @@ SOFTWARE.
   - `.agents/skills/shadcn-vue/`
   - `src/web/src/components/ui/`
   - `src/web/src/lib/utils.js`
+  - `src/web/src/styles/shadcn-vue.css`
   - `src/web/src/styles/style.css`
 
-The skill is an unmodified copy at the commit above. The components (`reka-nova` style), `utils.js` and the theme setup in `style.css` come from shadcn-vue and may include local changes; their exact upstream commit was not recorded.
+The skill is an unmodified copy at the commit above. The components (`reka-nova` style), `utils.js` and the theme setup in `style.css` come from shadcn-vue and may include local changes; their exact upstream commit was not recorded. `shadcn-vue.css` is `dist/tailwind.css` from the shadcn-vue 2.9.0 npm package, with only a comment added at the top.
 
 ```text
 MIT License
@@ -297,6 +298,7 @@ SOFTWARE.
 - License: MIT
 - Paths:
   - `src/web/src/components/ui/`
+  - `src/web/src/styles/shadcn-vue.css`
   - `src/web/src/styles/style.css`
 
 shadcn-vue is based on shadcn/ui, so its notice is included as well.

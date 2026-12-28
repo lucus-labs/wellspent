@@ -53,6 +53,18 @@ npm run test:run
 npm run build
 ```
 
+The tool that adds components isn't installed with the project. To add one, run this
+in `src/web`:
+
+```sh
+npx shadcn-vue@latest add <component>
+```
+
+Then check `src/web/src/styles/style.css`. The tool adds a Google Fonts link there.
+Remove it, because the app doesn't use that font. If the new component is missing
+styles, `src/web/src/styles/shadcn-vue.css` may need updating from a newer version of
+shadcn-vue.
+
 ## License and disclaimer
 
 wellspent is available under the [MIT License](LICENSE). Third-party code
