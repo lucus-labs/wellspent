@@ -39,7 +39,10 @@ guess from folder names. For each story, find:
 
 - **Screen:** where it appears, and which file adds it to the navigation.
 - **API:** the route, who may call it, and what lists the allowed routes.
-- **Calculation:** formulas belong in the engine, and rates in the tax data.
+- **Calculation:** projections and money formulas go in `src/engine/`, with any calculation
+  they use. A simple one that only this feature shows, such as an age, stays in the
+  feature's API folder until a projection needs it, then moves to the engine. Never repeat
+  one in the web app. Tax rates go in the tax data.
 - **Saved data:** what creates it, what connects to it, and what that code shares with
   features. If nothing shares it yet, that change is part of the story.
 - **Copies:** everywhere a saved amount could also end up, such as logs, error messages,
@@ -53,6 +56,10 @@ guess from folder names. For each story, find:
 
 Check every path against the tiers in [`policy.json`](../../../factory/policy.json). A
 design can't list Tier 3 paths. They need their own pull request first.
+
+List a new test file like any other path in its folder, so one in a guarded folder counts as
+guarded. The policy opens new test files, but only once a pull request adds them. A design
+has only the path, so the script can't tell that the file is new.
 
 ## 3. Draft it
 

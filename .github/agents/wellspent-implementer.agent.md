@@ -26,10 +26,10 @@ doesn't use, even if a later story will. Stay within its folders. If you need a 
 table, route or behavior the design doesn't cover, or a criterion is wrong, stop and say
 so. If work with no feature turns out to add something people can do, stop too.
 
-Keep calculations in the engine, keep new routes private, and add tests for the
-behavior you change. Name the criterion each test covers. Update the docs the story lists.
-Run `./scripts/build.sh` and the focused tests for the area. Report what passed, what
-failed and what you couldn't run.
+Put calculations where the [project conventions](../../AGENTS.md#project-conventions) say.
+Keep new routes private, and add tests for the behavior you change. Name the criterion each
+test covers. Update the docs the story lists. Run `./scripts/build.sh` and the focused
+tests for the area. Report what passed, what failed and what you couldn't run.
 
 Then write the pull request description, and have QA and the reviewer check it with the
 final commit. Add the security reviewer for sign-in or saved personal data. Give each one

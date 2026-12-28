@@ -4,7 +4,7 @@
 
 - `src/web/` is a Vue 3 + Vite browser application.
 - `src/api/` is a FastAPI backend-for-frontend (BFF).
-- `src/engine/` is a pure Python projection and calculation engine.
+- `src/engine/` is a pure Python engine for projections and money formulas.
 - `src/taxdata/` contains versioned Canadian tax parameter data.
 - `tests/` contains end-to-end and cross-component acceptance tests.
 - `scripts/tests/` contains repository checks.
@@ -287,8 +287,10 @@ this area.
 
 ## Project conventions
 
-- Keep projection calculations in `src/engine/`; do not duplicate financial
-  formulas across the web and API layers.
+- Put projections and money formulas in `src/engine/`, with any calculation they use. A
+  simple calculation that only one feature shows, such as an age, stays in that feature's
+  API folder until a projection needs it, then moves to the engine. Never repeat a
+  calculation in the web app.
 - Use `Decimal` for monetary values. The engine rejects binary `float` inputs
   and rejects floats before they can enter Decimal calculations.
 - Keep Canadian federal and provincial tax parameters versioned under
