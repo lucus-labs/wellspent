@@ -121,9 +121,12 @@ class Fake(FakeGitHub):
         super().__init__()
         self.known = {*issues.LABELS, FEATURE_YES, DESIGN_YES}
         self.changes: list[str] = []
+        self.login = OWNER
 
     def request(self, method: str, path: str, body: Any = None) -> Any:
         short = path.removeprefix(f"/repos/{REPO}")
+        if path == "/user":
+            return user(self.login)
         if method == "GET" and short.startswith("/labels"):
             return [{"name": name} for name in self.known]
         if method == "GET" or path == "/graphql" or (self.failing or "?") in path:
@@ -255,6 +258,8 @@ def test_a_draft_needs_its_own_kind_of_title(draft: str) -> None:
         ("feature", "- F2. ", "- ", "Write each criterion like"),
         ("feature", "**Functional**", "Functional", "Acceptance criteria needs"),
         ("feature", "Nothing new.", "<!-- hi --> x", "hidden comments"),
+        ("feature", "Nothing new.", "> ### Folders", "Use exactly these"),
+        ("feature", "Nothing new.", "- #### Folders\n\n", "Rename the heading"),
         (
             "design",
             "\n\n### Tech",
@@ -312,6 +317,8 @@ def test_a_story_needs_both_kinds_of_criteria_or_a_reason() -> None:
         ("None\n\n", False),
         ("None: this only changes wording.\n\n", True),
         ("None: this only changes wording.\n\n- N9. It's fast.\n\n", False),
+        ("None: this only changes wording.\nN9. It's fast.\n\n", False),
+        ("- N9. It's fast.\n  N8. It's small.\n\n", False),
     ):
         problems = problems_with("story", f"{start}**Non-functional**\n\n{text}{after}")
         assert (problems == "") == passes, text
@@ -474,7 +481,7 @@ def test_an_unfinished_filing_can_be_finished(
         ("story", "# [Story] See", "# [Story] Look", "calls this story `See"),
         ("story", "you can see where", "you can find where", "outcome for this is"),
         ("story", f"- {WEB}", f"- {WEB}\n- docs", "doesn't give `docs`"),
-        ("story", "Nothing\n", "#99\n", "can only name other stories of design #13"),
+        ("story", "Nothing\n", "#99\n", "can only name other stories of its design"),
         ("story", "story 1", "story 3", "has no story 3"),
         ("story", "#13, story", "#13, part of story", "not part of it"),
     ],
@@ -510,7 +517,7 @@ def test_a_story_can_be_split_but_not_filed_twice(
     assert "Story 1 still needs another part for F1." in capsys.readouterr().out
     with pytest.raises(issues.Stop, match="Story 1 is already filed as #14"):
         session(github).file_draft("story", STORY)
-    with pytest.raises(issues.Stop, match="already have every functional criterion"):
+    with pytest.raises(issues.Stop, match="already have every criterion"):
         session(github).file_draft("story", part.replace("] See", "] Mark again"))
     rest = part.replace(F2, F1).replace("Nothing\n", "#14\n")
     session(github).file_draft("story", rest.replace("] See", "] List"))
@@ -525,11 +532,34 @@ def test_a_story_waits_for_every_part_of_an_earlier_one(github: Fake) -> None:
     with pytest.raises(issues.Stop, match="Story 1 still needs another part for F1"):
         session(github).file_draft("story", SECOND)
     github.add_story(15, draft=part.replace(F2, ""))
-    with pytest.raises(issues.Stop, match="must also wait for #15, part of 1"):
+    with pytest.raises(issues.Stop, match="must also wait for #15, part of story 1"):
         session(github).file_draft("story", SECOND)
     assert github.changes == []
     session(github).file_draft("story", SECOND.replace("#14", "#14, #15"))
     assert [item["number"] for item in github.blocked_by[16]] == [14, 15]
+
+
+def test_a_part_can_take_the_last_criterion_with_one_already_covered(
+    github: Fake,
+) -> None:
+    part = STORY.replace("#13, story 1", "#13, part of story 1")
+    n2 = "- N2. You can do all of this with only a keyboard.\n"
+    assert n2 in part
+    session(github).file_draft("story", part.replace(n2, ""))
+    session(github).file_draft("story", part.replace(F1, "").replace("] See", "] Use"))
+    waits = SECOND.replace("#14", "#14, #15")
+    github.issues[14] |= {"state": "closed", "state_reason": "completed"}
+    session(github).file_draft("story", waits)
+    assert [item["number"] for item in github.blocked_by[16]] == [14, 15]
+
+
+def test_a_criterion_added_after_a_story_finished_needs_a_later_one(
+    github: Fake,
+) -> None:
+    done = {"state": "closed", "state_reason": "completed"}
+    github.add_story(14, draft=STORY.replace(F2, ""), **done)
+    with pytest.raises(issues.Stop, match="must give it to a later story"):
+        session(github).file_draft("story", SECOND)
 
 
 def test_a_third_unfinished_story_is_refused(github: Fake) -> None:
@@ -608,6 +638,13 @@ def test_an_issue_someone_else_wrote_is_ignored(github: Fake) -> None:
     github.issues[14]["user"] = user("someone")
     session(github).file_draft("story", STORY)
     assert github.sub_issues[13] == [github.issues[15]]
+
+
+def test_nothing_is_filed_from_another_account(github: Fake) -> None:
+    github.login = "someone"
+    with pytest.raises(issues.Stop, match="Use a token from lucusc's account"):
+        session(github).file_draft("story", STORY)
+    assert github.changes == []
 
 
 def test_a_design_cant_skip_a_criterion_its_feature_wrote_badly(github: Fake) -> None:
@@ -732,6 +769,55 @@ def test_a_partly_filed_story_isnt_ready(
     session(open_github).file_draft("story", opened(SECOND))
     session(open_github).sync()
     assert open_github.labels(15) == {"factory:ready"}
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        # The first story turned out to have two results, and only one was built.
+        ("split", "Story 1 still needs another part for F2"),
+        # The design now has an order that the filed story doesn't follow.
+        ("order", "The design says this waits for story 1"),
+        # The feature was approved again, but its design still has the old words.
+        ("feature", "This rewords F2"),
+    ],
+)
+def test_ready_comes_off_when_earlier_work_changed(
+    open_github: Fake, capsys: pytest.CaptureFixture[str], change: str, reason: str
+) -> None:
+    done = {"state": "closed", "state_reason": "completed"}
+    first = add_open_story(open_github, 14, **done)
+    second = open_github.add_story(15, "factory:ready", draft=opened(SECOND))
+    open_github.blocked_by[15] = [first]
+    session(open_github).sync()
+    assert open_github.changes == []
+    if change == "split":
+        first["body"] = (
+            first["body"].replace(", story 1", ", part of story 1").replace(F2, "")
+        )
+    elif change == "order":
+        second["body"] = second["body"].replace("#14", "Nothing")
+        open_github.blocked_by[15] = []
+    else:
+        feature = open_github.issues[12]
+        feature["body"] = feature["body"].replace("is marked", "is highlighted")
+    session(open_github).sync()
+    assert reason in capsys.readouterr().out
+    assert open_github.changes == ["DELETE /issues/15/labels/factory:ready"]
+
+
+def test_a_fix_linked_to_a_design_keeps_the_owners_label(open_github: Fake) -> None:
+    title, body = "[Fix] The list jumps", "Anything."
+    open_github.add_issue(14, "factory:ready", title=title, body=body)
+    open_github.sub_issues[13].append(open_github.issues[14])
+    session(open_github).sync()
+    assert open_github.changes == []
+    session(open_github).file_draft("story", opened(STORY))
+
+
+def test_an_html_heading_in_code_is_only_text() -> None:
+    draft = DESIGN.replace("### Risks\n\n", "### Risks\n\nFocus moves to `<h1>`. ")
+    assert problems_with("design", draft) == ""
 
 
 def test_ready_comes_off_when_the_approved_design_changed(open_github: Fake) -> None:

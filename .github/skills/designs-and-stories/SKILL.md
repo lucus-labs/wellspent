@@ -392,14 +392,20 @@ changes it. That agent then:
 
 1. Has QA check a design, then shows the owner the whole new text and waits until they
    agree to it.
-2. Runs `check` on it, then replaces the issue's text. This leaves out the title line:
+2. Previews `file` on it, which also compares it with its parent. The only problem left
+   should be that its title is already used with different text.
+3. Replaces the issue's text. This leaves out the title line:
 
    ```sh
    tail -n +2 feature.md | gh issue edit 12 --body-file -
    ```
 
-3. Asks the owner to approve it again: the feature first, then its design.
-4. Changes any unfinished stories the same way to match, then runs `sync`.
+4. Asks the owner to approve it again. A changed feature needs that before you change its
+   design. In the design, put new criteria on a story that isn't finished.
+5. Changes any unfinished stories the same way to match. If the design renamed one, change
+   its title too, with `gh issue edit 14 --title`. Then run `file story` with `--apply`
+   again: it adds missing links, and says if one under **Relationships** has to go.
+6. Runs `sync`.
 
 ## 6. Try a finished story
 

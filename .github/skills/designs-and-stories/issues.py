@@ -171,13 +171,13 @@ def criteria_in(body: str | None) -> tuple[dict[str, str], list[str]]:
     problems = []
     for letter, text in zip("FN", groups.groups(), strict=True):
         none = letter == "N" and re.match(r"None: *\w", text.strip())
-        if none and not re.search(r"^\s*[-*+] ", text, re.MULTILINE):
+        if none and not re.search(r"\n\s*([-*+]|\d+[.)]) |\n\W*[FN]\d", text):
             continue
         for item in re.split(r"^- ", f"\n{text.strip()}", flags=re.MULTILINE):
             if not item.strip():
                 continue
             match = re.fullmatch(rf"({letter}[1-9]\d*)\. (\S.*)", item, re.DOTALL)
-            if not match:
+            if not match or re.search(r"\n\W*[FN]\d+[.:)]", item):
                 problems.append(
                     f"Write each criterion like `- {letter}1. Text`, not "
                     f"`{one_line(item)[:60]}`. If no non-functional criteria apply, "
@@ -322,6 +322,10 @@ def story_folder_problem(paths: list[str], *, prepares: bool) -> str | None:
     return None
 
 
+# A list item or quote can hold a heading, and the gate counts it.
+INSIDE = r"(?:(?:>|(?:[-*+]|\d+[.)])[ \t])[ \t]*)*"
+
+
 def shape_problems(policy: Policy, kind: str, body: str) -> list[str]:
     parts, wanted = sections(body), HEADINGS[kind]
     problems = []
@@ -332,13 +336,15 @@ def shape_problems(policy: Policy, kind: str, body: str) -> list[str]:
         wanted = [name for name in wanted if name != "Stories"]
         body = re.sub(r"(?m)^### Stories\s*(_No response_\s*)?(?=^###)", "", body)
     problems += [f"{name} is empty." for name, text in parts.items() if not text]
-    found = re.findall(r"^[ \t]*(#{1,3}[ \t]+.+?)[ \t]*$", body, re.MULTILINE)
+    found = re.findall(
+        rf"^[ \t]*({INSIDE}#{{1,3}}[ \t]+.+?)[ \t]*$", body, re.MULTILINE
+    )
     if found != [f"### {name}" for name in wanted] or not body.startswith("### "):
         problems.append(
             f"Use exactly these ### headings, in order: {', '.join(wanted)}. Any other "
             "line that starts with one to three # counts too, even in a code block."
         )
-    for name in re.findall(r"^[ \t]*#{4,6}[ \t]+(.+)$", body, re.MULTILINE):
+    for name in re.findall(rf"^[ \t]*{INSIDE}#{{4,6}}[ \t]+(.+)$", body, re.MULTILINE):
         letters = "".join(filter(str.isalpha, name))
         if not letters.isascii() or letters.lower() in ("feature", "folders"):
             problems.append(
@@ -346,7 +352,9 @@ def shape_problems(policy: Policy, kind: str, body: str) -> list[str]:
                 "A to Z, and a second Feature or Folders heading."
             )
     if re.search(
-        r"^[ \t]*(=+|-+)[ \t]*$|<h[1-6]\b", body, re.MULTILINE | re.IGNORECASE
+        rf"^[ \t]*{INSIDE}(=+|-+)[ \t]*$|<h[1-6]\b",
+        re.sub(r"`[^`\n]+`", "", body),
+        re.MULTILINE | re.IGNORECASE,
     ):
         problems.append(
             "Write headings only with #, and leave out lines of only dashes or equals "
@@ -533,17 +541,56 @@ def design_mismatches(
     ]
 
 
-def split_problems(ours: list[Issue], story: Story, waiting: set[int]) -> list[str]:
-    """Return why it's too soon to build on a story that was filed in parts."""
-    missing = [f"#{item['number']}" for item in ours if item["number"] not in waiting]
-    if missing:
-        return [
-            f"This must also wait for {', '.join(missing)}, part of {story.number}."
-        ]
-    left = left_over(story, ours)
-    if ours and left:
-        return [f"Story {story.number} still needs another part for {', '.join(left)}."]
-    return []
+def order_problems(body: str, design: str, others: list[Issue]) -> list[str]:
+    """Return how the stories this waits for differ from the approved design.
+
+    `others` are the design's other stories that are open or finished.
+    """
+    _, number, part = story_ref(body)
+    waiting, due = waits_in(body), story_from(body, design).waits_for
+    problems = []
+    if waiting - {item["number"] for item in others}:
+        problems.append(
+            "Waits for can only name other stories of its design that are open or "
+            "finished."
+        )
+    filed = by_story(others)
+    given = {
+        same
+        for same, items in filed.items()
+        if waiting & {item["number"] for item in items}
+    }
+    if part:
+        given -= {number}
+    if given != due:
+        named = ", ".join(f"story {item}" for item in sorted(due)) or "nothing"
+        problems.append(f"The design says this waits for {named}.")
+    for earlier in stories_in(design)[0]:
+        if earlier.number not in due & given:
+            continue
+        items = filed[earlier.number]
+        name, left = f"Story {earlier.number}", ", ".join(left_over(earlier, items))
+        if missing := {item["number"] for item in items} - waiting:
+            missed = ", ".join(f"#{item}" for item in sorted(missing))
+            problems.append(
+                f"This must also wait for {missed}, part of story {earlier.number}."
+            )
+        elif left and all(story_ref(item["body"])[2] for item in items):
+            problems.append(f"{name} still needs another part for {left}.")
+        elif left:
+            problems.append(
+                f"{name} was filed without {left}. Add it there if that isn't "
+                "finished. Otherwise the design must give it to a later story."
+            )
+    return problems
+
+
+def by_story(filed: list[Issue]) -> dict[int, list[Issue]]:
+    """Group filed stories by their number in the design."""
+    found: dict[int, list[Issue]] = {}
+    for item in filed:
+        found.setdefault(story_ref(item["body"])[1], []).append(item)
+    return found
 
 
 def left_over(story: Story, filed: list[Issue]) -> list[str]:
@@ -674,16 +721,24 @@ class Issues:
             new.parent = parent
         self.file(new)
 
+    def feature_problems(self, design: str) -> list[str]:
+        """Return how an approved design differs from its feature as it is now."""
+        feature = self.github.get(f"/issues/{parent_of('design', design)}")
+        return feature_mismatches(design, feature["body"])
+
     def story_filing(self, title: str, body: str, *, ask: bool) -> Filing:
         parent, number, part = story_ref(body)
         design = self.check_parent("story", parent)
         paths, text = folders_in(body), tidy(design["body"])
         stop_on(design_problems(self.policy, text))
-        feature = self.github.get(f"/issues/{parent_of('design', text)}")
-        stop_on(feature_mismatches(text, feature["body"]))
+        stop_on(self.feature_problems(text))
         problems = design_mismatches(self.policy, title, body, text, folders_of(design))
 
-        linked = self.children(parent)
+        linked = [
+            item
+            for item in self.children(parent)
+            if item["title"].startswith(prefix("story"))
+        ]
         others = [item for item in linked if item["title"] != title]
         if sum(item["state"] == "open" for item in others) >= 2:
             problems.append(f"Design #{parent} already has two unfinished stories.")
@@ -693,44 +748,25 @@ class Issues:
             for item in linked
             if finished(item) or (item["state"] == "open" and item in others)
         ]
-        filed: dict[int, list[Issue]] = {}
-        for item in kept:
-            _, same, only_part = story_ref(item["body"])
-            filed.setdefault(same, []).append(item)
-            if same == number and not (part and only_part):
-                problems.append(
-                    f"Story {number} is already filed as #{item['number']}."
-                )
-        story = story_from(body, text)
-        mine = criteria_in(body)[0]
-        left = left_over(story, filed.get(number, []))
-        if part and not any(item in mine for item in left if item.startswith("F")):
+        same = by_story(kept).get(number, [])
+        problems += [
+            f"Story {number} is already filed as #{item['number']}."
+            for item in same
+            if not (part and story_ref(item["body"])[2])
+        ]
+        mine, left = criteria_in(body)[0], left_over(story_from(body, text), same)
+        if part and not any(item in mine for item in left):
             problems.append(
-                f"The other parts of story {number} already have every functional "
-                "criterion in this one."
+                f"The other parts of story {number} already have every criterion in "
+                "this one."
             )
-
-        waiting = waits_in(body)
-        blockers = [item for item in kept if item["number"] in waiting]
-        if waiting - {item["number"] for item in blockers}:
-            problems.append(
-                f"Waits for can only name other stories of design #{parent} that are "
-                "open or finished."
-            )
-        due = story.waits_for
-        given = {story_ref(item["body"])[1] for item in blockers}
-        if part:
-            given -= {number}
-        if given != due:
-            named = ", ".join(f"story {item}" for item in sorted(due)) or "nothing"
-            problems.append(f"The design says this waits for {named}.")
-        for earlier in stories_in(text)[0]:
-            if earlier.number in due & given:
-                problems += split_problems(filed[earlier.number], earlier, waiting)
+        problems += order_problems(body, text, kept)
         stop_on(problems)
         if part and (left := [item for item in left if item not in mine]):
             print(f"Story {number} still needs another part for {', '.join(left)}.")
 
+        waiting = waits_in(body)
+        blockers = [item for item in kept if item["number"] in waiting]
         labels = {GUARDED} if guarded(self.policy, paths) else set()
         labels |= {NEEDS_OWNER} if ask else set()
         return Filing("story", title, body, labels, parent, blockers)
@@ -740,12 +776,15 @@ class Issues:
         if self.paused():
             raise Stop("The factory is paused.")
         self.require_labels(new.labels)
+        owner = self.policy.owner
+        if self.apply and not same_login(self.github.request("GET", "/user"), owner):
+            raise Stop(
+                f"Use a token from {owner}'s account, or the gate can't use this."
+            )
         item = None
         # GitHub lists pull requests here too.
         for issue in self.github.get_all("/issues?state=open"):
-            if issue["title"] != new.title or not same_login(
-                issue["user"], self.policy.owner
-            ):
+            if issue["title"] != new.title or not same_login(issue["user"], owner):
                 continue
             same_title = f"#{issue['number']} has this title but"
             if "pull_request" in issue:
@@ -849,17 +888,27 @@ class Issues:
             return "factory/README.md doesn't let this script add factory:ready yet."
         return None
 
-    def story_problem(self, item: Issue, design: Issue) -> str | None:
+    def story_problem(
+        self, item: Issue, design: Issue, linked: list[Issue]
+    ) -> str | None:
         """Return how a story differs from its approved design as it is now."""
         body, text = tidy(item["body"]), tidy(design["body"])
         try:
             problems = (
                 design_problems(self.policy, text)
+                or self.feature_problems(text)
                 or draft_problems(self.policy, "story", body)
                 or design_mismatches(
                     self.policy, item["title"], body, text, folders_of(design)
                 )
             )
+            others = [
+                other
+                for other in linked
+                if other["id"] != item["id"]
+                and (finished(other) or other["state"] == "open")
+            ]
+            problems = problems or order_problems(body, text, others)
             if story_ref(body)[0] != design["number"]:
                 problems.append(
                     f"It names a different design from #{design['number']}."
@@ -921,9 +970,15 @@ class Issues:
             if issue["state"] == "open":
                 waiting.append((issue, unapproved))
             if not issue["title"].startswith(prefix("feature")):
-                for item in self.children(issue["number"]):
-                    if item["id"] in issues:
-                        stories[item["id"]] = problem or self.story_problem(item, issue)
+                linked = [
+                    item
+                    for item in self.children(issue["number"])
+                    if item["id"] in stories
+                ]
+                for item in linked:
+                    stories[item["id"]] = problem or self.story_problem(
+                        item, issue, linked
+                    )
         return waiting, {
             issues[id]["number"]: problem
             for id, problem in stories.items()
