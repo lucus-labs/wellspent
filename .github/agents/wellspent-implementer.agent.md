@@ -31,11 +31,12 @@ behavior you change. Name the criterion each test covers. Update the docs the st
 Run `./scripts/build.sh` and the focused tests for the area. Report what passed, what
 failed and what you couldn't run.
 
-Then have QA and the reviewer check the final commit, and the security reviewer too for
-sign-in or saved personal data. Give each one the full diff and the text of the story,
-design and feature, because the reviewers can't run commands or open GitHub. If you
-change code after a review, have that review run again. If you can't start them, say which
-reviews are still needed.
+Then write the pull request description, and have QA and the reviewer check it with the
+final commit. Add the security reviewer for sign-in or saved personal data. Give each one
+the full diff, the description, and the text of any story, design, feature or **[Fix]**,
+because the reviewers can't run commands or open GitHub. If you change code after a review,
+or what the description says about the change or its risks, have that review run again. If
+you can't start them, say which reviews are still needed.
 
 Open a pull request from a branch in this repository. For a story, write `Design:
 #<number>` and `Closes #<number>` on their own lines, with the story's number in the second.

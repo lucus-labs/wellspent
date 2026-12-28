@@ -383,9 +383,10 @@ issue. If filing stops partway, fix what it says and run the same command again.
    a [small feature](../../../AGENTS.md#small-features). For those, give the owner both
    links together and say to approve the feature first.
 3. **File one or two stories** after the owner approves the feature and the design,
-   starting with the first. The script refuses a third unfinished one. Under **Waits for**, list the issue
-   numbers of the stories the design says it waits for. Add `--ask` if it has a question
-   for the owner, who takes `factory:needs-owner` off once it's answered.
+   starting with the first. The script refuses a third unfinished one. Under **Waits
+   for**, list the issue numbers of the stories the design says it waits for. Add `--ask`
+   if it has a question for the owner, who takes `factory:needs-owner` off once it's
+   answered.
 4. **Run `sync`** after a story merges, a question is answered or an approval changes. Use
    `--remove-only` to only take `factory:ready` off.
 
@@ -398,19 +399,23 @@ except through `sync`.
 ### Check an approval
 
 Do this before you act on one. A label alone isn't enough, because a later edit cancels it.
-Preview `sync`, then look at the issue's labels. If it says the factory is paused, it can't
-tell you, so wait.
+Preview `sync`, and act on the approval only if it says `#12: approval stands`, with your
+issue's number. If the preview stops with an error or says the factory is paused, wait.
 
-The approval stands only if all of these are true:
+If it says the approval doesn't stand, it gives the reason. GitHub can be briefly out of
+date, so wait a minute and preview again. If the reason is still there, fix what it names:
 
-- The issue is open, the owner's account filed it, and its title starts with `[Feature]` or
-  `[Design]`.
-- It has the approval label for its kind.
-- The preview wouldn't add `factory:needs-owner` to it.
-- If it has `factory:needs-owner` now, the preview would remove it.
+- **Never approved:** ask the owner to approve it.
+- **Edited, renamed, closed or reopened since, labelled by someone else, or approved in the
+  wrong order:** ask the owner to take the approval label off, then add it back. If the
+  feature needs that too, it goes first.
+- **Text the gate can't read:** [change it](#change-a-feature-design-or-story) first.
+- **Not linked to its feature:** run `file design` again with the same draft and `--apply`.
+  The owner doesn't need to approve it again.
 
-Otherwise, don't act on it. Ask the owner to approve it again: they take the approval label
-off, then add it back.
+If it doesn't list your issue, approving it can't help. It's closed, someone else filed it,
+or its title doesn't start with `[Feature]` or `[Design]`. For someone else's idea, draft a
+new one with the owner.
 
 `file story` also checks both approvals, and refuses a story if either one doesn't stand.
 

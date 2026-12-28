@@ -131,9 +131,10 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | 8. Merge | Owner | All checks pass and they've tried it | The story closes, and the next can start |
 | 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every criterion is met, then closes the design and the feature. The owner closes the epic. |
 
-Work with no feature has only steps 6 to 8. The Project that needs it starts it. A design
-with no feature still works if the owner has approved it: build all of it in one pull
-request, and its Project does step 9.
+Work with no feature has only steps 6 to 8. The Project that needs it starts it, unless its
+**[Fix]** has `factory:ready` and waits for the daily picker. A design with no feature
+still works if the owner has approved it: build all of it in one pull request, and its
+Project does step 9.
 
 The Wellspent implementation Project runs the daily picker, which starts work that uses
 only open folders. The same Project starts guarded stories itself. Nothing else starts a
@@ -160,10 +161,11 @@ itself. The owner never has to say that they approved or merged something.
 
 - **After an approval,** check it before acting on it. The issue must be open, the owner
   must have filed it and added the label, and its title and text can't have changed since
-  then. If the approval doesn't stand, ask the owner to approve it again. The
-  [skill](.github/skills/designs-and-stories/SKILL.md#check-an-approval) says how to check.
-- **After a merge,** file or start whatever was waiting for it, and update your other open
-  pull requests, because each branch has to contain the latest `main` before it can merge.
+  then. The [skill](.github/skills/designs-and-stories/SKILL.md#check-an-approval) says how
+  to check, and what to do if the approval doesn't stand.
+- **After a merge,** file the next stories, run `sync`, and start guarded work that was
+  waiting. The daily picker starts the rest. Then update your other open pull requests,
+  because each branch has to contain the latest `main` before it can merge.
 - **After an update,** wait for the checks again. If you had to resolve a conflict, that's
   a code change, so step 7 starts again. Updating a Tier 3 branch cancels the owner's
   approval of its commit, so update it before you ask for that.
@@ -206,9 +208,10 @@ already approved, they approve it again. The
 Every change has a tier, set by the files it touches. Read
 [`factory/README.md`](factory/README.md) for the full rules.
 
-- **Tier 0 and 1:** `docs/`, README files outside `factory/`, new test files, feature
-  folders, web components and styles, and `tests/`. The gate asks for no approval, but
-  [choose a path](#choose-a-path) first.
+- **Tier 0 and 1:** `docs/`, new test files, feature folders, web components and styles,
+  `tests/`, and README files except in `factory/`, `.github/`, `.agents/` and
+  `tests/reference/`. The gate asks for no approval, but [choose a path](#choose-a-path)
+  first.
 - **Tier 2, or guarded:** everything else, including dependency files, Dockerfiles and
   agent instructions wherever they are. A story needs its approved design, which must list
   the guarded files it changes. Other work needs only the owner's merge.

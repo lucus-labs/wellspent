@@ -1099,12 +1099,50 @@ def test_sync_covers_stories_without_a_design_but_no_other_issues(
     assert open_github.changes == ["DELETE /issues/14/labels/factory:ready"]
 
 
-def test_sync_shows_which_issues_wait_for_the_owner(open_github: Fake) -> None:
+def test_sync_shows_which_issues_wait_for_the_owner(
+    open_github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
     open_github.issues[12]["labels"].append({"name": "factory:needs-owner"})
     open_github.edited[13] = LATER
     session(open_github).sync()
     assert open_github.labels(12) == {FEATURE_YES}
     assert open_github.labels(13) == {DESIGN_YES, "factory:needs-owner"}
+    shown = capsys.readouterr().out
+    assert "#12: approval stands\n" in shown
+    assert "#13: approval doesn't stand. Design #13 was edited after" in shown
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ("order", "Feature #12 wasn't approved before design #13."),
+        ("link", "Design #13 names feature #12, but isn't a sub-issue of it."),
+        ("feature", "Feature #12 was edited after it was approved."),
+    ],
+)
+def test_sync_says_why_a_labelled_design_isnt_approved(
+    open_github: Fake, capsys: pytest.CaptureFixture[str], change: str, reason: str
+) -> None:
+    if change == "order":
+        open_github.events[12][0]["created_at"] = LATER
+    elif change == "link":
+        open_github.sub_issues[12] = []
+    else:
+        open_github.edited[12] = LATER
+    session(open_github, apply=False).sync()
+    assert f"#13: approval doesn't stand. {reason}" in capsys.readouterr().out
+
+
+def test_sync_vouches_for_no_approval_it_cant_check(
+    open_github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    open_github.issues[12]["user"] = user("stranger")
+    open_github.issues[13]["state"] = "closed"
+    session(open_github, apply=False).sync()
+    open_github.issues[12]["user"] = user(OWNER)
+    open_github.add_issue(30, "factory:paused")
+    session(open_github, apply=False).sync()
+    assert "approval" not in capsys.readouterr().out
 
 
 def test_other_approved_designs_dont_get_in_the_way(open_github: Fake) -> None:

@@ -963,13 +963,13 @@ class Issues:
             for number in closes.findall(pull["body"] or "")
         }
 
-    def survey(self) -> tuple[list[tuple[Issue, bool]], dict[int, str | None]]:
-        """Return the open features and designs, and whether each waits for the owner.
+    def survey(self) -> tuple[list[tuple[Issue, str | None]], dict[int, str | None]]:
+        """Return the open features and designs, and why any approval doesn't stand.
 
         Also return each open story, and why its design doesn't cover it. Titles find a
         design even after it loses its approval label.
         """
-        waiting: list[tuple[Issue, bool]] = []
+        approvals: list[tuple[Issue, str | None]] = []
         issues = {
             issue["id"]: issue
             for issue in self.github.get_all("/issues?state=all")
@@ -984,7 +984,7 @@ class Issues:
         for issue in issues.values():
             if not same_login(issue["user"], self.policy.owner):
                 continue
-            problem = None
+            problem = lapsed = None
             try:
                 if issue["title"].startswith(prefix("design")) or approved in names(
                     issue
@@ -995,11 +995,10 @@ class Issues:
                     self.approved_feature(issue)
                 else:
                     continue
-                unapproved = False
             except Stop as error:
-                problem, unapproved = str(error), True
+                problem = lapsed = str(error)
             if issue["state"] == "open":
-                waiting.append((issue, unapproved))
+                approvals.append((issue, lapsed))
             if not issue["title"].startswith(prefix("feature")):
                 linked = [
                     item
@@ -1010,7 +1009,7 @@ class Issues:
                     stories[item["id"]] = problem or self.story_problem(
                         item, issue, linked
                     )
-        return waiting, {
+        return approvals, {
             issues[id]["number"]: problem
             for id, problem in stories.items()
             if issues[id]["state"] == "open"
@@ -1025,7 +1024,7 @@ class Issues:
             print("The factory is paused, so this only removes.")
             remove_only = True
         started = self.started()
-        waiting, stories = self.survey()
+        approvals, stories = self.survey()
         ready: list[Issue] = []
         for number, approval in stories.items():
             item = self.github.get(f"/issues/{number}")
@@ -1038,8 +1037,12 @@ class Issues:
                 ready.append(item)
         if remove_only:
             return
-        for issue, unapproved in waiting:
-            self.set_label(issue, NEEDS_OWNER, unapproved)
+        for issue, lapsed in approvals:
+            print(
+                f"#{issue['number']}: "
+                + (f"approval doesn't stand. {lapsed}" if lapsed else "approval stands")
+            )
+            self.set_label(issue, NEEDS_OWNER, lapsed is not None)
         for item in ready:
             self.set_label(item, READY, True)
         if ready and self.apply:

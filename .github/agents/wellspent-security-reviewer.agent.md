@@ -8,8 +8,8 @@ tools: ['read', 'search']
 
 Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the
 [factory guide](../../factory/README.md) first. Review the final version of the change and
-the code it calls. Ask for the diff and the text of the story, design and feature if you
-weren't given them.
+the code it calls. Ask for the diff, the pull request description, and the text of any
+story, design, feature or **[Fix]**, if you weren't given them.
 
 Every change to `modules/auth/` or saved personal data needs this review. Look at sign-in
 and session handling, who can see whose information, exposed secrets, input and database handling, dependency and configuration
