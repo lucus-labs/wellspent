@@ -156,9 +156,10 @@ story.
 | A story needs a guarded folder the design doesn't list | Stop. The design needs updating and approving again. |
 | A feature needs more than four stories | It's too big. The product owner agent splits it into smaller features. |
 
-Editing an approved feature or design cancels its approval, so only edit it once the owner
-has agreed to the exact new text. The [skill](.github/skills/designs-and-stories/SKILL.md)
-says how. Put updates in comments.
+Renaming a feature or design is treated like editing its text. Either one cancels its
+approval, so only do it once the owner has agreed to the exact new title and text. If it was
+already approved, they approve it again. The
+[skill](.github/skills/designs-and-stories/SKILL.md) says how. Put updates in comments.
 
 ## Factory rules
 
