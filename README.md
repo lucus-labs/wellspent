@@ -1,69 +1,54 @@
 # wellspent
 
-A self-hosted Canadian retirement planning application.
+wellspent has two goals:
 
-## Repository layout
+1. Build a software factory that works on its own, with the right balance of human
+   approval.
+2. Use that factory to build a private financial and retirement planning tool for
+   Canadians. It's self-hosted, which means you run it on your own computer or server.
 
-- `src/web/` - Vue 3 browser application
-- `src/api/` - FastAPI backend-for-frontend
-- `src/engine/` - pure Python projection engine
-- `src/taxdata/` - versioned Canadian tax parameter data
-- `tests/` - end-to-end and cross-component tests
-- `deploy/` - local and production deployment configuration
-- `scripts/tests/` - repository checks
-- `factory/` - rules for how much approval a change needs
-- `deploy/tests/` - deployment checks
+Each goal helps the other. Building the tool tests the factory and shows how to improve
+it, and the factory is building a tool worth using.
 
-The browser app (`src/web/src/`) and the API (`src/api/app/`) are each split into:
+## Why this app
 
-- `modules/` - guarded code: sign-in, database access and migrations
-- `features/` - everything else. A feature lives in its own folder and is added
-  to the list in `features/index.js` or `features/__init__.py`. Its API routes
-  need a signed-in session.
+This app is a good test of the factory because it needs both common and risky parts. The
+common parts are a website, an API and a database, which many apps have. The risky parts
+are financial data, calculations and security, where a mistake could expose someone's
+details or give them a wrong answer.
 
-## Clean-clone build
+The project uses made-up data, not anyone's real financial or personal details. An
+automated check called the gate looks at each pull request and refuses these files:
 
-Use Python 3.14 and Node 26 LTS, then run:
+- spreadsheets, CSV files, PDFs and bank exports
+- key files, `.secret` files and `.env` files, except the example in the main folder
+- anything in a folder named `data` or `secrets`
+
+The gate finds these files by their names and folders. No check can spot a real person's
+details typed into text or code, so never put them there.
+
+## The factory
+
+The factory is the set of instructions, rules and checks used to build the app. AI agents,
+which are AI tools that can plan, write and check code, do much of the work, and people
+decide what gets built. The project is still working out the right balance between the
+two, and the [factory guide](factory/README.md) explains how it works.
+
+## Build and run it
+
+Install the [tools you need](docs/development.md#tools), then run this in the
+repository's main folder:
 
 ```sh
 ./scripts/build.sh
 ```
 
-The build verifies the frontend, Python packages, tax data, tests, and deployment configuration.
-Run all Python test suites with `make test`; the root `tests/` directory is
-reserved for future end-to-end coverage.
-PostgreSQL-backed sign-in and migration tests require `TEST_DATABASE_URL` pointing to
-a disposable PostgreSQL database whose user can create schemas. Without it,
-those tests are skipped; CI supplies a test database.
+This builds and tests the code, but doesn't start the app.
 
-For Compose and reverse proxy setup, see [Deployment](deploy/README.md).
-
-Changes to some folders need an approved plan. See the
-[Factory guide](factory/README.md).
-
-## Frontend development
-
-The Vue frontend uses Tailwind CSS and shadcn-vue components in
-`src/web/src/components/ui/`. Run its component tests and build with:
-
-```sh
-cd src/web
-npm ci
-npm run test:run
-npm run build
-```
-
-The tool that adds components isn't installed with the project. To add one, run this
-in `src/web`:
-
-```sh
-npx shadcn-vue@latest add <component>
-```
-
-Then check `src/web/src/styles/style.css`. The tool adds a Google Fonts link there.
-Remove it, because the app doesn't use that font. If the new component is missing
-styles, `src/web/src/styles/shadcn-vue.css` may need updating from a newer version of
-shadcn-vue.
+- To run the tests again or change the code, see the
+  [development guide](docs/development.md).
+- To start the app, see [Start the stack](deploy/README.md#start-the-stack). Sign-in is
+  off until you [set it up](deploy/README.md#authentication-configuration).
 
 ## License and disclaimer
 
