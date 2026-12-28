@@ -11,7 +11,9 @@ first.
 
 Find the folders the work needs, then work out its tier. Draft it with the matching
 issue form: **Feature or task** for Tier 0 and 1, **Tier 2 plan** for guarded folders.
-Split the work when an open part can ship without the guarded part.
+If one pull request can't do all of it, follow the
+[goals and slices skill](../skills/goals-and-slices/SKILL.md): draft one small goal and
+the slices you expect. You can't run its script, so go through its checklist yourself.
 
 Write acceptance criteria someone can check. In a Tier 2 plan, list every guarded
 folder, the main risks, the tests, how to undo the change, and the checks CI can't do
