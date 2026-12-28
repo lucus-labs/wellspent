@@ -287,11 +287,18 @@ class Goals:
             raise Stop("The factory is paused.")
         self.require_labels(new.labels)
         item = None
+        # GitHub lists pull requests here too.
         for issue in self.github.get_all("/issues?state=open"):
-            if issue["title"] == new.title:
-                item = issue
-                if tidy(issue["body"]) != new.body:
-                    raise Stop(f"#{issue['number']} has this title but different text.")
+            if issue["title"] != new.title:
+                continue
+            same_title = f"#{issue['number']} has this title but"
+            if "pull_request" in issue:
+                raise Stop(f"{same_title} is a pull request.")
+            if not same_login(issue["user"], self.policy.owner):
+                raise Stop(f"{same_title} the owner didn't write it.")
+            if tidy(issue["body"]) != new.body:
+                raise Stop(f"{same_title} different text.")
+            item = issue
         content = {"title": new.title, "body": new.body}
         item = item or self.change(f"file {new.title!r}", "POST", "/issues", content)
         item = item or NOT_FILED
@@ -348,6 +355,8 @@ class Goals:
         wrong = []
         if saved["title"] != new.title or tidy(saved["body"]) != new.body:
             wrong.append("text")
+        if not same_login(saved["user"], self.policy.owner):
+            wrong.append("author")
         if not saved["locked"]:
             wrong.append("lock")
         if not new.labels <= names(saved):

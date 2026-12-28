@@ -283,6 +283,31 @@ def test_a_slice_needs_an_approved_goal(github: Fake) -> None:
     assert github.changes == []
 
 
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"pull_request": {}}, "#11 has this title but is a pull request"),
+        ({"user": user("someone")}, "#11 has this title but the owner didn't write it"),
+        ({"body": "Something else"}, "#11 has this title but different text"),
+    ],
+)
+def test_only_the_owners_own_matching_issue_is_resumed(
+    github: Fake, changes: dict[str, Any], problem: str
+) -> None:
+    title, body, _ = goals.read_draft(SLICE)
+    github.add_issue(11, **{"title": title, "body": body} | changes)
+    with pytest.raises(goals.Stop, match=problem):
+        session(github).file_slice(SLICE, 10, None)
+    assert github.changes == []
+
+
+def test_read_back_checks_who_wrote_the_issue(github: Fake) -> None:
+    title, body, _ = goals.read_draft(SLICE)
+    github.add_slice(11, title=title, body=body, user=user("someone"))
+    with pytest.raises(goals.Stop, match="match: author"):
+        session(github).read_back(11, goals.Filing(title, body, set(), goal=10))
+
+
 def test_filing_stops_when_github_saved_something_else(github: Fake) -> None:
     title, body, _ = goals.read_draft(SLICE)
     github.add_issue(11, title=title, body=body)
