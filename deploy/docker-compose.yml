@@ -1,6 +1,8 @@
 services:
   db:
     image: postgres:18
+    # By default, PostgreSQL logs the whole row, balances included, when it breaks a rule.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-wellspent}
       POSTGRES_USER: ${POSTGRES_USER:-wellspent}
