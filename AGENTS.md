@@ -84,7 +84,7 @@ pick the smaller path.
 | Question | Path |
 |---|---|
 | Does it change `factory/` or the gate's workflow? | Its own pull request, and the owner approves the exact commit |
-| Does it add a screen, new saved information or a calculation, or change what an approved feature does? | **[Feature]**, then **[Design]**, then **[Story]** |
+| Does it let someone do something new, add a screen, new saved information or a calculation, or change what an approved feature does? | **[Feature]**, then **[Design]**, then **[Story]** |
 | Anything else, such as a bug, wording, a dependency, deployment or agent instructions? | One pull request, and the owner decides when they merge it. It needs an issue, titled **[Fix]**, only if it waits for an agent. |
 
 On the last path, guarded files need no design. The description is what the owner decides
@@ -111,8 +111,9 @@ Each is a GitHub issue, and a sub-issue of the one above it.
   updates the docs it makes out of date.
 - **Build a feature only from approved work.** Anyone can open an issue titled
   "[Feature]", so go by the approval labels, which only the owner adds.
-- **Start a [Fix] only if the owner's account filed it.** The daily picker also needs the
-  owner's `factory:ready` on it.
+- **Start other work from an issue only if the owner's account filed it.** Anyone else's
+  issue is only a report, so ask the owner first. The daily picker also needs the owner's
+  `factory:ready`.
 - **Any number of approved features and designs can be open at once,** across both
   Projects. A feature has only one open design at a time.
 
@@ -188,7 +189,7 @@ itself. The owner never has to say that they approved or merged something.
 | What happened | What to do |
 |---|---|
 | The requirement was wrong | Stop. The product owner agent changes the feature, and the owner approves it again. Then the tech lead updates the design, and the owner approves that again. For a [small feature](#small-features), they can do both in one sitting. |
-| The owner decides against a feature or design | Close it as not planned, along with any design under it. |
+| The owner decides against a feature or design | Close it as not planned, along with any design, unfinished stories and open pull requests under it. |
 | The approach was wrong, but the requirement is right | Stop. The tech lead updates the design, and the owner approves it again. |
 | A story has two results | The tech lead splits it, if both are already in the approved design. |
 | A story needs a guarded folder the design doesn't list | Stop. The design needs updating and approving again. |

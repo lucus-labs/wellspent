@@ -13,7 +13,7 @@ and file designs and stories.
 
 **Design** a feature once the owner has approved it, or once it's filed if it's a
 [small feature](../../AGENTS.md#small-features). If a small one turns out to need more than
-two stories, stop until it's approved. If the request adds something people can do and has
+two stories, ask the owner to approve the feature first, and wait. If the request adds something people can do and has
 no feature, stop and send it to the product owner agent. Other work needs no design, unless
 the owner asks for one.
 

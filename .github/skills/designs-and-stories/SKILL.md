@@ -392,7 +392,8 @@ issue. If filing stops partway, fix what it says and run the same command again.
 Editing, renaming or closing a feature or design cancels its approval. Renaming one is
 treated like editing its text: the owner agrees to the exact new title first, and approves
 it again if it was already approved. Never close one before it's finished, unless the
-owner decided against it. Never add an approval label, and never add `factory:ready` except through `sync`.
+owner decided against it. Never add an approval label, and never add `factory:ready`
+except through `sync`.
 
 ### Check an approval
 
@@ -400,11 +401,16 @@ Do this before you act on one. A label alone isn't enough, because a later edit 
 Preview `sync`, then look at the issue's labels. If it says the factory is paused, it can't
 tell you, so wait.
 
-- **It stands** if the issue has the approval label, and `factory:needs-owner` is gone or
-  the preview would remove it.
-- **It doesn't** if the preview would add `factory:needs-owner`, or doesn't mention the
-  issue and the label is still there. Ask the owner to approve it again: they take the
-  approval label off, then add it back.
+The approval stands only if all of these are true:
+
+- The issue is open, the owner's account filed it, and its title starts with `[Feature]` or
+  `[Design]`.
+- It has the approval label for its kind.
+- The preview wouldn't add `factory:needs-owner` to it.
+- If it has `factory:needs-owner` now, the preview would remove it.
+
+Otherwise, don't act on it. Ask the owner to approve it again: they take the approval label
+off, then add it back.
 
 `file story` also checks both approvals, and refuses a story if either one doesn't stand.
 

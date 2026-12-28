@@ -9,6 +9,8 @@ Skip this if AGENTS.md says the change needs neither. For a story, write these b
 comment, each on its own line:
 - Design: and the approved design's number.
 - Closes and the story's number. Close nothing else.
+For an approved design with no feature, write its Design: line. You can close only that
+design.
 The gate rejects a pull request that closes a story, design, feature or epic without a
 Design: line.
 -->
@@ -18,6 +20,20 @@ Design: line.
 <!--
 For guarded files with no design: what could go wrong, who would it affect, and how would
 you undo it? The owner decides from this. Otherwise, write "None" or "See the design".
+-->
+
+## Checks CI can't do
+
+<!--
+For guarded files with no design, answer each one that applies. Otherwise, write "None" or
+"See the design".
+- Sign-in: which case changes, which test covers it, and what the security reviewer agent said.
+- Migrations: the sample rows added to the migration test.
+- Calculations and tax data: the official source, the date it was checked, and the hand-calculated case it matches.
+- New packages: why each one is needed, and its license.
+- Removed packages: what used each one, and how you know nothing still needs it.
+- Code copied from elsewhere: its source, version and license, and its entry in THIRD_PARTY_NOTICES.md.
+- Checks and scripts: what each changed check did before, and what it does now.
 -->
 
 ## What you can try

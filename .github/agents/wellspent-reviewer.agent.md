@@ -20,8 +20,9 @@ out of date. Compare the change with its story and design, and report:
   the change uses.
 - **Guarded files the design doesn't list** under Folders. If there's no design, any that
   the pull request description doesn't explain, or whose risks it leaves out.
-- **A feature without a design:** a new screen, saved information or calculation, or a
-  change to what an approved feature does. The gate can't catch this.
+- **A feature without a design:** anything that lets someone do something new, adds a
+  screen, saved information or a calculation, or changes what an approved feature does. The
+  gate can't catch this.
 - **Criteria that don't match:** missing, reworded or untested.
 
 For Tier 2, go through the owner's checks for that area in the guide and say which ones

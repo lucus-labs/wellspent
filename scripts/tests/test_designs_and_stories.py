@@ -664,6 +664,11 @@ def test_the_parents_approval_must_stand(
     assert github.changes == []
 
 
+def test_a_larger_design_is_filed_once_its_feature_is_approved(github: Fake) -> None:
+    session(github).file_draft("design", THREE_STORIES.replace("] Sign", "] Then sign"))
+    assert github.issues[14] in github.sub_issues[12]
+
+
 def test_a_small_features_design_doesnt_wait_for_approval(github: Fake) -> None:
     draft = DESIGN.replace("] Sign", "] Then sign")
     feature = github.issues[12]
