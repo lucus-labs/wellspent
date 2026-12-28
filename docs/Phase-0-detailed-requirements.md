@@ -1,6 +1,8 @@
 # Phase 0: detailed requirements
 
-Phase 0 delivers a running skeleton, an agreed data model and five hand-checked answers. It contains no projection logic.
+Phase 0 delivers a running skeleton, sign-in and five hand-checked answers. It contains no projection logic.
+
+**Anything here that isn't built is background, not approved requirements.** The [exit checklist](#exit-checklist) shows what's missing. New work is agreed in an issue the owner approves, as [How work flows](../AGENTS.md#how-work-flows) describes.
 
 ## Repository and platform
 
@@ -18,7 +20,7 @@ Phase 0 delivers a running skeleton, an agreed data model and five hand-checked 
 
 ## Sign-in and security
 
-Phase 0 is to add the security boundary described below; these requirements do not describe an existing implementation. The FastAPI app is the backend for frontend (BFF): it handles configured local and/or OIDC authentication and serves the browser-facing API for Vue through the same origin. The reverse proxy routes Vue and API requests under that origin. The browser holds only an opaque session cookie; session state and provider tokens stay server-side. This is the backend-for-frontend pattern described in [RFC 10017](https://datatracker.ietf.org/doc/rfc10017/).
+This is built, except for what the [exit checklist](#exit-checklist) says is missing. The FastAPI app is the backend for frontend (BFF): it handles configured local and/or OIDC authentication and serves the browser-facing API for Vue through the same origin. The reverse proxy routes Vue and API requests under that origin. The browser holds only an opaque session cookie; session state and provider tokens stay server-side. This is the backend-for-frontend pattern described in [RFC 10017](https://datatracker.ietf.org/doc/rfc10017/).
 
 | ID | Requirement | Accepted when |
 | --- | --- | --- |
@@ -50,6 +52,8 @@ Initial administrator bootstrap is one-time and transactional. Local deployment 
 
 ## Data model
 
+**Background, not approved requirements.** Only a basic household table exists so far. The database grows one story at a time: each story adds only the tables and columns it uses, and its design decides their shape. Use this list for ideas, not as a schema to build first.
+
 Store facts about the household separately from scenario assumptions, so one change never rewrites history.
 
 | Entity | Key fields |
@@ -73,6 +77,8 @@ Store facts about the household separately from scenario assumptions, so one cha
 
 ## Tax parameters
 
+**Background, not approved requirements.** The 2026 and 2027 files exist but are empty. Each story adds only the values it uses.
+
 | ID | Requirement | Accepted when |
 | --- | --- | --- |
 | TAX-1 | One versioned file per year and jurisdiction: federal and Alberta, 2026 and 2027 | Validates against a schema |
@@ -81,6 +87,8 @@ Store facts about the household separately from scenario assumptions, so one cha
 | TAX-4 | Rule for years past the last file: index by an assumed inflation rate, with per-item exceptions | Documented and tested on a sample |
 
 ## Reference households
+
+**Background, not approved requirements.** None of these cases exist yet.
 
 These are the answer key for Phase 1. Use made-up figures, so no real financial data lands in the repo.
 
@@ -105,7 +113,6 @@ These are the answer key for Phase 1. Use made-up figures, so no real financial 
 - [x] Verified-email matching and explicit administrator linking work only under the required rules ([matching and linking tests](../src/api/app/modules/auth/tests/test_auth.py#L326), [identity rules](../src/api/app/modules/auth/auth.py#L264))
 - [ ] One household authorizes every data route and session expiry/revocation is enforced — Missing: session expiry/revocation tests pass, but there are no planning data routes to demonstrate per-route household scoping.
 - [x] Database isolation passes; encrypted backup/restore remains separately unimplemented ([network isolation check](../scripts/check_network_isolation.sh#L24), [backup status](encrypted-backup-restore.md#L3))
-- [ ] First migration creates the data model — Missing: the first migration creates only a migration marker; the current schema has no planning entities.
 - [ ] 2026 and 2027 parameter files verified — Missing: both years' files are empty placeholders without sources or checked dates.
 - [ ] Five reference cases signed off — Missing: there are no hand-checked reference cases, and owner sign-off is outstanding.
 - [x] CI passing on the main branch ([latest main CI run](https://github.com/lucusc/wellspent/actions/runs/52206217391))

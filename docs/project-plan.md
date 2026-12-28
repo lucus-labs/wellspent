@@ -2,9 +2,13 @@
 
 Build the engine first and prove it against hand-checked cases, then add UI, tracking and optimization. Scope is your household, Alberta, English, with rentals early and the corporation module last.
 
+**In the phases below, only checked items are built. The rest is background, not approved requirements.** It shows the direction and the order. What to build is agreed in a feature issue the owner approves, as [How work flows](../AGENTS.md#how-work-flows) describes.
+
+**The database grows one story at a time.** Each story adds only the tables and columns it uses, so no phase adds the whole data model first.
+
 | Phase | Delivers | Depends on |
 | --- | --- | --- |
-| 0. Design | Skeleton, data model, test cases | None |
+| 0. Design | Skeleton, sign-in, test cases | None |
 | 1. Engine MVP | Annual projection with tax, benefits and rental | 0 |
 | 2. Planning UI | Scenarios, charts, success rate | 1 |
 | 3. Tracking | Imports, net worth, budget, portfolio | 1, 2 |
@@ -26,7 +30,7 @@ Build the engine first and prove it against hand-checked cases, then add UI, tra
 
 ## Phase 0: Design and foundations
 
-Goal: agree on the data model and the correct answers before writing calculations.
+Outcome: a secure app that runs, and the correct answers agreed before writing calculations.
 
 - [x] Repo layout: web, api, engine, tax data ([layout test](../scripts/tests/test_repository_layout.py#L36))
 - [x] Compose stack with Postgres, API, web and health checks ([Compose](../deploy/docker-compose.yml#L1), [latest main CI run](https://github.com/lucusc/wellspent/actions/runs/52206217391))
@@ -35,7 +39,6 @@ Goal: agree on the data model and the correct answers before writing calculation
 - [ ] One-household authorization rechecked on every data route — Missing: there are no planning data routes to demonstrate household scoping on every route.
 - [x] Opaque server-backed session cookie, CSRF protection, configured expiry, and logout invalidation ([session tests](../src/api/app/modules/auth/tests/test_auth.py#L177), [expiry test](../src/api/app/modules/auth/tests/test_auth.py#L263))
 - [x] Private database and migration network isolation; no Phase 0 backup implementation ([network isolation check](../scripts/check_network_isolation.sh#L24), [backup status](encrypted-backup-restore.md#L3))
-- [ ] Data model: people, accounts, income, expenses, debts, properties, scenarios — Missing: the current schema has household and authentication tables, but not these planning entities.
 - [ ] Tax parameter schema and 2026/2027 federal and Alberta files, verified against CRA — Missing: the 2026/2027 files are empty placeholders with no source or checked date, and schema/CRA verification is absent.
 - [ ] 5 reference households calculated by hand, including one with a rental — Missing: there are no hand-checked reference cases; owner sign-off is still needed.
 
@@ -43,7 +46,7 @@ Goal: agree on the data model and the correct answers before writing calculation
 
 ## Phase 1: Engine MVP and rental property
 
-Goal: an accurate year-by-year projection.
+Outcome: an accurate year-by-year projection.
 
 - [ ] Household profile, income and spending phases by age
 - [ ] RRSP/RRIF, TFSA, FHSA, non-registered with ACB, LIRA/LIF, workplace plans
@@ -60,7 +63,7 @@ Goal: an accurate year-by-year projection.
 
 ## Phase 2: Planning UI and scenarios
 
-Goal: compare retirement choices without editing data by hand.
+Outcome: compare retirement choices without editing data by hand.
 
 - [ ] Guided input flow that shows only relevant fields
 - [ ] Copy, lock and compare scenarios
@@ -75,7 +78,7 @@ Goal: compare retirement choices without editing data by hand.
 
 ## Phase 3: Tracking and portfolio
 
-Goal: keep the plan fed with real data.
+Outcome: keep the plan fed with real data.
 
 - [ ] CSV/OFX import with duplicate detection, plus manual accounts
 - [ ] Net worth history and plan vs actual
@@ -91,7 +94,7 @@ Goal: keep the plan fed with real data.
 
 ## Phase 4: Strategy optimizer
 
-Goal: rank retirement strategies by after-tax outcome.
+Outcome: rank retirement strategies by after-tax outcome.
 
 - [ ] Contribution and withdrawal order across RRSP, TFSA and non-registered
 - [ ] RRSP meltdown targets and RRIF conversion timing
@@ -104,7 +107,7 @@ Goal: rank retirement strategies by after-tax outcome.
 
 ## Phase 5: Bank connectors (optional)
 
-Goal: cut manual imports if they become a chore.
+Outcome: cut manual imports if they become a chore.
 
 - [ ] Plug-in connector interface
 - [ ] Check what a personal app can access from aggregators and at what cost
@@ -114,7 +117,7 @@ Goal: cut manual imports if they become a chore.
 
 ## Phase 6: Corporation module
 
-Goal: model a corporation alongside the household.
+Outcome: model a corporation alongside the household.
 
 - [ ] HoldCo/OpCo setup, corporate assets, debts, income and expenses
 - [ ] Salary vs dividend scenarios

@@ -1,0 +1,41 @@
+name: Epic
+description: Set the direction for a large area. The product owner agent writes these with the owner.
+title: "[Epic] "
+labels:
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An epic only sets direction, so nothing is built from it. [How work flows](https://github.com/lucusc/wellspent/blob/main/AGENTS.md#how-work-flows) says which kind of issue to use. This is public, so use made-up people and amounts.
+  - type: textarea
+    id: who
+    attributes:
+      label: Who it's for
+      description: Who has this need, and when?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What will be better for them once all of this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Limits
+      description: What won't this cover or protect against?
+    validations:
+      required: true
+  - type: textarea
+    id: features
+    attributes:
+      label: Possible features
+      description: One line each, with the smallest useful one first. Only the next one gets its own issue.
+      placeholder: |
+        - You can ...
+        - You can ...
+    validations:
+      required: true

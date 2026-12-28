@@ -1,13 +1,22 @@
-name: Tier 2 plan
-description: Plan a change to guarded folders, such as sign-in, migrations, calculations, dependencies or deployment.
-title: "[plan] "
+name: Design
+description: Say how an approved feature, or a change to guarded folders, will be built. The tech lead agent writes these.
+title: "[Design] "
 labels:
   - needs-triage
 body:
   - type: markdown
     attributes:
       value: |
-        The owner approves this plan by adding the `factory:plan-approved` label. Any later edit to the title or text cancels the approval, so put progress updates in comments.
+        The owner approves this with a label. Any later edit cancels the approval, so put updates in comments. [How work flows](https://github.com/lucusc/wellspent/blob/main/AGENTS.md#how-work-flows) says when a change needs a design, and the [skill](https://github.com/lucusc/wellspent/blob/main/.github/skills/designs-and-stories/SKILL.md) has a complete example.
+  - type: textarea
+    id: feature
+    attributes:
+      label: Feature
+      description: "The approved feature's number. For guarded work that isn't a feature, write `None:` and a reason."
+      placeholder: |
+        #12
+    validations:
+      required: true
   - type: textarea
     id: what_and_why
     attributes:
@@ -16,10 +25,48 @@ body:
     validations:
       required: true
   - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Copy the feature's criteria exactly, with their numbers. You can add technical non-functional ones with new numbers.
+      value: |
+        **Functional**
+
+        - F1. 
+
+        **Non-functional**
+
+        - N1. 
+    validations:
+      required: true
+  - type: textarea
+    id: stories
+    attributes:
+      label: Stories
+      description: Two to four, in order, each with one result someone can try. Leave this empty if there's no feature.
+      placeholder: |
+        #### 1. See where you're signed in
+
+        After this merges, you can see where you're signed in.
+
+        - **Criteria:** F1, N1
+        - **Folders:** src/api/app/modules/auth, src/web/src/features/sign_ins
+        - **Waits for:** Nothing
+        - **Technical design:** ...
+    validations:
+      required: false
+  - type: textarea
+    id: technical
+    attributes:
+      label: Technical design
+      description: Which tables, routes, screens and existing code does this use or change?
+    validations:
+      required: true
+  - type: textarea
     id: folders
     attributes:
       label: Folders
-      description: One folder or file per line. The gate points out guarded files that aren't covered here.
+      description: One guarded folder or file per line. If there are none, list the open ones. The gate refuses guarded files that aren't covered here.
       placeholder: |
         src/api/app/modules/auth
         requirements.lock
@@ -36,7 +83,7 @@ body:
     id: tests
     attributes:
       label: Tests
-      description: Which tests will show that this works and that nothing else broke?
+      description: How will each criterion be checked?
     validations:
       required: true
   - type: textarea

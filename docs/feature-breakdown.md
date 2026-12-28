@@ -4,6 +4,8 @@ Dec 26, 2026 · @Lucus Crawford
 
 Build for one household in Alberta, in English, using Adviice as the model for planning logic and Empower for tracking. Rental property support is in the first release and the corporation module comes last.
 
+**This is a list of ideas, not approved requirements.** Epics replace it as they're filed: once an area has an epic, go by the epic and its features instead. [How work flows](../AGENTS.md#how-work-flows) says how an idea becomes work. The database grows one story at a time.
+
 ## Adviice features
 
 Adviice is a Canadian, client-driven planning platform built as three phases: Discovery, Foundation and Planning ([advisor guide](https://help.adviice.ca/article/486-advisor-guide-creating-your-first-plan)). A later Progress phase adds tracking and implementation ([update log](https://help.adviice.ca/article/256-platform-update-log)).
@@ -113,7 +115,7 @@ Build the projection engine and prove it before any UI polish or bank sync.
 
 | Phase | Scope | Done when |
 | --- | --- | --- |
-| 0. Design | Data model, tax parameter schema, reference test cases, repo and Compose skeleton | 5 Alberta sample households with hand-checked results |
+| 0. Design | Tax parameter schema, reference test cases, repo and Compose skeleton | 5 Alberta sample households with hand-checked results |
 | 1. Engine MVP | Household profile, income, expenses, assets, debts, CPP/OAS, federal and Alberta tax, rental property and sale, annual projection | Tax, balances and rental cash flow match the test cases |
 | 2. Planning UI | Scenarios, compare, charts, Sankey, Monte Carlo and historical success rate | Two retirement ages compare side by side |
 | 3. Tracking | CSV/OFX import, holdings, net worth, budget, fees, debt payoff, RESP | A month of real data reconciles |

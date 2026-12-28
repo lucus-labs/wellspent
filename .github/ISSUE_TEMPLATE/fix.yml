@@ -1,13 +1,18 @@
-name: Feature or task
-description: Ask for a feature, an improvement or maintenance in the open folders (Tier 0 or 1).
+name: Fix
+description: A small fix in open folders that waits for an agent.
+title: "[Fix] "
 labels:
   - needs-triage
 body:
-  - type: textarea
-    id: need
+  - type: markdown
     attributes:
-      label: User need
-      description: Who needs this, and what can't they do today? For maintenance, say what it makes easier.
+      value: |
+        Only use this for work that needs no feature or design, and that nobody is starting now. Otherwise, open a pull request. [How work flows](https://github.com/lucusc/wellspent/blob/main/AGENTS.md#how-work-flows) says which path to use.
+  - type: textarea
+    id: what_and_why
+    attributes:
+      label: What and why
+      description: What's wrong, and what should happen instead?
     validations:
       required: true
   - type: textarea
@@ -24,11 +29,8 @@ body:
     id: folders
     attributes:
       label: Folders
-      description: >-
-        One folder per line. If this needs a folder outside the open ones, use the
-        Tier 2 plan form instead. The tiers are in factory/README.md.
+      description: One open folder or file per line. If this needs a guarded one, use the Design form instead.
       placeholder: |
-        src/api/app/features/debts
         src/web/src/features/debts
     validations:
       required: true
@@ -46,10 +48,3 @@ body:
         - None of these
     validations:
       required: true
-  - type: textarea
-    id: context
-    attributes:
-      label: Context
-      description: Links, examples, or anything this should not do.
-    validations:
-      required: false

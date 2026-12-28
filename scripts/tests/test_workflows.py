@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml  # type: ignore[import-untyped]
+
+from factory.policy import Policy
+from factory.recheck import affected_pull_requests
+from factory.tests.fakes import FakeGitHub
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -106,3 +111,27 @@ def test_workflows_that_trust_main_never_use_pull_request_code() -> None:
                 if step.get("uses", "").startswith("actions/checkout@"):
                     assert step["with"]["ref"] == "main"
                     assert step["with"]["persist-credentials"] is False
+
+
+def test_changing_either_approval_runs_the_gate_again() -> None:
+    recheck = load(WORKFLOWS / "factory-recheck.yml")
+    assert {"labeled", "unlabeled", "edited"} <= set(recheck[True]["issues"]["types"])
+    condition = " ".join(recheck["jobs"]["recheck"]["if"].split())
+    labels = Policy.load().labels
+    for label in (labels["feature_approved"], labels["design_approved"]):
+        # The first covers adding and removing it, and the second covers edits.
+        assert f"github.event.label.name == '{label}' ||" in condition
+        assert f"contains(github.event.issue.labels.*.name, '{label}')" in condition
+    assert set(re.findall(r"'(factory:[^']+)'", condition)) == {
+        labels["feature_approved"],
+        labels["design_approved"],
+    }
+
+    github = FakeGitHub()
+    github.add_pull(21, [], body="Design: #13")
+    github.add_pull(22, [], body="Tidies a page")
+    for issue in (12, 13):
+        event = {"issue": {"number": issue}}
+        assert [pull["number"] for pull in affected_pull_requests(github, event)] == [
+            21
+        ]
