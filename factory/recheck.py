@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from factory.gate import BASE, plan_numbers
+from factory.gate import BASE, design_numbers
 from factory.github import GitHub, GitHubError
 
 GATE_WORKFLOW = "factory-gate.yml"
@@ -23,12 +23,12 @@ def affected_pull_requests(
     if "comment" in event:
         pulls = [github.get(f"/pulls/{int(event['issue']['number'])}")]
     else:
-        # Every PR that names a plan, not only this one, because approving a second
-        # plan affects the PRs that use the first.
+        # Every PR that names a design, not only this one, because a feature's approval
+        # and a second approved design both affect PRs that name other issues.
         pulls = [
             pull
             for pull in github.get_all(f"/pulls?state=open&base={BASE}")
-            if plan_numbers(pull["body"])
+            if design_numbers(pull["body"])
         ]
     return [
         pull

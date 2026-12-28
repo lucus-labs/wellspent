@@ -5,13 +5,13 @@ from factory.recheck import affected_pull_requests, rerun_gate
 from factory.tests.fakes import HEAD, REPO, FakeGitHub, changed
 
 
-def test_a_plan_change_affects_every_pull_request_with_a_plan() -> None:
+def test_an_approval_affects_every_pull_request_with_a_design() -> None:
     github = FakeGitHub()
-    github.add_pull(30, [changed("deploy/a")], body="Plan: #12")
-    github.add_pull(31, [changed("deploy/b")], body="Plan: #13")
-    github.add_pull(32, [changed("docs/c.md")])
+    github.add_pull(30, [changed("deploy/a")], body="Design: #12")
+    github.add_pull(31, [changed("deploy/b")], body="Design: #13")
+    github.add_pull(32, [changed("docs/c.md")], body="Plan: #12")
     fork = {"sha": HEAD, "ref": "x", "repo": {"full_name": "stranger/wellspent"}}
-    github.add_pull(33, [changed("deploy/d")], body="Plan: #12", head=fork)
+    github.add_pull(33, [changed("deploy/d")], body="Design: #12", head=fork)
     event = {"action": "edited", "issue": {"number": 12}}
     assert [p["number"] for p in affected_pull_requests(github, event)] == [30, 31]
 
@@ -19,7 +19,7 @@ def test_a_plan_change_affects_every_pull_request_with_a_plan() -> None:
 def test_an_approval_comment_affects_only_its_own_pull_request() -> None:
     github = FakeGitHub()
     github.add_pull(30, [changed("factory/gate.py")])
-    github.add_pull(31, [changed("deploy/b")], body="Plan: #13")
+    github.add_pull(31, [changed("deploy/b")], body="Design: #13")
     event = {"action": "created", "issue": {"number": 30}, "comment": {"body": "x"}}
     assert [p["number"] for p in affected_pull_requests(github, event)] == [30]
 

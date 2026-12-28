@@ -16,7 +16,7 @@ its old and new locations count.
 |---|---|---|
 | 0, open | `docs/`, and new test files outside `factory/` | CI passes |
 | 1, standard | Feature folders, shared web components and styles, `tests/` | CI passes |
-| 2, guarded | Everything else | CI passes, and an approved plan |
+| 2, guarded | Everything else | CI passes, and an approved design |
 | 3, owner | `factory/` and `.github/workflows/factory-gate.yml` | CI passes, its own pull request, and the owner's approval of the exact commit |
 
 The Tier 1 folders are `src/api/app/features/`, `src/web/src/features/`,
@@ -32,19 +32,79 @@ The Tier 1 folders are `src/api/app/features/`, `src/web/src/features/`,
 If Tier 0 or 1 work turns out to need a Tier 2 file, stop and ask. Don't work around
 the boundary.
 
+## How work is organized
+
+Each type of issue is a sub-issue of the one above it.
+
+| Issue | What it is | The owner approves it with |
+|---|---|---|
+| `[Epic]` | A large outcome | Nothing |
+| `[Feature]` | Something a person can do, and why | `factory:feature-approved` |
+| `[Design]` | How to build it, and which folders it changes | `factory:design-approved` |
+| `[Story]` | One part of a design, built in one pull request | Nothing |
+
+Guarded work that isn't a feature, such as a security fix, needs only a design. It has
+no stories and is built in one pull request.
+
+The titles help people. The gate reads the text the owner approved, not titles or other
+labels.
+
 ## Get a Tier 2 change approved
 
-1. Open an issue with the **Tier 2 plan** form.
-2. The owner reads it and adds the `factory:plan-approved` label.
-3. Put `Plan: #12` on its own line in the pull request description, using the plan's
-   number. Don't write "Closes #12" unless this is the plan's last pull request.
+1. Open an issue for the design from the owner's account, with these two headings:
 
-One plan can cover several pull requests. Only one approved plan can be open at a time,
-so close it when the work is finished. A reopened plan needs approving again.
+   ```markdown
+   ### Feature
 
-Editing the plan's title or text cancels the approval, and so does ticking a checkbox
-in it. To approve it again, the owner removes the label and adds it back. Comments
-don't affect approval.
+   #12
+
+   ### Folders
+
+   src/api/app/modules/auth
+   ```
+
+   Under **Feature**, put only the feature's number, or `None:` and a reason. Under
+   **Folders**, use a simple list with one path on each line. Use backticks around
+   a path with double underscores, like `src/api/app/__init__.py`, or GitHub shows it in
+   bold.
+2. If it has a feature, make the design a sub-issue of it. The owner approves the
+   feature first.
+3. The owner reads the design and adds `factory:design-approved`.
+4. Put `Design: #13` on its own line in the pull request description, using the
+   design's number.
+
+The pull request can change only guarded files inside the design's **Folders**, plus any
+Tier 0 or 1 files. If it needs another guarded file, move that file out, or have the
+owner add it to the design and approve it again.
+
+One approved design with a feature and one without can be open at the same time, but not
+two of either. Close each when its work is finished. Any number of features can be
+approved.
+
+Editing, renaming, closing or reopening an approved feature or design cancels its
+approval. Ticking a checkbox in it counts as an edit, but comments don't. To approve it
+again, the owner removes the label and adds it back. After approving a feature again,
+approve its design again too.
+
+The gate shows when each issue was approved and last edited.
+
+### What the pull request closes
+
+For a design with a feature, the pull request delivers one story. Put `Closes #14` on
+its own line, using the story's number. The story must be:
+
+- a sub-issue of the design, and filed from the owner's account
+- open and locked
+- ready to start, so every story it waits for is closed as completed
+
+Nothing else may close when it merges, including the design, feature and epic. That
+covers the branch name, the title, the description, every commit message, and issues
+linked in the sidebar.
+
+For a design without a feature, the pull request may close the design and nothing else.
+
+A Tier 0 or 1 pull request doesn't need a design. If it has a `Design:` line, the same
+rules apply.
 
 ## Get a Tier 3 change approved
 
@@ -55,10 +115,10 @@ don't affect approval.
 
 A new commit needs a new comment. An edited comment doesn't count.
 
-Agents must never add `factory:plan-approved` or `factory:ready`, or post
-`/factory-approve`, even when they are signed in as the owner. One exception: the
-[`goals-and-slices`](../.github/skills/goals-and-slices/SKILL.md) skill's script may add
-`factory:ready` to a slice of an approved goal, as described in
+Agents must never add `factory:feature-approved`, `factory:design-approved` or
+`factory:ready`, or post `/factory-approve`, even when they are signed in as the owner.
+One exception: the `designs-and-stories` skill's script may add `factory:ready` to a
+story of an approved design, as described in
 [Choose work for an agent](#choose-work-for-an-agent).
 
 ## Update the branch before merging
@@ -106,7 +166,7 @@ the owner did their part.
 | Sign-in | Nothing specific to the change | The security reviewer agent reviewed the final version, and a test covers the case being changed |
 | Migrations | A database holding sample data upgrades one step at a time with nothing lost, and every table and column has sample data | The sample data looks like real use |
 | Engine, tax data, reference cases | Nothing about whether a figure is right | Each figure has an official source and the date it was checked, and the result matches a hand calculation |
-| Dependencies | Packages that ship have no known vulnerabilities (high severity or above for web), and no pull request adds a vulnerable package | The plan gives a reason and license for each new package |
+| Dependencies | Packages that ship have no known vulnerabilities (high severity or above for web), and no pull request adds a vulnerable package | The design gives a reason and license for each new package |
 | Third-party code | Nothing | Any code copied from elsewhere has had its license checked and is listed in `THIRD_PARTY_NOTICES.md` |
 | `.github/`, `scripts/` | Every required check exists, runs its main commands and can fail | No check does less than it did before |
 | Deployment, Dockerfiles | The stack starts, and network isolation passes | Nothing extra |
@@ -118,8 +178,8 @@ other pull request copies code in, make the same check yourself.
 CI also checks that features stay inside their boundary:
 
 - Features import only what a module shares: the names in `__all__` in the API module's
-  `__init__.py`, or the web module's `index.js`. No API module shares anything yet, so
-  the first feature that needs the database also needs a small Tier 2 change.
+  `__init__.py`, or the web module's `index.js`. A feature that needs something a module
+  doesn't share yet also needs a small Tier 2 change.
 - Modules never import features.
 - API routes start with `/api/<feature>`, and can't use the sign-in or admin paths.
 - Features can't add WebSocket routes or mount other apps, because the sign-in check
@@ -138,16 +198,16 @@ If it does, a person looks at the screens before merging. The gate doesn't check
 `python -m factory.pick` prints the next issue an agent could take. It changes nothing
 itself. A scheduled job in the owner's Copilot app runs it.
 
-The job first runs `goals.py sync --remove-only --apply`, from the `goals-and-slices`
-skill. That takes `factory:ready` off any slice that hasn't started and no longer
-qualifies, such as when its goal is no longer approved. If that fails, the job doesn't
-run the picker.
+The job first runs the `designs-and-stories` script with `sync --remove-only --apply`.
+That takes `factory:ready` off any story that hasn't started and no longer qualifies,
+such as when its design is no longer approved. If that fails, the job doesn't run the
+picker.
 
 An issue qualifies when:
 
 - it was filed from the owner's account
-- the owner added `factory:ready`, or the `goals-and-slices` script added it to a slice
-  of an approved goal
+- the owner added `factory:ready`, or the `designs-and-stories` script added it to a
+  story of an approved design
 - it's locked, and nobody else has commented on it
 - it isn't assigned
 - its **Folders** are all Tier 0 or 1
@@ -157,14 +217,18 @@ It chooses nothing while any issue has the `factory:paused` label, or while the 
 open agent pull requests is reached. The limit is `picker.max_open_agent_prs` in the
 policy.
 
-The script adds `factory:ready` only through `goals.py sync --apply`, and only when:
+The script adds `factory:ready` only through `sync --apply`, and only when:
 
-- the owner's approval of the slice's goal still stands
-- the slice's **Folders** are all Tier 0 or 1
-- every slice it waits for is finished
+- the owner's approval of the story's design still stands, and of the design's feature
+- the story's **Folders** are all Tier 0 or 1
+- every story it waits for is finished
 - it's open and locked, and hasn't started
 - it has no open question for the owner
 - the factory isn't paused
+
+Until the `designs-and-stories` skill is added, the `goals-and-slices` skill's script
+does this job for the slices of a goal with `factory:plan-approved`. That label no
+longer approves guarded pull requests.
 
 To run the picker, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. Run it from one place
 at a time.
@@ -174,10 +238,18 @@ at a time.
 - **The rules on `main` are repository settings.** Nothing here can tell if someone
   changes them. They should require a pull request, **Factory result**, every check in
   `required_checks`, and branches to be up to date before merging.
-- **A plan change takes a moment to reach a pull request.** `factory-recheck.yml` runs
-  the gate again when a plan or a Tier 3 approval changes. Until that finishes, the old
-  result is still showing. GitHub can't run a check again after 30 days; edit the pull
-  request description to start a new one.
+- **A changed design or feature can leave an old result showing.**
+  `factory-recheck.yml` runs the gate again after a Tier 3 approval, but it doesn't know
+  the design and feature labels yet. Until it does, edit the pull request description to
+  run the gate again. GitHub can't run a check again after 30 days, so do the same then.
+- **Changing a story doesn't recheck its pull request.** Neither does linking an issue
+  in the sidebar. Before merging, check what the pull request closes. To run the gate
+  again, edit the pull request description.
+- **Anyone who can edit issues can change which stories a design has, and their order.**
+  Those are links on GitHub, not part of the text the owner approved.
+- **The gate doesn't limit a design without a feature to one pull request.**
+- **The gate can't tell that a Tier 0 or 1 pull request is for a story** unless it has a
+  `Design:` line.
 - **Changing the policy doesn't recheck open pull requests.** Edit their descriptions.
 - **A pull request can change `ci.yml` for its own run.** That makes it Tier 2, so read
   those changes closely.

@@ -24,6 +24,10 @@ class Change:
     old_path: str | None = None
 
 
+def same_login(user: dict[str, Any] | None, login: str) -> bool:
+    return bool(user and str(user.get("login", "")).lower() == login.lower())
+
+
 def _compile(patterns: list[str], flags: int = 0) -> re.Pattern[str]:
     return re.compile(
         "|".join(
