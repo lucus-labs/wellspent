@@ -922,7 +922,7 @@ def run(args: argparse.Namespace) -> None:
 def main(arguments: list[str] | None = None) -> int:
     try:
         run(read_arguments(arguments))
-    except (Stop, GitHubError) as error:
+    except (OSError, Stop, GitHubError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0

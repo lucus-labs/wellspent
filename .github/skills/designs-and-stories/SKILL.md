@@ -357,8 +357,9 @@ Navigation
 
 ## 5. Check, file and sync
 
-Keep drafts outside the repository. Run these from the repository root, on the latest
-`main`. If you can't run commands, give the owner the draft and say it wasn't checked.
+Save each draft as a file in a temporary folder, not in the repository. Run these from the
+repository root, on the latest `main`. If you can't run commands, give the owner the draft
+and say it wasn't checked.
 
 ```sh
 export GITHUB_REPOSITORY=lucusc/wellspent GITHUB_TOKEN="$(gh auth token)"
