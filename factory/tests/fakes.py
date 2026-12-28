@@ -22,6 +22,32 @@ def changed(path: str, status: str = "modified", old: str | None = None) -> Any:
     return item | ({"previous_filename": old} if old else {})
 
 
+def rendered(body: str | None) -> str:
+    """Turn simple Markdown into the HTML GitHub makes from it."""
+    parts = []
+    lines = (body or "").replace("\r\n", "\n")
+    for block in re.split(r"\n{2,}", lines):
+        text = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", block.strip("\n"))
+        text = re.sub(
+            r"(?<!\w)#(\d+)",
+            rf'<a href="https://github.com/{REPO}/issues/\1">#\1</a>',
+            text,
+        )
+        if text.startswith("### "):
+            parts.append(f'<h3 dir="auto">{text[4:]}</h3>')
+        elif text.startswith("- "):
+            items = "\n".join(f"<li>{line[2:]}</li>" for line in text.split("\n"))
+            parts.append(f'<ul dir="auto">\n{items}\n</ul>')
+        elif text:
+            text = text.replace("\n", "<br>\n")
+            parts.append(f'<p dir="auto">{text}</p>')
+    return "\n".join(parts)
+
+
+def person(name: str = "Lucus") -> dict[str, str]:
+    return {"name": name, "email": "lucus@example.invalid"}
+
+
 class FakeGitHub(GitHub):
     def __init__(self) -> None:
         super().__init__("test-token", REPO, "https://api.invalid")
@@ -31,6 +57,13 @@ class FakeGitHub(GitHub):
         self.events: dict[int, list[Any]] = {}
         self.comments: dict[int, list[Any]] = {}
         self.edited: dict[int | str, str | None] = {}
+        self.sub_issues: dict[int, list[Any]] = {}
+        self.blocked_by: dict[int, list[Any]] = {}
+        # What GitHub says merging each pull request closes, like "owner/repo#50".
+        self.closes: dict[int, list[str]] = {}
+        self.commits = ["Do the work"]
+        self.author = person()
+        self.unlisted = 0
         self.runs: list[dict[str, Any]] = []
         self.unchanged = ["README.md"]
         self.truncated: str | None = None
@@ -42,6 +75,7 @@ class FakeGitHub(GitHub):
         pull = {
             "number": number,
             "state": "open",
+            "title": "Do the work",
             "body": "",
             "user": user(OWNER),
             "head": {"sha": HEAD, "ref": "work", "repo": {"full_name": REPO}},
@@ -53,8 +87,10 @@ class FakeGitHub(GitHub):
 
     def add_issue(self, number: int, *labels: str, **changes: Any) -> dict[str, Any]:
         issue = {
+            "id": number + 1000,
             "number": number,
             "state": "open",
+            "state_reason": None,
             "title": "An issue",
             "body": "",
             "user": user(OWNER),
@@ -99,7 +135,10 @@ class FakeGitHub(GitHub):
         if path == "/graphql":
             if comment := body["variables"].get("id"):
                 return {"data": {"node": {"lastEditedAt": self.edited.get(comment)}}}
-            edited = self.edited.get(body["variables"]["number"])
+            number = body["variables"]["number"]
+            if "closingIssuesReferences" in body["query"]:
+                return self._closing(self.closes.get(number, []))
+            edited = self.edited.get(number)
             return {"data": {"repository": {"issue": {"lastEditedAt": edited}}}}
 
         url = urlsplit(path.removeprefix(f"/repos/{REPO}"))
@@ -115,7 +154,14 @@ class FakeGitHub(GitHub):
         if url.path.startswith("/compare/"):
             main, self.compared = url.path.removeprefix("/compare/").split("...")
             assert main == MAIN
-            return {"merge_base_commit": {"sha": MERGE_BASE}, "files": []}
+            people = {"author": self.author, "committer": person()}
+            commits = [{"commit": people | {"message": t}} for t in self.commits]
+            return {
+                "merge_base_commit": {"sha": MERGE_BASE},
+                "files": [],
+                "total_commits": len(commits) + self.unlisted,
+                "commits": self._page(commits, {"page": "1"} | query),
+            }
         if url.path.startswith("/git/trees/"):
             assert query == {"recursive": "1"}
             return self._tree(url.path.removeprefix("/git/trees/"))
@@ -123,8 +169,11 @@ class FakeGitHub(GitHub):
         if url.path == "/pulls":
             return self._page(self.pulls.values(), query)
         if url.path == "/issues":
-            return self._page(filter(self._matches(query), self.issues.values()), query)
-        found = re.fullmatch(r"/(pulls|issues)/(\d+)(?:/(\w+))?", url.path)
+            matching = filter(self._matches(query), self.issues.values())
+            return [self.shown(issue) for issue in self._page(matching, query)]
+        found = re.fullmatch(
+            r"/(pulls|issues)/(\d+)(?:/(?:dependencies/)?(\w+))?", url.path
+        )
         assert found, path
         kind, number, detail = found[1], int(found[2]), found[3]
         if detail:
@@ -133,7 +182,24 @@ class FakeGitHub(GitHub):
         source = getattr(self, kind)
         if number not in source:
             raise GitHubError(f"{method} {path} returned 404.")
-        return source[number]
+        waits_for = {"total_blocked_by": len(self.blocked_by.get(number, []))}
+        return {"issue_dependencies_summary": waits_for} | self.shown(source[number])
+
+    def shown(self, issue: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "html_url": f"https://github.com/{REPO}/issues/{issue['number']}",
+            "body_html": rendered(issue["body"]),
+        } | issue
+
+    @staticmethod
+    def _closing(issues: list[str]) -> dict[str, Any]:
+        nodes = [
+            {"number": int(number), "repository": {"nameWithOwner": repo}}
+            for repo, number in (issue.split("#") for issue in issues)
+        ]
+        found = {"totalCount": len(nodes), "nodes": nodes}
+        pull = {"closingIssuesReferences": found}
+        return {"data": {"repository": {"pullRequest": pull}}}
 
     def _tree(self, commit: str) -> dict[str, Any]:
         """List the files before or after the change to the commit just compared."""

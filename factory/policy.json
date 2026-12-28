@@ -1,7 +1,8 @@
 {
   "owner": "lucusc",
   "labels": {
-    "plan_approved": "factory:plan-approved",
+    "feature_approved": "factory:feature-approved",
+    "design_approved": "factory:design-approved",
     "ready": "factory:ready",
     "paused": "factory:paused"
   },
@@ -145,7 +146,7 @@
         "Packages that ship have no known vulnerabilities, high severity or above for web (Dependency scan).",
         "No newly added vulnerability in any package (Dependency review)."
       ],
-      "checked_by_you": ["The plan gives a reason and license for each new package."]
+      "checked_by_you": ["The design gives a reason and license for each new package."]
     },
     {
       "name": "Third-party code",

@@ -6,7 +6,6 @@ pull request and its issues is untrusted: it is compared, never executed.
 
 import json
 import os
-import re
 import sys
 import time
 from dataclasses import dataclass, field
@@ -14,8 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from factory.app import Result, sign_in, sign_out
+from factory.approved_text import Unclear, feature_of, folders_of
 from factory.github import GitHub, GitHubError
-from factory.policy import NEVER, Change, Policy, folders_in, is_under
+from factory.policy import NEVER, Change, Policy, is_under, same_login
+from factory.stories import closing_problem, numbers_after, story_problems
 
 GUIDE = "factory/README.md"
 BASE = "main"
@@ -33,6 +34,10 @@ class Rejected(Exception):
     """The pull request can't be judged at all, for example because it's a fork."""
 
 
+class NotApproved(Exception):
+    """The owner's approval of an issue is missing or no longer stands."""
+
+
 @dataclass
 class Report:
     tier: int | None = None
@@ -46,21 +51,18 @@ class Report:
         return self.tier is not None and not self.problems
 
 
-def same_login(user: dict[str, Any] | None, login: str) -> bool:
-    return bool(user and str(user.get("login", "")).lower() == login.lower())
+def design_numbers(body: str | None) -> set[int]:
+    """Return the issues named on "Design: #12" lines, ignoring hidden comments."""
+    return numbers_after("design:", body)
+
+
+# Temporary, with plan_approval_problem below. The gate doesn't accept plans any more,
+# but the goals-and-slices skill and its tests use these until they're replaced.
+PLAN_LABEL = "factory:plan-approved"
 
 
 def plan_numbers(body: str | None) -> set[int]:
-    """Return the issues named on "Plan: #12" lines, ignoring hidden comments."""
-    visible = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.DOTALL)
-    return {
-        int(number)
-        for number in re.findall(
-            r"^[ \t]*plan:[ \t]*#([0-9]{1,9})[ \t]*\r?$",
-            visible,
-            re.IGNORECASE | re.MULTILINE,
-        )
-    }
+    return numbers_after("plan:", body)
 
 
 def files_at(github: GitHub, commit: str) -> dict[str, tuple[str, str]]:
@@ -75,14 +77,18 @@ def files_at(github: GitHub, commit: str) -> dict[str, tuple[str, str]]:
     return files
 
 
+def main_sha(github: GitHub) -> str:
+    sha: str = github.get(f"/git/ref/heads/{BASE}")["object"]["sha"]
+    return sha
+
+
 def read_changes(github: GitHub, head_sha: str) -> list[Change]:
     """List what a commit changes since it left main. A move is two changes.
 
     The result counts for one commit, so compare that commit's files directly. Commit
     hashes always give the same answer, and an incomplete list is an error.
     """
-    main_sha = github.get(f"/git/ref/heads/{BASE}")["object"]["sha"]
-    compared = github.get(f"/compare/{main_sha}...{head_sha}?per_page=1")
+    compared = github.get(f"/compare/{main_sha(github)}...{head_sha}?per_page=1")
     before = files_at(github, compared["merge_base_commit"]["sha"])
     after = files_at(github, head_sha)
     changes = []
@@ -134,73 +140,176 @@ def owner_labeled_at(
     return labeled_at
 
 
-def plan_approval_problem(
-    github: GitHub, policy: Policy, plan: dict[str, Any]
-) -> str | None:
-    """Return why a plan isn't approved, or None if the owner's approval stands."""
-    number = plan["number"]
-    label = policy.labels["plan_approved"]
-    if "pull_request" in plan:
-        return f"#{number} is a pull request, not a plan issue."
-    if plan["state"] != "open":
-        return f"Plan #{number} is closed. Link the current plan instead."
-    if label not in {item["name"] for item in plan["labels"]}:
-        return f"Plan #{number} doesn't have the `{label}` label yet."
+def approval(
+    github: GitHub, policy: Policy, issue: dict[str, Any], kind: str, label: str
+) -> tuple[str, str | None]:
+    """Return when the owner approved an issue, and when it was last edited.
+
+    Read the issue's text before calling this, so a later edit can't go unnoticed.
+    """
+    number = issue["number"]
+    if "pull_request" in issue:
+        raise NotApproved(f"#{number} is a pull request, not a {kind} issue.")
+    if issue["state"] != "open":
+        raise NotApproved(
+            f"{kind.capitalize()} #{number} is closed. Link the current {kind} instead."
+        )
+    if label not in {item["name"] for item in issue["labels"]}:
+        raise NotApproved(
+            f"{kind.capitalize()} #{number} doesn't have the `{label}` label yet."
+        )
 
     approved_at = owner_labeled_at(github, policy, number, label)
     if approved_at is None:
-        return (
-            f"The approval on plan #{number} doesn't count: someone other than "
-            f"@{policy.owner} added the label, or the plan was renamed, closed or "
-            "reopened afterwards. "
-            f"Remove and reapply `{label}`."
+        raise NotApproved(
+            f"The approval on {kind} #{number} doesn't count: someone other than "
+            f"@{policy.owner} added the label, or the {kind} was renamed, closed or "
+            f"reopened afterwards. Remove and reapply `{label}`."
         )
 
     edited_at = github.issue_last_edited(number)
     # Both times come from GitHub in the same format. They're whole seconds, so an
     # edit in the same second as the label counts as after it.
     if edited_at is not None and edited_at >= approved_at:
-        return (
-            f"Plan #{number} was edited after it was approved. "
+        raise NotApproved(
+            f"{kind.capitalize()} #{number} was edited after it was approved. "
             f"Read it again, then remove and reapply `{label}`."
         )
+    return approved_at, edited_at
+
+
+def plan_approval_problem(
+    github: GitHub, policy: Policy, plan: dict[str, Any]
+) -> str | None:
+    """Temporary: see PLAN_LABEL."""
+    try:
+        approval(github, policy, plan, "plan", PLAN_LABEL)
+    except NotApproved as error:
+        return str(error)
     return None
 
 
-def check_plan(
-    github: GitHub, policy: Policy, pull: dict[str, Any], report: Report
+def check_approval(
+    github: GitHub, policy: Policy, issue: dict[str, Any], kind: str, report: Report
+) -> str:
+    """Return when the owner approved a design or feature that they also filed."""
+    number = issue["number"]
+    if not same_login(issue["user"], policy.owner):
+        raise NotApproved(
+            f"{kind.capitalize()} #{number} wasn't filed from @{policy.owner}'s "
+            "account. The owner needs to file their own."
+        )
+    label = policy.labels[f"{kind}_approved"]
+    approved_at, edited_at = approval(github, policy, issue, kind, label)
+    edited = f"last edited {edited_at}" if edited_at else "never edited"
+    report.notes.append(
+        f"{kind.capitalize()} #{number}: approved {approved_at}, {edited}."
+    )
+    return approved_at
+
+
+def check_feature(
+    github: GitHub,
+    policy: Policy,
+    number: int,
+    design: dict[str, Any],
+    design_approved_at: str,
+    report: Report,
 ) -> None:
-    numbers = plan_numbers(pull["body"])
+    feature = github.get(f"/issues/{number}")
+    approved_at = check_approval(github, policy, feature, "feature", report)
+    # Whole seconds again, so the same second doesn't show which came first.
+    if approved_at >= design_approved_at:
+        raise NotApproved(
+            f"Feature #{number} wasn't approved before design #{design['number']}. "
+            "Check that the design still fits the feature, then remove and reapply "
+            f"`{policy.labels['design_approved']}` on the design."
+        )
+    designs = github.get_all(f"/issues/{number}/sub_issues")
+    # A linked issue can be in another repository, so its number isn't enough.
+    if design["id"] not in {item["id"] for item in designs}:
+        raise NotApproved(
+            f"Design #{design['number']} names feature #{number}, but isn't a "
+            "sub-issue of it. Link them on GitHub."
+        )
+
+
+def active_design_problem(
+    github: GitHub, policy: Policy, number: int, *, has_feature: bool
+) -> str | None:
+    """Return why a design can't be used with the others that are open and approved."""
+    label = policy.labels["design_approved"]
+    same = []
+    for issue in github.get_all(f"/issues?state=open&labels={label}"):
+        if "pull_request" in issue:
+            continue
+        try:
+            is_same = (feature_of(issue) is not None) == has_feature
+        except Unclear:
+            # It might be the same kind, so it counts.
+            is_same = True
+        if is_same:
+            same.append(issue["number"])
+    if number not in same:
+        raise GitHubError(f"GitHub's list of approved designs doesn't match #{number}.")
+    if same == [number]:
+        return None
+    return (
+        f"Only one approved design {'with' if has_feature else 'without'} a feature "
+        "can be open at a time. Open now: "
+        f"{', '.join(f'#{item}' for item in sorted(same))}. Close the others or remove "
+        f"their `{label}` label."
+    )
+
+
+def check_design(
+    github: GitHub,
+    policy: Policy,
+    pull: dict[str, Any],
+    report: Report,
+    wait: float,
+) -> None:
+    numbers = design_numbers(pull["body"])
     if len(numbers) != 1:
-        found = "no plan" if not numbers else f"{len(numbers)} plans"
+        found = "no design" if not numbers else f"{len(numbers)} designs"
         report.problems.append(
-            f"Tier 2 needs one approved plan, and this links {found}. Put it on its "
-            "own line in the description, like `Plan: #12`."
+            f"This needs one approved design, and it links {found}. Put it on its own "
+            "line in the description, like `Design: #12`."
         )
         return
 
     number = numbers.pop()
-    plan = github.get(f"/issues/{number}")
-    if problem := plan_approval_problem(github, policy, plan):
-        report.problems.append(problem)
+    design = github.get(f"/issues/{number}")
+    try:
+        approved_at = check_approval(github, policy, design, "design", report)
+        feature = feature_of(design)
+        folders = folders_of(design)
+        if feature is not None:
+            check_feature(github, policy, feature, design, approved_at, report)
+    except NotApproved as error:
+        report.problems.append(str(error))
         return
-
-    label = policy.labels["plan_approved"]
-    active = sorted(
-        issue["number"]
-        for issue in github.get_all(f"/issues?state=open&labels={label}")
-        if "pull_request" not in issue
-    )
-    if active != [number]:
-        listed = ", ".join(f"#{item}" for item in active) or "none"
+    except Unclear as error:
         report.problems.append(
-            f"Only one plan can be active at a time. Open approved plans: {listed}. "
-            f"Close the others or remove their `{label}` label."
+            f"Design #{number} {error}. Have the owner fix it and approve it again."
         )
         return
 
-    report.notes.append(f"Plan #{number} is approved.")
-    folders = folders_in(plan["body"])
+    if problem := active_design_problem(
+        github, policy, number, has_feature=feature is not None
+    ):
+        report.problems.append(problem)
+        return
+    report.notes.append(f"Design #{number} covers: {quote_paths(folders)}")
+
+    commits = github.commit_texts(main_sha(github), pull["head"]["sha"])
+    if feature is not None:
+        report.problems += story_problems(github, policy, number, pull, commits, wait)
+    elif problem := closing_problem(
+        github, pull, number, commits, wait, must_close=False
+    ):
+        report.problems.append(problem)
+
     outside = [
         path
         for tier, change in report.files
@@ -211,9 +320,10 @@ def check_plan(
         and not any(is_under(path, item) for item in folders)
     ]
     if outside:
-        report.notes.append(
-            "These guarded files aren't in a folder the plan lists. Check that you "
-            f"expected them: {quote_paths(outside)}"
+        report.problems.append(
+            f"These guarded files aren't in a folder that design #{number} lists: "
+            f"{quote_paths(outside)}. Move them out of this pull request, or have the "
+            "owner add them to its Folders and approve it again."
         )
 
 
@@ -271,9 +381,9 @@ def check(
         )
     elif report.tier == 3:
         check_owner_approval(github, policy, pull, report)
-    elif report.tier == 2:
-        report.areas = policy.areas_for(paths)
-        check_plan(github, policy, pull, report)
+    elif report.tier == 2 or design_numbers(pull["body"]):
+        report.areas = policy.areas_for(paths) if report.tier == 2 else []
+        check_design(github, policy, pull, report, wait)
     return report
 
 

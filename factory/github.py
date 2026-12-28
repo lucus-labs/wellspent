@@ -30,12 +30,15 @@ class GitHub:
         )
 
     def request(self, method: str, path: str, body: Any = None) -> Any:
+        # An issue's body_html is what its page shows. GitHub sends it only when asked.
+        issue = method == "GET" and path.startswith(f"/repos/{self.repo}/issues")
+        media_type = "application/vnd.github" + (".full+json" if issue else "+json")
         request = urllib.request.Request(
             f"{self.api_url}{path}",
             method=method,
             data=None if body is None else json.dumps(body).encode(),
             headers={
-                "Accept": "application/vnd.github+json",
+                "Accept": media_type,
                 "Authorization": f"Bearer {self._token}",
                 "Content-Type": "application/json",
                 "X-GitHub-Api-Version": "2022-11-28",
@@ -73,6 +76,65 @@ class GitHub:
             if len(result) < 100:
                 return items
         raise GitHubError(f"GET {path} has too many pages to read completely.")
+
+    def commit_texts(self, base_sha: str, head_sha: str) -> list[str]:
+        """Return every text that merging could copy from the commits.
+
+        A squash lists the messages, then credits the people who made the commits.
+        """
+        problem = f"GitHub didn't list every commit up to {head_sha}."
+        commits: list[Any] = []
+        for page in range(1, 101):
+            compared = self.get(
+                f"/compare/{base_sha}...{head_sha}?per_page=100&page={page}"
+            )
+            commits += [item["commit"] for item in compared["commits"]]
+            if not compared["commits"] or len(commits) >= compared["total_commits"]:
+                break
+        if not commits or len(commits) != compared["total_commits"]:
+            raise GitHubError(problem)
+        try:
+            people = {
+                f"{commit[role]['name']} <{commit[role]['email']}>"
+                for commit in commits
+                for role in ("author", "committer")
+            }
+            return [*(commit["message"] for commit in commits), *sorted(people)]
+        except (KeyError, TypeError) as error:
+            raise GitHubError(problem) from error
+
+    def issues_closed_by(self, number: int) -> set[str]:
+        """Return the issues GitHub will close when a pull request merges.
+
+        That covers its description and any issue linked by hand, not commit messages.
+        """
+        owner, name = self.repo.split("/")
+        query = (
+            "query($owner:String!,$name:String!,$number:Int!)"
+            "{repository(owner:$owner,name:$name){pullRequest(number:$number)"
+            "{closingIssuesReferences(first:100)"
+            "{totalCount nodes{number repository{nameWithOwner}}}}}}"
+        )
+        variables = {"owner": owner, "name": name, "number": number}
+        result = self.request(
+            "POST", "/graphql", {"query": query, "variables": variables}
+        )
+        problem = f"Could not read every issue that #{number} closes."
+        try:
+            if result.get("errors"):
+                raise GitHubError(problem)
+            found = result["data"]["repository"]["pullRequest"][
+                "closingIssuesReferences"
+            ]
+            issues = {
+                f"{item['repository']['nameWithOwner']}#{item['number']}".lower()
+                for item in found["nodes"]
+            }
+            if len(issues) != found["totalCount"]:
+                raise GitHubError(problem)
+        except (AttributeError, KeyError, TypeError) as error:
+            raise GitHubError(problem) from error
+        return issues
 
     def issue_last_edited(self, number: int) -> str | None:
         """Return when an issue's body was last edited. REST doesn't expose this."""

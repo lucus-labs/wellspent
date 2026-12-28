@@ -182,7 +182,7 @@ def test_newest_result_counts(pull: FakeGitHub, fake_app: FakeApp) -> None:
     pull.add_pull(30, [changed("deploy/README.md")])
     assert gate.main() == 1
     assert fake_app.counted == "failure"
-    assert "Tier 2 needs one approved plan" in fake_app.checks[-1]["output"]["summary"]
+    assert "This needs one approved design" in fake_app.checks[-1]["output"]["summary"]
     pull.add_pull(30, [changed("docs/plan.md")])
     assert gate.main() == 0
     assert fake_app.counted == "success"
