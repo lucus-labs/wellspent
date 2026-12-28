@@ -383,29 +383,41 @@ issue. If filing stops partway, fix what it says and run the same command again.
 4. **Run `sync`** after a story merges, a question is answered or an approval changes. Use
    `--remove-only` to only take `factory:ready` off.
 
-Editing, renaming or closing a feature or design cancels its approval. Never rename one,
-and never close one before it's finished. Never add an approval label, and never add
-`factory:ready` except through `sync`.
+Editing, renaming or closing a feature or design cancels its approval. Renaming one is
+treated like editing its text: the owner agrees to the exact new title first, and approves
+it again if it was already approved. Never close one before it's finished. Never add an
+approval label, and never add `factory:ready` except through `sync`.
 
 If one is wrong, [When something changes](../../../AGENTS.md#when-something-changes) says who
 changes it. That agent then:
 
-1. Has QA check a design, then shows the owner the whole new text and waits until they
-   agree to it.
-2. Previews `file` on it, which also compares it with its parent. The only problem left
-   should be that its title is already used with different text.
-3. Replaces the issue's text. This leaves out the title line:
+1. Has QA check a design, then shows the owner the new title and the whole new text, and
+   waits until they agree to both.
+2. Previews `file` on it, which also compares it with its parent. Don't add `--apply` when
+   changing a feature or design: with a new title, that files a second issue.
+   - **Same title:** the only problem should be that the title is already used with
+     different text.
+   - **New title:** the preview should show a new issue, `#0`, and no problems.
+3. Replaces the title and text together. The draft's first line must be the whole title,
+   starting with `# [Feature]`, `# [Design]` or `# [Story]`:
 
    ```sh
-   tail -n +2 feature.md | gh issue edit 12 --body-file -
+   tail -n +2 feature.md |
+     gh issue edit 12 --title "$(head -n 1 feature.md | cut -c 3-)" --body-file -
    ```
 
+   Then previews the same draft again. GitHub's list of issues can be briefly out of date,
+   so if that shows a new issue or a problem, wait a minute and preview again. If it still
+   does, the change didn't work. It can also show `factory:needs-owner` being added, which
+   isn't a problem: `sync` does that while an issue waits for approval.
 4. Asks the owner to approve it again. A changed feature needs that before you change its
-   design. In the design, put new criteria on a story that isn't finished.
-5. Changes any unfinished stories the same way to match. If the design renamed one, change
-   its title too, with `gh issue edit 14 --title "[Story] New title"`. Then run
-   `file story` with `--apply` again: it adds missing links, and says if one under
-   **Relationships** has to go.
+   design. Its design then needs approving again too, even if the design's text stays the
+   same. In the design, put new criteria on a story that isn't finished.
+5. Changes any unfinished stories to match. For each one, run `check story`, then the
+   command in step 3. Don't preview before that, because the script treats a renamed story
+   as another one until its issue changes. Then preview `file story`, and wait as in step 3
+   if it shows a new issue or a problem. Once it doesn't, add `--apply`: it adds missing
+   links, and says if one under **Relationships** has to go.
 6. Runs `sync`.
 
 ## 6. Try a finished story

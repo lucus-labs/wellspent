@@ -1,5 +1,6 @@
 import importlib.util
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -324,11 +325,34 @@ def test_a_story_needs_both_kinds_of_criteria_or_a_reason() -> None:
         ("None: this only changes wording.\n\n- N9. It's fast.\n\n", False),
         ("None: this only changes wording.\nN9. It's fast.\n\n", False),
         ("None: this only changes the wording\n(F3) asks for.\n\n", True),
+        ("None: this only changes the wording\nF3. asks for.\n\n", False),
         ("- N9. It's fast.\n  N8. It's small.\n\n", False),
     ):
         problems = problems_with("story", f"{start}**Non-functional**\n\n{text}{after}")
         assert (problems == "") == passes, text
     assert "Acceptance criteria" in problems_with("story", start + after)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "N9 It's fast.",
+        "N9 - It's fast.",
+        "  N9 It's fast.",
+        "- N9 It's fast.",
+        "**N9** It's fast.",
+        "_N9_ It's fast.",
+        "(N9) It's fast.",
+        "> N9 It's fast.",
+        "| N9 | It's fast. |",
+    ],
+)
+def test_a_criterion_cant_hide_under_none(line: str) -> None:
+    start, rest = STORY.split("**Non-functional**\n\n")
+    after = rest[rest.index("### Technical design") :]
+    reason = f"None: this only changes wording.\n{line}\n\n"
+    draft = f"{start}**Non-functional**\n\n{reason}{after}"
+    assert "Write each criterion like" in problems_with("story", draft)
 
 
 @pytest.mark.parametrize(
@@ -874,6 +898,77 @@ def test_a_renamed_story_still_counts(
     session(open_github).sync()
     assert "The design calls this story" in capsys.readouterr().out
     assert open_github.changes == ["DELETE /issues/14/labels/factory:ready"]
+
+
+def test_a_story_renamed_with_its_design_isnt_filed_twice(
+    github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.add_story(14)
+    github.add_story(15, draft=SECOND)
+    github.blocked_by = {15: [github.issues[14]]}
+    old, new = "See where you're signed in", "See your sign-ins"
+    github.issues[13]["body"] = github.issues[13]["body"].replace(old, new)
+    draft = STORY.replace(f"# [Story] {old}", f"# [Story] {new}")
+    title, body = issues.read_draft("story", draft)
+    github.issues[14] |= {"title": title, "body": body}
+    session(github).file_draft("story", draft)
+    assert "#14: read back, and it all matches" in capsys.readouterr().out
+    assert "POST /issues" not in github.changes
+
+
+@pytest.mark.parametrize(("kind", "number"), [("feature", 12), ("design", 13)])
+@pytest.mark.parametrize("renamed", [False, True])
+def test_previews_show_whether_an_approved_issue_was_changed(
+    github: Fake,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+    number: int,
+    renamed: bool,
+) -> None:
+    draft = EXAMPLES[kind].replace("sign-ins", "sign-ins, listed together,", 1)
+    if renamed:
+        draft = draft.replace("] Sign out", "] Forget", 1)
+    title, body = issues.read_draft(kind, draft)
+    assert body != github.issues[number]["body"]
+    assert (title != github.issues[number]["title"]) == renamed
+
+    preview = session(github, apply=False)
+    if renamed:
+        preview.file_draft(kind, draft)
+        assert f"Preview: file {title!r}\n" in capsys.readouterr().out
+    else:
+        with pytest.raises(issues.Stop) as stopped:
+            preview.file_draft(kind, draft)
+        assert str(stopped.value) == f"#{number} has this title but different text."
+
+    github.issues[number] |= {"title": title, "body": body}
+    preview.file_draft(kind, draft)
+    shown = capsys.readouterr().out
+    assert shown == f"Preview: #{number}: add factory:needs-owner\n"
+    assert github.changes == []
+
+
+@pytest.mark.parametrize("kind", KINDS[1:])
+def test_the_skills_command_replaces_the_title_and_text(
+    tmp_path: Path, kind: str
+) -> None:
+    skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    [command] = re.findall(r"(?ms)^ +```sh\n(.*?gh issue edit.*?)^ +```", skill)
+    gh = tmp_path / "gh"
+    gh.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > sent\ncat > text\n")
+    gh.chmod(0o755)
+    _, rest = EXAMPLES[kind].split("\n", 1)
+    name = f"""{issues.prefix(kind)}Don't "run" `id`, $HOME or $(id)"""
+    draft = f"# {name}\n{rest}"
+    (tmp_path / "feature.md").write_text(draft, encoding="utf-8")
+    path = f"{tmp_path}:/usr/bin:/bin"
+    subprocess.run(
+        ["/bin/sh", "-c", command], cwd=tmp_path, env={"PATH": path}, check=True
+    )
+    title, body = issues.read_draft(kind, draft)
+    sent = (tmp_path / "sent").read_text(encoding="utf-8").splitlines()
+    assert sent == ["issue", "edit", "12", "--title", title, "--body-file", "-"]
+    assert issues.tidy((tmp_path / "text").read_text(encoding="utf-8")) == body
 
 
 def test_an_unreadable_story_is_named(github: Fake) -> None:
