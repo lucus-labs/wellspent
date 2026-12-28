@@ -31,3 +31,14 @@ it('shows the tagline without a sign-out button when signed out', () => {
   expect(wrapper.text()).toContain('Canadian retirement planning')
   expect(wrapper.find('button').exists()).toBe(false)
 })
+
+it('keeps the wordmark separated and lets the signed-in controls shrink', () => {
+  const wrapper = mount(AppHeader, {
+    props: { session: { user: { username: 'a-username-that-is-too-long-to-fit' } } },
+  })
+
+  expect(wrapper.get('header').classes()).toContain('gap-3')
+  expect(wrapper.get('a').classes()).toEqual(expect.arrayContaining(['shrink-0', 'whitespace-nowrap']))
+  expect(wrapper.get('header > div').classes()).toContain('min-w-0')
+  expect(wrapper.get('span.truncate').classes()).toContain('truncate')
+})
