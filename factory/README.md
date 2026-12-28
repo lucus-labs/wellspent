@@ -56,7 +56,10 @@ don't affect approval.
 A new commit needs a new comment. An edited comment doesn't count.
 
 Agents must never add `factory:plan-approved` or `factory:ready`, or post
-`/factory-approve`, even when they are signed in as the owner.
+`/factory-approve`, even when they are signed in as the owner. One exception: the
+[`goals-and-slices`](../.github/skills/goals-and-slices/SKILL.md) skill's script may add
+`factory:ready` to a slice of an approved goal, as described in
+[Choose work for an agent](#choose-work-for-an-agent).
 
 ## Update the branch before merging
 
@@ -132,10 +135,19 @@ If it does, a person looks at the screens before merging. The gate doesn't check
 
 ## Choose work for an agent
 
-`python -m factory.pick` prints the next issue an agent could take. It changes nothing,
-and nothing runs it yet. An issue qualifies when:
+`python -m factory.pick` prints the next issue an agent could take. It changes nothing
+itself. A scheduled job in the owner's Copilot app runs it.
 
-- the owner wrote it and added `factory:ready`
+The job first runs `goals.py sync --remove-only --apply`, from the `goals-and-slices`
+skill. That takes `factory:ready` off any slice that hasn't started and no longer
+qualifies, such as when its goal is no longer approved. If that fails, the job doesn't
+run the picker.
+
+An issue qualifies when:
+
+- it was filed from the owner's account
+- the owner added `factory:ready`, or the `goals-and-slices` script added it to a slice
+  of an approved goal
 - it's locked, and nobody else has commented on it
 - it isn't assigned
 - its **Folders** are all Tier 0 or 1
@@ -145,7 +157,17 @@ It chooses nothing while any issue has the `factory:paused` label, or while the 
 open agent pull requests is reached. The limit is `picker.max_open_agent_prs` in the
 policy.
 
-To run it, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. Run it from one place at a time.
+The script adds `factory:ready` only through `goals.py sync --apply`, and only when:
+
+- the owner's approval of the slice's goal still stands
+- the slice's **Folders** are all Tier 0 or 1
+- every slice it waits for is finished
+- it's open and locked, and hasn't started
+- it has no open question for the owner
+- the factory isn't paused
+
+To run the picker, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. Run it from one place
+at a time.
 
 ## Known gaps
 
