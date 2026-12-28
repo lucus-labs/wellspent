@@ -3,6 +3,17 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
+warn_about_node_version() {
+  wanted=$(cat .nvmrc)
+  found=$(node --version 2>/dev/null || echo "none")
+  case "$found." in
+    "v$wanted."*) ;;
+    *) echo "Warning: this repository uses Node $wanted, but found $found. CI may give a different result." >&2 ;;
+  esac
+}
+
+warn_about_node_version
+
 if [ ! -d .venv ]; then
   python3 -m venv .venv
 fi
@@ -41,3 +52,5 @@ echo "Checking deployment configuration..."
 docker compose -f deploy/docker-compose.yml config >/dev/null
 
 echo "Build complete."
+# Repeated here because the first warning has scrolled away by now.
+warn_about_node_version
