@@ -162,6 +162,9 @@ docker compose --env-file .env -f deploy/docker-compose.yml run --rm api \
 It asks for a username, then a password twice. The password needs at least 15 characters,
 and you won't see it as you type.
 
+When it works, it says "Administrator provisioned." It also mentions a secret mount, but
+these steps don't use one, so there's nothing to remove.
+
 ## 7. Sign in
 
 Open your address in a browser and sign in. You should see **Account** and
@@ -221,5 +224,5 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs migrate api
 | --- | --- | --- |
 | `Authentication requires an HTTPS PUBLIC_BASE_URL` in the messages | `PUBLIC_BASE_URL` doesn't start with `https://` | Correct it, then run step 3's command. |
 | `password authentication failed` in the messages | `POSTGRES_PASSWORD` isn't the password the database first started with | Put the first password back, then run step 3's command. |
-| "Sign-in is unavailable" in the browser | The app doesn't trust your proxy | Repeat step 5. |
-| "This action is not allowed or its security check failed" when you sign in | `PUBLIC_BASE_URL` isn't the address in your browser | Correct it, then run step 3's command. |
+| "HTTPS required" and "Sign-in is unavailable" in the browser | The app doesn't trust your proxy | Repeat step 5. |
+| "Invalid request origin" when you sign in | `PUBLIC_BASE_URL` isn't the address in your browser | Correct it, then run step 3's command. |
