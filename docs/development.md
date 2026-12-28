@@ -34,8 +34,8 @@ The build:
 - creates `.venv`, installs the Python packages there and checks that they work together
 - builds and tests the web app
 - checks the style and types of the Python code
-- checks that the engine doesn't use web or database packages, and that features don't use
-  any part of a module that it doesn't share
+- checks that the engine doesn't use web or database packages, and that feature code doesn't
+  use any part of a module that it doesn't share
 - runs the Python tests, which include checking that each tax data file loads with the
   right year and place
 - checks the Docker Compose file
@@ -115,11 +115,11 @@ again.
 | `src/api/` | The API that the web app uses, built with FastAPI |
 | `src/engine/` | The Python code for financial projections. It has no projections yet, only a function that turns values into exact decimal amounts. |
 | `src/taxdata/` | Canadian tax data for each year. The files have no tax figures yet. |
-| `tests/` | Reserved for tests of the whole app, or of several parts together. It has no tests yet. The tests for the web app, API, engine and tax data are in their own folders. |
+| `tests/` | Reserved for tests of the whole app, or of several parts together. It has no tests yet. Most tests for the web app, API, engine and tax data are inside those parts' folders. |
 | `deploy/` | The main Docker Compose setup, with optional extras for local HTTPS, secret files and setting up the first administrator when you sign in through an identity provider |
 | `deploy/tests/` | Checks of the deployment setup |
 | `scripts/` | The build script, and checks of the code, its history and the running containers |
-| `scripts/tests/` | Checks of the repository itself |
+| `scripts/tests/` | Checks of the repository itself, and a few of the API, engine and tax data |
 | `factory/` | The rules for how much approval a change needs, and the code that applies them and picks work for agents. The [factory guide](../factory/README.md) explains both. |
 
 ### Modules and features
