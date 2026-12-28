@@ -23,8 +23,8 @@ def affected_pull_requests(
     if "comment" in event:
         pulls = [github.get(f"/pulls/{int(event['issue']['number'])}")]
     else:
-        # Every PR that names a design, not only this one, because a feature's approval
-        # and a second approved design both affect PRs that name other issues.
+        # Every PR that names a design, not only this one. A feature's approval affects
+        # PRs that name its designs, and another design can add a note about shared paths.
         pulls = [
             pull
             for pull in github.get_all(f"/pulls?state=open&base={BASE}")
