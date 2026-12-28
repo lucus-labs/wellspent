@@ -1,7 +1,10 @@
 # Development guide
 
-This page explains how to build, test and change wellspent. To start the app, see
-[Deployment](../deploy/README.md).
+This page explains how to build, test and change wellspent. To start the app or set up a
+reverse proxy, see [Deployment](../deploy/README.md).
+
+Before you change anything, see [Choose a path](../AGENTS.md#choose-a-path). It says which
+changes need the owner's approval first.
 
 ## Tools
 
@@ -61,7 +64,8 @@ docker stop wellspent-test-db
 ```
 
 These start an empty database, wait until it's ready, run the tests, then delete it. The
-database has no password, but it accepts connections only from your computer.
+database has no password, so its port is open only to your own computer. Before Docker 28,
+others on your local network could still reach it, so use 28 or later.
 
 You can use another PostgreSQL database instead. Choose one you don't mind losing, with a
 user that can create schemas.
@@ -94,7 +98,8 @@ The tool also adds two lines near the top of `src/web/src/styles/style.css`. Rem
 - The line that starts with `@custom-variant dark`. The app follows the device's light or
   dark setting, and a web test fails if this line is there.
 
-Some components also add a package to `package.json` and `package-lock.json`.
+Some components also add a package to `package.json` and `package-lock.json`. Those files
+are guarded, so that change needs an approved design.
 
 If the new component is missing styles, `src/web/src/styles/shadcn-vue.css` may need
 updating from a newer version of shadcn-vue. When you're done, run the web tests and build
@@ -106,10 +111,10 @@ again.
 | --- | --- |
 | `src/web/` | The web app, built with Vue 3 |
 | `src/api/` | The API that the web app uses, built with FastAPI |
-| `src/engine/` | The Python code for financial projections. It has no projections yet, only a function that stores money as exact decimal amounts. |
+| `src/engine/` | The Python code for financial projections. It has no projections yet, only a function that turns values into exact decimal amounts. |
 | `src/taxdata/` | Canadian tax data for each year. The files have no tax figures yet. |
 | `tests/` | Reserved for tests of the whole app, or of several parts together. It has no tests yet. The other tests are near the code they check. |
-| `deploy/` | The main Docker Compose setup, with optional extras for local HTTPS, secret files and creating the first administrator |
+| `deploy/` | The main Docker Compose setup, with optional extras for local HTTPS, secret files and setting up the first administrator when you sign in through an identity provider |
 | `deploy/tests/` | Checks of the deployment setup |
 | `scripts/` | The build script and checks of the code |
 | `scripts/tests/` | Checks of the repository itself |
@@ -119,9 +124,9 @@ again.
 
 The web app (`src/web/src/`) and the API (`src/api/app/`) each have these two folders:
 
-- `modules/` has guarded code, which the [factory guide](../factory/README.md) explains.
-  In both apps that includes sign-in. In the API it also includes database access and
-  migrations.
+- `modules/` has guarded code, which can change only with an approved design. The
+  [factory guide](../factory/README.md) explains how that works. In both apps this includes
+  sign-in. In the API it also includes database access and migrations.
 - `features/` has a separate folder for each feature.
 
 To add a feature, create its folder and add it to a list. Screens go in the list in

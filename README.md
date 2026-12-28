@@ -18,14 +18,15 @@ are financial data, calculations and security, where a mistake could expose some
 details or give them a wrong answer.
 
 The project uses made-up data, not anyone's real financial or personal details. An
-automated check called the gate looks at each pull request and refuses these files:
+automated check called the gate looks at each pull request and refuses files that often
+hold private details:
 
-- spreadsheets, CSV files, PDFs and bank exports
-- key files, `.secret` files and `.env` files, except the example in the main folder
+- spreadsheets, CSV files, PDFs and common types of bank export
+- common types of key file, `.secret` files and `.env` files, except the example in the main folder
 - anything in a folder named `data` or `secrets`
 
-The gate finds these files by their names and folders. No check can spot a real person's
-details typed into text or code, so never put them there.
+The gate goes by a file's name and folder, so it can miss one with a different name. No
+check can spot a real person's details typed into text or code, so never put them there.
 
 ## The factory
 
