@@ -143,9 +143,24 @@
       ],
       "checked_by_ci": [
         "Packages that ship have no known vulnerabilities, high severity or above for web (Dependency scan).",
-        "Once the repo is public: no newly added vulnerability in any package (Dependency review)."
+        "No newly added vulnerability in any package (Dependency review)."
       ],
       "checked_by_you": ["The plan gives a reason and license for each new package."]
+    },
+    {
+      "name": "Third-party code",
+      "paths": [
+        "THIRD_PARTY_NOTICES.md",
+        "skills-lock.json",
+        ".agents/skills/**",
+        "**/package.json",
+        "**/pyproject.toml",
+        "**/requirements*.in"
+      ],
+      "checked_by_ci": [],
+      "checked_by_you": [
+        "Any code copied from elsewhere has had its license checked and is listed in THIRD_PARTY_NOTICES.md."
+      ]
     },
     {
       "name": "Checks and scripts",

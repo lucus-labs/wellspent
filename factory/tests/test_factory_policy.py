@@ -184,3 +184,20 @@ def test_folders_are_read_from_the_form() -> None:
         "src/web/src/features/debts",
     ]
     assert folders_in(None) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "shown"),
+    [
+        ("THIRD_PARTY_NOTICES.md", True),
+        (".agents/skills/vite/SKILL.md", True),
+        ("src/web/package.json", True),
+        ("src/web/package-lock.json", False),
+        ("src/engine/projection.py", False),
+    ],
+)
+def test_when_the_third_party_check_is_shown(path: str, shown: bool) -> None:
+    # Only Tier 2 pull requests show area checks.
+    assert tier(path) == 2
+    names = {area["name"] for area in POLICY.areas_for({path})}
+    assert ("Third-party code" in names) == shown
