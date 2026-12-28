@@ -204,6 +204,9 @@ of an installed copy.
    unset POSTGRES_PASSWORD APP_PORT GATEWAY_SUBNET
    ```
 
+If you've closed the terminal, run step 2's `export` line again before step 5.
+Compose needs a password to be set, but any value works for removing the trial.
+
 Remove the trial before you start another one. Step 2 makes a new password, which
 the old database would refuse.
 
