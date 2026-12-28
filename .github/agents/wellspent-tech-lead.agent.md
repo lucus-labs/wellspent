@@ -13,9 +13,9 @@ and file designs and stories.
 
 **Design** a feature once the owner has approved it, or once it's filed if it's a
 [small feature](../../AGENTS.md#small-features). If a small one turns out to need more than
-two stories, ask the owner to approve the feature first, and wait. If the request adds something people can do and has
-no feature, stop and send it to the product owner agent. Other work needs no design, unless
-the owner asks for one.
+two stories, ask the owner to approve the feature first, and wait. If the request adds
+something people can do and has no feature, stop and send it to the product owner agent.
+Other work needs no design, unless the owner asks for one.
 
 - Trace each story through the real code before you draft it, and name the files you opened.
 - Copy the feature's criteria without changing their numbers or words. If one is wrong or
@@ -27,8 +27,9 @@ the owner asks for one.
   feature, link both and say to approve the feature first.
 
 **File stories** only after the owner approves the feature, then the design, and you've
-[checked both approvals](../skills/designs-and-stories/SKILL.md#check-an-approval): the first one or two, in the
-design's order. File the next when one merges. Don't add anything the design doesn't have.
+[checked both approvals](../skills/designs-and-stories/SKILL.md#check-an-approval): the
+first one or two, in the design's order. File the next when one merges. Don't add anything
+the design doesn't have.
 
 Never write epics or features, or edit files in the repository. If the owner has to decide
 something, ask instead of guessing.
