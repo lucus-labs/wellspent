@@ -23,8 +23,11 @@ const admin = useAdminController({
   handleSessionError: auth.handleSessionError,
 })
 const busy = computed(() => authBusy.value || admin.busy.value)
+const openingScreen = shallowRef(false)
 watch(session, (current) => {
-  if (!current) admin.reset()
+  if (current) return
+  admin.reset()
+  openingScreen.value = false
 })
 
 const navigation = computed(() => [
@@ -34,9 +37,8 @@ const navigation = computed(() => [
 ])
 const featureScreen = computed(() => screens.find((screen) => screen.id === view.value))
 
-// Once per sign-in, open the first screen that asks for it. The API refuses every
-// screen's requests until a temporary password is changed, so wait for that.
-const openingScreen = shallowRef(false)
+// After signing in or reloading, open the first screen that asks for it. The API refuses
+// every screen's requests until a temporary password is changed, so wait for that.
 const readySession = computed(() =>
   loading.value || authBusy.value || mustChangePassword.value ? null : session.value)
 let checkedSession = null

@@ -22,7 +22,7 @@ const details = computed(() => [
   <Card>
     <CardHeader>
       <CardTitle><h2 tabindex="-1" class="outline-none">Your summary</h2></CardTitle>
-      <CardDescription>{{ finished ? 'Setup is finished. You can change this any time.' : 'Check what you entered, then finish. You can change it later too.' }}</CardDescription>
+      <CardDescription>{{ finished ? 'Setup is finished. You can change your details any time.' : 'Check your details, then finish. You can change them later.' }}</CardDescription>
     </CardHeader>
     <CardContent>
       <dl class="divide-y">

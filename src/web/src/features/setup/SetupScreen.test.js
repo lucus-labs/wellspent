@@ -124,6 +124,18 @@ it('changes the details from the summary, or leaves them alone', async () => {
   expect(wrapper.get('dd').text()).toBe('Robin Sample')
 })
 
+it('waits for a save instead of cancelling it', async () => {
+  let reply
+  await open({ ...saved, step: 'done' })
+  await press('Change')
+  answers['PUT /api/setup/about-you'] = () => new Promise((resolve) => { reply = resolve })
+  await enter({ name: 'Robin Sample' })
+  await press('Cancel')
+  reply(json({ ...saved, step: 'done', name: 'Robin Sample' }))
+  await flushPromises()
+  expect(wrapper.get('dd').text()).toBe('Robin Sample')
+})
+
 it('reports an expired session', async () => {
   await open(started)
   answers['PUT /api/setup/about-you'] = () => json({ detail: 'Unauthorized' }, 401)

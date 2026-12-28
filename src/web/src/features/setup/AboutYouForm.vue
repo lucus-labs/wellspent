@@ -72,6 +72,10 @@ async function skip() {
   clearErrors()
   await send('api/setup/about-you/skip', 'POST')
 }
+
+function cancel() {
+  if (!busy.value) emit('cancel')
+}
 </script>
 
 <template>
@@ -122,7 +126,7 @@ async function skip() {
             </template>
             <template v-else>
               <Button type="submit" :aria-disabled="busy">{{ busy ? 'Saving…' : 'Save' }}</Button>
-              <Button variant="ghost" type="button" :aria-disabled="busy" @click="emit('cancel')">Cancel</Button>
+              <Button variant="ghost" type="button" :aria-disabled="busy" @click="cancel">Cancel</Button>
             </template>
           </div>
         </FieldGroup>

@@ -256,6 +256,26 @@ it('does not move someone who chose a screen before setup was checked', async ()
   wrapper.unmount()
 })
 
+it('shows the password form to someone who signs in while an earlier check is unfinished', async () => {
+  let user = member
+  signedInWith(() => new Promise(() => {}))
+  getCsrfToken.mockResolvedValue('login-token')
+  const answer = getJson.getMockImplementation()
+  getJson.mockImplementation(async (path) =>
+    path === 'api/auth/session' ? { user, csrf_token: 'csrf-token' } : answer(path))
+  const wrapper = mount(App)
+  await flushPromises()
+  await button(wrapper, 'Sign out').trigger('click')
+  await flushPromises()
+  user = { ...member, must_change_password: true }
+  await wrapper.get('input[name="username"]').setValue('member')
+  await wrapper.get('input[name="password"]').setValue('temporary-password')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('h2').text()).toBe('Set a new password')
+  wrapper.unmount()
+})
+
 it('still shows the account if setup cannot be checked', async () => {
   signedInWith(() => { throw Object.assign(new Error('Unavailable'), { status: 503 }) })
   const wrapper = mount(App)
