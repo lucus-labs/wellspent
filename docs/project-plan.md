@@ -28,16 +28,16 @@ Build the engine first and prove it against hand-checked cases, then add UI, tra
 
 Goal: agree on the data model and the correct answers before writing calculations.
 
-- [ ] Repo layout: web, api, engine, tax data
-- [ ] Compose stack with Postgres, API, web and health checks
-- [ ] Same-origin Vue-to-FastAPI BFF with configurable local-only, OIDC-only, or both sign-in
-- [ ] Verified-email auto-matching and separate administrator-approved OIDC linking
-- [ ] One-household authorization rechecked on every data route
-- [ ] Opaque server-backed session cookie, CSRF protection, configured expiry, and logout invalidation
-- [ ] Private database and migration network isolation; no Phase 0 backup implementation
-- [ ] Data model: people, accounts, income, expenses, debts, properties, scenarios
-- [ ] Tax parameter schema and 2026/2027 federal and Alberta files, verified against CRA
-- [ ] 5 reference households calculated by hand, including one with a rental
+- [x] Repo layout: web, api, engine, tax data ([layout test](../scripts/tests/test_repository_layout.py#L36))
+- [x] Compose stack with Postgres, API, web and health checks ([Compose](../deploy/docker-compose.yml#L1), [latest main CI run](https://github.com/lucusc/wellspent/actions/runs/52206217391))
+- [ ] Same-origin Vue-to-FastAPI BFF with configurable local-only, OIDC-only, or both sign-in — Missing: OIDC tests use a test provider; interoperability with an actual authentik deployment has not been demonstrated.
+- [x] Verified-email auto-matching and separate administrator-approved OIDC linking ([matching and linking tests](../src/api/app/modules/auth/tests/test_auth.py#L326), [explicit-link test](../src/api/app/modules/auth/tests/test_auth.py#L488))
+- [ ] One-household authorization rechecked on every data route — Missing: there are no planning data routes to demonstrate household scoping on every route.
+- [x] Opaque server-backed session cookie, CSRF protection, configured expiry, and logout invalidation ([session tests](../src/api/app/modules/auth/tests/test_auth.py#L177), [expiry test](../src/api/app/modules/auth/tests/test_auth.py#L263))
+- [x] Private database and migration network isolation; no Phase 0 backup implementation ([network isolation check](../scripts/check_network_isolation.sh#L24), [backup status](encrypted-backup-restore.md#L3))
+- [ ] Data model: people, accounts, income, expenses, debts, properties, scenarios — Missing: the current schema has household and authentication tables, but not these planning entities.
+- [ ] Tax parameter schema and 2026/2027 federal and Alberta files, verified against CRA — Missing: the 2026/2027 files are empty placeholders with no source or checked date, and schema/CRA verification is absent.
+- [ ] 5 reference households calculated by hand, including one with a rental — Missing: there are no hand-checked reference cases; owner sign-off is still needed.
 
 **Done when:** the stack starts with one command, the configured sign-in modes pass their acceptance checks, household authorization is enforced, database isolation is verified, and the reference cases are signed off. Encrypted backup/restore remains a separate, unscheduled feature with a specification at [`docs/encrypted-backup-restore.md`](encrypted-backup-restore.md).
 

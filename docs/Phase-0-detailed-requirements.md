@@ -100,15 +100,15 @@ These are the answer key for Phase 1. Use made-up figures, so no real financial 
 
 ## Exit checklist
 
-- [ ] Stack starts with one command behind your proxy
-- [ ] Configured local, OIDC, or both sign-in works and unlisted users are refused
-- [ ] Verified-email matching and explicit administrator linking work only under the required rules
-- [ ] One household authorizes every data route and session expiry/revocation is enforced
-- [ ] Database isolation passes; encrypted backup/restore remains separately unimplemented
-- [ ] First migration creates the data model
-- [ ] 2026 and 2027 parameter files verified
-- [ ] Five reference cases signed off
-- [ ] CI passing on the main branch
+- [ ] Stack starts with one command behind your proxy — Missing: startup with the deployment's reverse proxy has not been demonstrated.
+- [ ] Configured local, OIDC, or both sign-in works and unlisted users are refused — Missing: OIDC tests use a test provider; interoperability with an actual authentik deployment has not been demonstrated.
+- [x] Verified-email matching and explicit administrator linking work only under the required rules ([matching and linking tests](../src/api/app/modules/auth/tests/test_auth.py#L326), [identity rules](../src/api/app/modules/auth/auth.py#L264))
+- [ ] One household authorizes every data route and session expiry/revocation is enforced — Missing: session expiry/revocation tests pass, but there are no planning data routes to demonstrate per-route household scoping.
+- [x] Database isolation passes; encrypted backup/restore remains separately unimplemented ([network isolation check](../scripts/check_network_isolation.sh#L24), [backup status](encrypted-backup-restore.md#L3))
+- [ ] First migration creates the data model — Missing: the first migration creates only a migration marker; the current schema has no planning entities.
+- [ ] 2026 and 2027 parameter files verified — Missing: both years' files are empty placeholders without sources or checked dates.
+- [ ] Five reference cases signed off — Missing: there are no hand-checked reference cases, and owner sign-off is outstanding.
+- [x] CI passing on the main branch ([latest main CI run](https://github.com/lucusc/wellspent/actions/runs/52206217391))
 
 ## Open decisions
 
