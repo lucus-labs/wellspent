@@ -2,6 +2,7 @@
 
 import re
 import time
+import unicodedata
 from typing import Any
 
 from factory.github import GitHub, GitHubError
@@ -9,11 +10,12 @@ from factory.policy import Policy, same_login
 
 # Everything GitHub could read as closing an issue, and a little more. Wrongly spotting
 # one fails the check, but missing one could close the design. It only looks ahead, so one
-# match can't use up another.
+# match can't use up another. GitHub's names are at most 100 characters, and without that
+# limit a long line takes minutes to read.
 CLOSES = re.compile(
     r"(?<![a-z0-9])(?=(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
     r"(?:[\s:*_`\[<]*#"
-    r"|[\s:*_`\[<]+(?:(?P<repo>[\w.-]+(?:/[\w.-]+)?)#|GH-"
+    r"|[\s:*_`\[<]+(?:(?P<repo>[\w.-]{1,100}(?:/[\w.-]{1,100})?)#|GH-"
     r"|https?://[\w.-]+/(?P<linked>[\w.-]+/[\w.-]+)/(?:issues|pull)/))"
     r"(?P<number>[0-9]+))",
     re.IGNORECASE,
@@ -25,6 +27,8 @@ CLOSES_LINK = re.compile(
     r"(?P<number>[0-9]+))",
     re.IGNORECASE,
 )
+
+PLANNED = re.compile(r"\s*\[\s*(epic|feature|design|story)\s*\]")
 
 
 def visible(body: str | None) -> str:
@@ -42,6 +46,22 @@ def numbers_after(word: str, body: str | None) -> set[int]:
             re.IGNORECASE | re.MULTILINE,
         )
     }
+
+
+def _written(github: GitHub, pull: dict[str, Any], commits: list[str]) -> set[str]:
+    """Return every issue the pull request's own text could close, in lower case."""
+    # Merging joins these: the branch's name comes just before the title, and a squash
+    # lists the commits. A keyword at the end of one can reach a number in the next.
+    texts = (pull["head"]["ref"], pull["title"], pull["body"] or "", *commits)
+    text = "\n\n* ".join(texts)
+    written = {
+        f"{found['repo'] or found['linked'] or github.repo}#{int(found['number'])}"
+        for found in CLOSES.finditer(text)
+    } | {
+        f"{found['linked']}#{int(found['number'])}"
+        for found in CLOSES_LINK.finditer(text)
+    }
+    return {item.lower() for item in written}
 
 
 def closing_problem(
@@ -63,18 +83,7 @@ def closing_problem(
         if linked == {only} or not (linked or must_close):
             break
 
-    # Merging joins these: the branch's name comes just before the title, and a squash
-    # lists the commits. A keyword at the end of one can reach a number in the next.
-    texts = (pull["head"]["ref"], pull["title"], pull["body"] or "", *commits)
-    text = "\n\n* ".join(texts)
-    written = {
-        f"{found['repo'] or found['linked'] or github.repo}#{int(found['number'])}"
-        for found in CLOSES.finditer(text)
-    } | {
-        f"{found['linked']}#{int(found['number'])}"
-        for found in CLOSES_LINK.finditer(text)
-    }
-    extra = {item.lower() for item in written | linked} - {only}
+    extra = (_written(github, pull, commits) | linked) - {only}
     if extra:
         names = sorted(item.removeprefix(github.repo.lower()) for item in extra)
         return (
@@ -89,6 +98,62 @@ def closing_problem(
             "edit the description to check again."
         )
     return None
+
+
+def _kinds(policy: Policy, issue: dict[str, Any]) -> list[str]:
+    """Return the kinds of planned work an issue's title and approvals say it is."""
+    title = unicodedata.normalize("NFKC", issue["title"]).casefold()
+    named = PLANNED.match(title)
+    labels = {label["name"] for label in issue["labels"]}
+    approved = [
+        kind
+        for kind in ("design", "feature")
+        if policy.labels[f"{kind}_approved"] in labels
+    ]
+    return [named[1], *approved] if named else approved
+
+
+def planned_work_closed(
+    github: GitHub,
+    policy: Policy,
+    pull: dict[str, Any],
+    commits: list[str],
+    wait: float,
+) -> list[str]:
+    """Return the epics, features, designs and stories that merging would close."""
+    written = _written(github, pull, commits)
+    # GitHub updates its own list shortly after the description changes.
+    for attempt in range(3):
+        if attempt:
+            time.sleep(wait)
+        linked = github.issues_closed_by(pull["number"])
+        if linked <= written:
+            break
+
+    numbers = set()
+    for item in written | linked:
+        repo, _, issue_number = item.partition("#")
+        # A name without an owner could still mean this repository.
+        if "/" not in repo or repo == github.repo.lower():
+            numbers.add(int(issue_number))
+
+    planned = []
+    for number in sorted(numbers):
+        try:
+            issue = github.get(f"/issues/{number}")
+        except GitHubError as error:
+            raise GitHubError(
+                f"This seems to close issue {number}, which GitHub did not return. If "
+                f"that is a mistake, remove it from the text or commit messages. {error}"
+            ) from error
+        if "pull_request" in issue:
+            continue
+        kinds = _kinds(policy, issue)
+        if not kinds and (parent := github.parent_of(number)):
+            kinds = ["story"] if "design" in _kinds(policy, parent) else []
+        if kinds:
+            planned.append(f"{kinds[0]} #{number}")
+    return planned
 
 
 def _due_problem(

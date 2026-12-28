@@ -1,8 +1,8 @@
 # Factory guide
 
-The factory decides how much approval a pull request needs. It looks only at which
-files changed, so the same rules apply to people and agents. The owner merges every
-pull request.
+The factory decides how much approval a pull request needs. It looks at which files
+changed and what merging would close, so the same rules apply to people and agents. The
+owner merges every pull request.
 
 [`policy.json`](policy.json) holds the exact rules. If this guide and the policy
 disagree, the policy wins.
@@ -14,9 +14,9 @@ its old and new locations count.
 
 | Tier | What it covers | What it needs |
 |---|---|---|
-| 0, open | `docs/`, and new test files outside `factory/` | CI passes |
+| 0, open | `docs/`, README files, and new test files outside `factory/` | CI passes |
 | 1, standard | Feature folders, shared web components and styles, `tests/` | CI passes |
-| 2, guarded | Everything else | CI passes, and an approved design |
+| 2, guarded | Everything else | CI passes, and the owner decides by merging, unless it builds a feature. Then it needs an approved design. |
 | 3, owner | `factory/` and `.github/workflows/factory-gate.yml` | CI passes, its own pull request, and the owner's approval of the exact commit |
 
 The Tier 1 folders are `src/api/app/features/`, `src/web/src/features/`,
@@ -24,7 +24,8 @@ The Tier 1 folders are `src/api/app/features/`, `src/web/src/features/`,
 
 - New folders are Tier 2 until someone adds them to the policy.
 - Dependency files, Dockerfiles, agent instructions and `tests/reference/` are Tier 2
-  wherever they are.
+  wherever they are. So are README files in `.github/`, `.agents/` and
+  `tests/reference/`.
 - Secrets, `.env` files and household data are always rejected. That includes
   spreadsheets, CSV files, bank exports and PDFs. The root `.env.example` is fine.
 - Pull requests from forks, or into any branch other than `main`, are rejected.
@@ -43,13 +44,32 @@ Each type of issue is a sub-issue of the one above it.
 | `[Design]` | How to build it, and which folders it changes | `factory:design-approved` |
 | `[Story]` | One part of a design, built in one pull request | Nothing |
 
-Guarded work that isn't a feature, such as a security fix, needs only a design. It has
-no stories and is built in one pull request.
+Guarded work that isn't a feature, such as a security fix, needs none of these.
 
-The titles help people. The gate reads the text the owner approved, not titles or other
-labels.
+When a pull request names a design, the gate goes by the text the owner approved, not
+titles or other labels. When it doesn't, titles, approval labels and sub-issue links show
+whether it would close planned work.
 
 ## Get a Tier 2 change approved
+
+### Work that isn't a feature
+
+Open the pull request without a `Design:` line. The gate passes, lists what to check for
+the areas it changes, and says that no design was approved. The owner decides by merging
+it.
+
+The gate fails if merging would close an epic, feature, design or story, because that
+work needs an approved design. It counts an issue as a story if its title starts with
+`[Story]` or it's a sub-issue of a design. This applies to Tier 0 and 1 too. Closing any
+other issue is fine.
+
+A Tier 2 pull request also fails if its description seems to name a design in a way the
+gate can't read, like `Design: 13` without the `#`.
+
+The owner can still approve a design first, for example to agree on a risky change before
+it's built. Then the steps below apply.
+
+### Work with a design
 
 1. Open an issue for the design from the owner's account, including these two headings:
 
@@ -68,7 +88,7 @@ labels.
    a path with double underscores, like `src/api/app/__init__.py`, or GitHub shows it in
    bold.
 2. If it has a feature, make the design a sub-issue of it. The owner approves the
-   feature first.
+   feature first. It can be moments before the design.
 3. The owner reads the design and adds `factory:design-approved`.
 4. Put `Design: #13` on its own line in the pull request description, using the
    design's number.
@@ -107,8 +127,8 @@ linked in the sidebar.
 
 For a design without a feature, the pull request may close the design and nothing else.
 
-A Tier 0 or 1 pull request doesn't need a design. If it has a `Design:` line, the same
-rules apply.
+A Tier 0 or 1 pull request needs a design only if it closes planned work. If it has a
+`Design:` line, the same rules apply.
 
 ## Get a Tier 3 change approved
 
@@ -132,6 +152,18 @@ merge, every other open pull request needs **Update branch** and a new set of ch
 Updating adds a commit, so a Tier 3 pull request also needs a new approval comment.
 
 ## Where the result comes from
+
+A pass says why it passed:
+
+| Result | Meaning |
+|---|---|
+| No approval needed | Tier 0 or 1, with no design |
+| A story of an approved design | The owner approved the design and its feature |
+| An approved design without a feature | The owner approved the design |
+| No approved design, so the owner decides by merging | Nobody has approved this yet |
+| The owner approved this commit | Tier 3 |
+
+In the code, that's `Report.outcome`.
 
 Each run gives two results, and `main` should require both:
 
@@ -170,7 +202,7 @@ the owner did their part.
 | Sign-in | Nothing specific to the change | The security reviewer agent reviewed the final version, and a test covers the case being changed |
 | Migrations | A database holding sample data upgrades one step at a time with nothing lost, and every table and column has sample data | The sample data looks like real use |
 | Engine, tax data, reference cases | Nothing about whether a figure is right | Each figure has an official source and the date it was checked, and the result matches a hand calculation |
-| Dependencies | Packages that ship have no known vulnerabilities (high severity or above for web), and no pull request adds a vulnerable package | The design gives a reason and license for each new package |
+| Dependencies | Packages that ship have no known vulnerabilities (high severity or above for web), and no pull request adds a vulnerable package | The design or pull request gives a reason and license for each new package |
 | Third-party code | Nothing | Any code copied from elsewhere has had its license checked and is listed in `THIRD_PARTY_NOTICES.md` |
 | `.github/`, `scripts/` | Every required check exists, runs its main commands and can fail | No check does less than it did before |
 | Deployment, Dockerfiles | The stack starts, and network isolation passes | Nothing extra |
@@ -255,16 +287,17 @@ at a time.
   feature, and GitHub can't run a check again after 30 days. In those cases, edit the pull
   request description to run the gate again.
 - **Changing a story doesn't recheck its pull request.** Neither does linking an issue
-  in the sidebar. Before merging, check what the pull request closes. To run the gate
-  again, edit the pull request description.
+  in the sidebar, or changing the title, parent or approval labels of an issue that a
+  pull request without a `Design:` line closes. Before merging, check what the pull
+  request closes. To run the gate again, edit the pull request description.
 - **Anyone who can edit issues can change which stories a design has, and their order.**
   Those are links on GitHub, not part of the text the owner approved.
 - **The gate doesn't limit a design without a feature to one pull request.**
 - **The gate doesn't stop two approved designs for the same feature.** Stories wait only
   for the ones linked to them, so both designs could build the same thing. When a new
   design replaces another, close the old one.
-- **The gate can't tell that a Tier 0 or 1 pull request is for a story** unless it has a
-  `Design:` line.
+- **The gate can't tell that a pull request is for a story** unless it closes the story or
+  has a `Design:` line. A Tier 2 one still says that no design was approved.
 - **Changing the policy doesn't recheck open pull requests.** Edit their descriptions.
 - **A pull request can change `ci.yml` for its own run.** That makes it Tier 2, so read
   those changes closely.

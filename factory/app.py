@@ -101,7 +101,7 @@ class Result:
         )
         self._id = self._confirmed(answer, "in_progress", None)
 
-    def finish(self, passed: bool, summary: str) -> None:
+    def finish(self, passed: bool, title: str, summary: str) -> None:
         conclusion = "success" if passed else "failure"
         answer = self._app.request(
             "PATCH",
@@ -110,7 +110,7 @@ class Result:
                 "status": "completed",
                 "conclusion": conclusion,
                 "output": {
-                    "title": "Passed" if passed else "Not yet",
+                    "title": title,
                     "summary": summary[:MAX_SUMMARY],
                 },
             },

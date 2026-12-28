@@ -179,13 +179,26 @@ def test_result_blocks_until_the_check_is_done(
 
 def test_newest_result_counts(pull: FakeGitHub, fake_app: FakeApp) -> None:
     assert gate.main() == 0
-    pull.add_pull(30, [changed("deploy/README.md")])
+    pull.add_pull(30, [changed("deploy/Dockerfile")], body="Design: #12")
+    pull.add_issue(12)
     assert gate.main() == 1
     assert fake_app.counted == "failure"
-    assert "This needs one approved design" in fake_app.checks[-1]["output"]["summary"]
+    output = fake_app.checks[-1]["output"]
+    assert output["title"] == "Not yet"
+    assert "Design #12 doesn't have" in output["summary"]
     pull.add_pull(30, [changed("docs/plan.md")])
     assert gate.main() == 0
     assert fake_app.counted == "success"
+
+
+def test_the_result_says_when_the_owner_decides(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    pull.add_pull(30, [changed("deploy/Dockerfile")])
+    assert gate.main() == 0
+    output = fake_app.checks[-1]["output"]
+    assert "the owner decides by merging" in output["title"]
+    assert "No design was approved for this" in output["summary"]
 
 
 def test_older_pass_stops_counting_if_the_check_crashes(
@@ -229,7 +242,7 @@ def test_result_must_be_recorded_as_sent(
     result = app.Result(fake, HEAD, "")
     monkeypatch.setattr(fake, "request", lambda *_: answer and {"id": 0} | answer)
     with pytest.raises(GitHubError):
-        result.finish(True, "")
+        result.finish(True, "Passed", "")
 
 
 def test_failing_to_sign_out_keeps_the_result(fake_app: FakeApp) -> None:

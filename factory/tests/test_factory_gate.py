@@ -1,5 +1,6 @@
 import http.client
 import json
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -7,8 +8,8 @@ from typing import Any
 import pytest
 
 from factory import gate
-from factory.gate import Report, check, design_numbers, render
-from factory.github import GitHub
+from factory.gate import Outcome, Report, check, design_numbers, render
+from factory.github import GitHub, GitHubError
 from factory.policy import NEVER, Policy
 from factory.tests.fakes import (
     HEAD,
@@ -86,13 +87,13 @@ def tier_3(*files: Any) -> FakeGitHub:
 
 @pytest.mark.parametrize("path", ["docs/plan.md", "src/web/src/features/index.js"])
 def test_open_and_standard_work_needs_no_issue(path: str) -> None:
-    assert run(pull_with(changed(path))).passed
+    assert run(pull_with(changed(path))).outcome is Outcome.OPEN
 
 
 def test_highest_tier_decides() -> None:
     report = run(pull_with(changed("docs/plan.md"), changed(AUTH)))
     assert report.tier == 2
-    assert not report.passed
+    assert report.outcome is Outcome.OWNER_DECIDES
 
 
 def test_secrets_are_rejected_even_with_an_approved_design() -> None:
@@ -138,14 +139,10 @@ def test_reading_the_design_link(body: str | None, expected: set[int]) -> None:
     assert design_numbers(body) == expected
 
 
-@pytest.mark.parametrize(
-    ("body", "found"),
-    [("Design: #12\nDesign: #13", "2 designs"), ("Plan: #12", "no design")],
-)
-def test_guarded_work_links_exactly_one_design(body: str, found: str) -> None:
+def test_a_pull_request_cannot_link_two_designs() -> None:
     github = fix()
-    github.pulls[30]["body"] = body
-    assert_fails(github, f"it links {found}")
+    github.pulls[30]["body"] = "Design: #12\nDesign: #13"
+    assert_fails(github, "it links 2 designs")
 
 
 def test_a_plan_approval_does_not_approve_a_design() -> None:
@@ -163,7 +160,256 @@ def test_open_work_follows_the_same_rules_if_it_links_a_design() -> None:
     github.issues[40]["labels"] = []
     assert_fails(github, "Feature #40 doesn't have")
     github.pulls[30]["body"] = "Part of #49"
+    github.closes[30] = []
     assert_passes(github)
+
+
+def test_nothing_passes_before_it_is_checked() -> None:
+    assert not Report().passed
+
+
+def test_the_outcome_says_who_approved_it() -> None:
+    assert run(story()).outcome is Outcome.STORY
+    assert run(fix()).outcome is Outcome.DESIGN
+    github = story()
+    github.files[30] = [changed("docs/plan.md")]
+    assert run(github).outcome is Outcome.STORY
+    github.issues[50]["locked"] = False
+    assert run(github).outcome is None
+    github.issues[49]["labels"] = []
+    assert run(github).outcome is None
+
+
+# No design
+
+
+def test_guarded_work_without_a_design_is_the_owners_decision() -> None:
+    report = run(pull_with(changed(AUTH), body="Tighten sign-in."))
+    assert report.outcome is Outcome.OWNER_DECIDES
+    text = render(report)
+    assert "passed: no approved design, so the owner decides" in text.lower()
+    assert "**No design was approved for this.**" in text
+    assert "### Sign-in" in text
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Design: 12",
+        "Design : #12",
+        "**Design:** #12",
+        "- Design: #12",
+        "Design: [#12](https://github.com/lucusc/wellspent/issues/12)",
+        "Design: lucusc/wellspent#12",
+        "Design: https://github.com/lucusc/wellspent/issues/12",
+        "Design #12",
+        "Designs: #12, #13",
+        "Design: #12 and more",
+        "Design 12",
+        "_Design:_ #12",
+        "__Design:__ #12",
+        "1. Design: #12",
+        "<b>Design:</b> #12",
+        "Design: <https://github.com/lucusc/wellspent/issues/12>",
+        "Design issue: #12",
+        "Design number: 12",
+        "Design: No. 12",
+        "Design: GH-12",
+        "Approved design: #12",
+        "- [x] Design: #12",
+        "## Design\n\n12\n",
+        "Design: issue 12",
+        "Design: #TBD",
+        "## Design\r\n\r\n#12",
+        "## Design and story\n\n- #12\n",
+        "Design:\nhttps://github.com/lucusc/wellspent/issues/12",
+    ],
+)
+def test_a_design_line_the_gate_cannot_read_fails(body: str) -> None:
+    assert_fails(pull_with(changed(AUTH), body=body), "seems to name a design")
+    # Work that never needs a design isn't held up by its wording.
+    assert run(pull_with(changed("docs/plan.md"), body=body)).passed
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        None,
+        "Design: none",
+        "## Design and story\n\n<!-- Design: 12 -->\nNeither.\n\n## Checks\n\n1. Ran.",
+        "## Design\n\n1. Keep it short.",
+        "Design: the layout has 12 columns.",
+        "Designed in 2026: see #12.",
+        "The design is in #12.",
+    ],
+)
+def test_other_text_about_design_is_fine(body: str | None) -> None:
+    report = run(pull_with(changed(AUTH), body=body))
+    assert report.outcome is Outcome.OWNER_DECIDES, report.problems
+
+
+def unlinked(path: str = AUTH, body: str = "Closes #50", **closed: Any) -> FakeGitHub:
+    """A pull request that closes #50 without naming a design."""
+    github = pull_with(changed(path), body=body)
+    github.add_issue(50, **closed)
+    return github
+
+
+@pytest.mark.parametrize("path", [AUTH, "docs/plan.md", "tests/test_debts.py"])
+@pytest.mark.parametrize(
+    ("closed", "kind"),
+    [
+        ({"title": "[Story] Add a debt"}, "story"),
+        ({"title": "[Design] Debts"}, "design"),
+        ({"title": "[Feature] Debts"}, "feature"),
+        ({"title": "[Epic] Debts"}, "epic"),
+        ({"title": " [ story ]Add a debt"}, "story"),
+        ({"title": "[\u017ftory] Add a debt"}, "story"),
+        ({"title": "Debts", "labels": [{"name": DESIGN}]}, "design"),
+        ({"title": "Debts", "labels": [{"name": FEATURE}]}, "feature"),
+    ],
+)
+def test_closing_planned_work_needs_its_design(
+    path: str, closed: dict[str, Any], kind: str
+) -> None:
+    github = unlinked(path, **closed)
+    assert_fails(github, f"would close {kind} #50. Work on those needs")
+    github.pulls[30]["body"] = "Part of #50"
+    assert_passes(github)
+
+
+@pytest.mark.parametrize(
+    "parent",
+    [
+        {"title": "[Design] Debts"},
+        {"labels": [{"name": DESIGN}]},
+        {"title": "[Feature] Debts", "labels": [{"name": DESIGN}]},
+    ],
+)
+def test_a_story_is_known_by_its_place_under_a_design(parent: dict[str, Any]) -> None:
+    github = unlinked(title="Add a debt")
+    assert_passes(github)
+    github.add_issue(49, **parent)
+    github.sub_issues[49] = [github.issues[50]]
+    assert_fails(github, "would close story #50")
+
+
+@pytest.mark.parametrize("closed", ["[Fix] Story order", "Story: add a debt"])
+def test_ordinary_issues_can_be_closed_without_a_design(closed: str) -> None:
+    github = unlinked(title=closed)
+    github.add_issue(39, title="[Epic] Debts")
+    github.sub_issues[39] = [github.issues[50]]
+    assert run(github).outcome is Outcome.OWNER_DECIDES
+
+
+@pytest.mark.parametrize(
+    "place",
+    ["branch", "title", "body", "short name", "hidden", "commit", "sidebar", "link"],
+)
+def test_every_way_of_closing_planned_work_counts(place: str) -> None:
+    github = unlinked(body="", title="[Story] Add a debt")
+    pull = github.pulls[30]
+    if place == "branch":
+        pull["head"]["ref"], pull["title"] = "fixes", "#50 add a debt"
+    elif place == "title":
+        pull["title"] = "Fix #50"
+    elif place == "body":
+        pull["body"] = "resolves: lucusc/wellspent#50"
+    elif place == "short name":
+        pull["body"] = "Closes wellspent#50"
+    elif place == "hidden":
+        pull["body"] = "<!-- closes #50 -->"
+    elif place == "commit":
+        github.commits = ["Add a debt\n\nCloses #50"]
+    elif place == "sidebar":
+        github.closes[30] = [f"{REPO}#50"]
+    else:
+        pull["body"] = f"Closes https://github.com/{REPO}/issues/50"
+    assert_fails(github, "would close story #50")
+
+
+def test_github_gets_time_to_update_what_a_pull_request_closes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    github = unlinked(body="Part of #50", title="[Story] Add a debt")
+    answers = [{f"{REPO}#50"}, set[str]()]
+    monkeypatch.setattr(github, "issues_closed_by", lambda _: answers.pop(0))
+    assert_passes(github)
+    assert not answers
+
+
+def test_closing_an_issue_that_does_not_exist_says_what_to_fix() -> None:
+    github = unlinked()
+    github.failing = "/issues/50"
+    with pytest.raises(GitHubError) as error:
+        run(github)
+    text = render(gate.unfinished(error.value))
+    assert "seems to close issue 50, which GitHub did not return" in text
+
+
+def test_a_long_line_does_not_hold_up_the_gate() -> None:
+    start = time.monotonic()
+    assert_passes(unlinked(body="fix" + "_" * 60_000))
+    assert time.monotonic() - start < 15
+
+
+def test_other_repositories_and_pull_requests_do_not_count() -> None:
+    github = unlinked(body="Fixes other/repo#50", title="[Story] Add a debt")
+    assert_passes(github)
+    github = unlinked(title="[Story] Add a debt", pull_request={})
+    assert_passes(github)
+
+
+@pytest.mark.parametrize("failing", ["/issues/50", "/graphql", "/compare/"])
+@pytest.mark.parametrize("path", [AUTH, "docs/plan.md"])
+def test_a_missing_answer_without_a_design_fails(path: str, failing: str) -> None:
+    github = unlinked(path, title="Add a debt")
+    github.add_issue(49)
+    github.sub_issues[49] = [github.issues[50]]
+    assert_passes(github)
+    github.failing = failing
+    with pytest.raises(GitHubError):
+        run(github)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {
+            "data": {"repository": {"issue": {"parent": None}}},
+            "errors": [{"message": "Resource not accessible"}],
+        },
+        None,
+        {"errors": [{"message": "No access"}], "data": {"repository": {"issue": None}}},
+        {"data": {"repository": {"issue": None}}},
+        {"data": {"repository": {"issue": {}}}},
+        {"data": {"repository": {"issue": {"parent": {"title": "[Design] Debts"}}}}},
+        {
+            "data": {
+                "repository": {
+                    "issue": {
+                        "parent": {
+                            "title": "Debts",
+                            "labels": {"totalCount": 2, "nodes": [{"name": "bug"}]},
+                        }
+                    }
+                }
+            }
+        },
+    ],
+)
+def test_not_knowing_an_issues_parent_fails(
+    monkeypatch: pytest.MonkeyPatch, answer: Any
+) -> None:
+    github = unlinked(title="Add a debt")
+    real = github.request
+
+    def request(method: str, path: str, body: Any = None) -> Any:
+        return answer if "parent" in str(body) else real(method, path, body)
+
+    monkeypatch.setattr(github, "request", request)
+    with pytest.raises(GitHubError, match="what #50 is part of"):
+        run(github)
 
 
 # Approval. Each rule covers a design and the feature it names. The last value is a
@@ -239,6 +485,15 @@ def test_approving_a_feature_again_means_approving_its_design_again(
     assert_passes(github)
 
 
+def test_approving_a_feature_then_its_design_in_the_same_second_counts() -> None:
+    github = story()
+    for number, label in ((40, FEATURE), (49, DESIGN)):
+        github.events[number] = [github.event("labeled", LATER, label)]
+    assert_passes(github)
+    github.events[40] = [github.event("labeled", LATER, FEATURE)]
+    assert_fails(github, "Feature #40 wasn't approved before design #49")
+
+
 def test_a_design_must_be_a_sub_issue_of_the_feature_it_names() -> None:
     github = story()
     github.sub_issues[41], github.sub_issues[40] = github.sub_issues[40], []
@@ -257,8 +512,8 @@ def folders(*paths: str) -> str:
 
 
 def test_separate_designs_without_a_feature_both_pass_with_no_note() -> None:
-    github = pull_with(changed("README.md"), body="Design: #60")
-    github.add_issue(60, DESIGN, body=folders("README.md"))
+    github = pull_with(changed("Makefile"), body="Design: #60")
+    github.add_issue(60, DESIGN, body=folders("Makefile"))
     github.add_issue(61, DESIGN, body=folders("AGENTS.md", ".github/skills/a"))
     assert_passes(github)
     assert "#61" not in render(run(github))
@@ -582,9 +837,10 @@ def test_owner_approves_the_exact_commit() -> None:
     github = tier_3()
     report = run(github)
     assert not report.passed
+    assert report.outcome is None
     assert f"`/factory-approve {HEAD}`" in render(report)
     github.add_comment(30, f"/factory-approve {HEAD}\r\n")
-    assert run(github).passed
+    assert run(github).outcome is Outcome.OWNER_COMMIT
 
 
 def test_a_new_commit_voids_tier_3_approval() -> None:
