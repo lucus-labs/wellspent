@@ -457,6 +457,12 @@ def design_problems(policy: Policy, body: str) -> list[str]:
     ]
 
 
+def is_small(design: str, feature: str) -> bool:
+    """Return whether the owner can approve both in one sitting."""
+    decisions = sections(tidy(feature)).get("Open decisions", "")
+    return len(stories_in(design)[0]) == 2 and decisions.rstrip(".") == "None"
+
+
 def draft_problems(policy: Policy, kind: str, body: str) -> list[str]:
     """Return what's wrong with a draft, without looking at any other issue."""
     if kind == "design":
@@ -697,24 +703,32 @@ class Issues:
             raise Stop(f"Design #{number} {error}.") from error
         return feature, folders
 
-    def check_parent(self, kind: str, number: int) -> Issue:
-        """Return the parent. Stop unless something can be filed under it."""
+    def check_parent(self, kind: str, number: int, body: str) -> Issue:
+        """Return the parent. Stop unless this can be filed under it."""
         parent = self.github.get(f"/issues/{number}")
-        if kind == "design":
-            self.approved_feature(parent)
-        elif kind == "story":
+        if kind == "story":
             if self.approved_design(parent)[0] is None:
                 raise Stop(
                     f"Design #{number} has no feature, so it has no stories. Build it "
                     "in one pull request."
                 )
-        elif (
+            return parent
+        above = PARENTS[kind].lower()
+        if (
             "pull_request" in parent
             or parent["state"] != "open"
-            or not parent["title"].startswith(prefix("epic"))
+            or not parent["title"].startswith(prefix(above))
             or not same_login(parent["user"], self.policy.owner)
         ):
-            raise Stop(f"#{number} isn't an open epic the owner filed.")
+            raise Stop(f"#{number} isn't an open {above} the owner filed.")
+        if kind == "design" and not is_small(body, parent["body"]):
+            try:
+                self.approved_feature(parent)
+            except Stop as error:
+                raise Stop(
+                    f"{error} Only a small feature's design can be filed before that: "
+                    "one with two stories, and `None` under Open decisions."
+                ) from error
         return parent
 
     # Filing
@@ -728,7 +742,7 @@ class Issues:
         # An epic only sets direction. The others wait for the owner's approval.
         new = Filing(kind, title, body, set() if kind == "epic" else {NEEDS_OWNER})
         if kind in PARENTS and (parent := parent_of(kind, body)):
-            above = self.check_parent(kind, parent)
+            above = self.check_parent(kind, parent, body)
             if kind == "design":
                 stop_on(feature_mismatches(body, above["body"]))
             new.parent = parent
@@ -741,7 +755,7 @@ class Issues:
 
     def story_filing(self, title: str, body: str, *, ask: bool) -> Filing:
         parent, number, part = story_ref(body)
-        design = self.check_parent("story", parent)
+        design = self.check_parent("story", parent, body)
         paths, text = folders_in(body), tidy(design["body"])
         stop_on(design_problems(self.policy, text))
         stop_on(self.feature_problems(text))
@@ -879,7 +893,7 @@ class Issues:
                 raise Stop("The gate reads a different feature or folders from this.")
         if new.parent:
             # Linking to the parent must not have cancelled its approval.
-            self.check_parent(new.kind, new.parent)
+            self.check_parent(new.kind, new.parent, new.body)
         print(f"#{number}: read back, and it all matches")
 
     # Labels

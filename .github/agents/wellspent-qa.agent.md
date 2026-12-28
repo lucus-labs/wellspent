@@ -22,7 +22,9 @@ Run the [skill's](../skills/designs-and-stories/SKILL.md) `check` on the draft. 
 gaps", or list each gap. Don't write the fix. That's the tech lead's job.
 
 **For finished code,** use the criteria in its story, or its design if it has no stories.
-If there's no issue, use the pull request description. Run `./scripts/build.sh` and the
+If it has neither, use its **[Fix]** or the pull request description. For guarded files with
+no design, also check that the description says what changes, why, the risks and how it was
+checked, and that each claim is true. Run `./scripts/build.sh` and the
 focused tests for the area, and compare reported results with the actual output. Then try
 the story's outcome in the running app, following section 6 of the
 [skill](../skills/designs-and-stories/SKILL.md#6-try-a-finished-story).

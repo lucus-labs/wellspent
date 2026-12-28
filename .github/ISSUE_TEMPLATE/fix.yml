@@ -1,5 +1,5 @@
 name: Fix
-description: A small fix in open folders that waits for an agent.
+description: Work that isn't a feature and waits for an agent.
 title: "[Fix] "
 labels:
   - needs-triage
@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Only use this for work that needs no feature or design, and that nobody is starting now. Otherwise, open a pull request. [How work flows](https://github.com/lucusc/wellspent/blob/main/AGENTS.md#how-work-flows) says which path to use.
+        Only use this for work that isn't a feature, and that nobody is starting now. If someone is, open a pull request instead. [How work flows](https://github.com/lucusc/wellspent/blob/main/AGENTS.md#how-work-flows) says which path to use.
   - type: textarea
     id: what_and_why
     attributes:
@@ -29,7 +29,7 @@ body:
     id: folders
     attributes:
       label: Folders
-      description: One open folder or file per line. If this needs a guarded one, use the Design form instead.
+      description: One folder or file per line. The daily picker takes only open ones. A Project starts work that needs guarded ones.
       placeholder: |
         src/web/src/features/debts
     validations:

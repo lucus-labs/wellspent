@@ -1,5 +1,5 @@
 name: Design
-description: Say how an approved feature, or a change to guarded folders, will be built. The tech lead agent writes these.
+description: Say how a feature will be built. The tech lead agent writes these.
 title: "[Design] "
 labels:
   - needs-triage
@@ -12,7 +12,7 @@ body:
     id: feature
     attributes:
       label: Feature
-      description: "The approved feature's number. For guarded work that isn't a feature, write `None:` and a reason."
+      description: "The feature's number. Work that isn't a feature needs no design. If the owner asked for one anyway, write `None:` and a reason."
       placeholder: |
         #12
     validations:

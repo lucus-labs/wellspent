@@ -85,8 +85,9 @@ folders, tables, routes and stories.
 - The design's own **Folders** lists only the guarded paths from your trace, one per line.
   If there are none, list the open ones. You can list a guarded folder that doesn't exist
   yet. In your reply, name the file or rule that shows it's needed.
-- For work that isn't a feature, write `None:` and the reason under **Feature**, number
-  its own criteria, and leave out **Stories**.
+- Work that isn't a feature needs no design. If the owner asks for one anyway, write
+  `None:` and the reason under **Feature**, number its own criteria, and leave out
+  **Stories**.
 
 **Story.** Copy the title, outcome and criteria from the design without changing them.
 
@@ -156,7 +157,7 @@ It can't protect a device that someone else controls.
 ```
 
 The first is useful alone, so it becomes a feature. The product owner agent files it after
-the owner agrees, and the owner approves it:
+the owner agrees to this draft:
 
 ```markdown
 # [Feature] Sign out a device you no longer use
@@ -214,7 +215,9 @@ Nothing new. Wellspent already saves when each sign-in started and was last used
 None
 ```
 
-The tech lead agent traces it. The sign-in module owns the saved sign-ins and the list of
+It has no open decisions, and the tech lead agent expects two stories. That makes it a
+[small feature](../../../AGENTS.md#small-features), so the design doesn't wait for the
+owner's approval. The tech lead agent traces it. The sign-in module owns the saved sign-ins and the list of
 allowed routes, so both stories need it. The screen is an open feature. QA checks this
 design before the owner sees it:
 
@@ -301,7 +304,8 @@ Reverting the pull requests is enough. No saved data changes.
 Navigation, Actions that delete or can't be undone
 ```
 
-Once the owner approves it, the tech lead files the first story:
+The owner approves the feature, then the design, in one sitting. The tech lead checks both
+approvals and files the first story:
 
 ```markdown
 # [Story] See where you're signed in
@@ -374,10 +378,12 @@ python3 $issues sync
 issue. If filing stops partway, fix what it says and run the same command again.
 
 1. **Show the owner an epic or feature, and wait.** File it only after they agree.
-2. **Have QA check a design** before you file it. The script refuses one whose feature
-   isn't approved, or whose criteria don't match.
-3. **File one or two stories** after the owner approves the design, starting with the
-   first. The script refuses a third unfinished one. Under **Waits for**, list the issue
+2. **Have QA check a design** before you file it. The script refuses one whose criteria
+   don't match its feature. It also refuses one whose feature isn't approved, unless it's
+   a [small feature](../../../AGENTS.md#small-features). For those, give the owner both
+   links together and say to approve the feature first.
+3. **File one or two stories** after the owner approves the feature and the design,
+   starting with the first. The script refuses a third unfinished one. Under **Waits for**, list the issue
    numbers of the stories the design says it waits for. Add `--ask` if it has a question
    for the owner, who takes `factory:needs-owner` off once it's answered.
 4. **Run `sync`** after a story merges, a question is answered or an approval changes. Use
@@ -385,8 +391,24 @@ issue. If filing stops partway, fix what it says and run the same command again.
 
 Editing, renaming or closing a feature or design cancels its approval. Renaming one is
 treated like editing its text: the owner agrees to the exact new title first, and approves
-it again if it was already approved. Never close one before it's finished. Never add an
-approval label, and never add `factory:ready` except through `sync`.
+it again if it was already approved. Never close one before it's finished, unless the
+owner decided against it. Never add an approval label, and never add `factory:ready` except through `sync`.
+
+### Check an approval
+
+Do this before you act on one. A label alone isn't enough, because a later edit cancels it.
+Preview `sync`, then look at the issue's labels. If it says the factory is paused, it can't
+tell you, so wait.
+
+- **It stands** if the issue has the approval label, and `factory:needs-owner` is gone or
+  the preview would remove it.
+- **It doesn't** if the preview would add `factory:needs-owner`, or doesn't mention the
+  issue and the label is still there. Ask the owner to approve it again: they take the
+  approval label off, then add it back.
+
+`file story` also checks both approvals, and refuses a story if either one doesn't stand.
+
+### Change a feature, design or story
 
 If one is wrong, [When something changes](../../../AGENTS.md#when-something-changes) says who
 changes it. That agent then:
@@ -411,8 +433,9 @@ changes it. That agent then:
    does, the change didn't work. It can also show `factory:needs-owner` being added, which
    isn't a problem: `sync` does that while an issue waits for approval.
 4. Asks the owner to approve it again. A changed feature needs that before you change its
-   design. Its design then needs approving again too, even if the design's text stays the
-   same. In the design, put new criteria on a story that isn't finished.
+   design, unless it's a [small feature](../../../AGENTS.md#small-features), when the owner
+   can approve both in one sitting. Its design then needs approving again too, even if the
+   design's text stays the same. In the design, put new criteria on a story that isn't finished.
 5. Changes any unfinished stories to match, once the owner has approved the design again.
    For each one, run `check story`, then the command in step 3. Don't preview before that,
    because the script treats a renamed story as another one until its issue changes.

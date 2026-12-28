@@ -5,10 +5,19 @@
 ## Design and story
 
 <!--
-Skip this if AGENTS.md says the change needs neither. Otherwise, write these below this
+Skip this if AGENTS.md says the change needs neither. For a story, write these below this
 comment, each on its own line:
-- Design: and the approved design's number, for a story or a change to guarded files.
-- Closes and the story's number, for a story. Close nothing else.
+- Design: and the approved design's number.
+- Closes and the story's number. Close nothing else.
+The gate rejects a pull request that closes a story, design, feature or epic without a
+Design: line.
+-->
+
+## Risks
+
+<!--
+For guarded files with no design: what could go wrong, who would it affect, and how would
+you undo it? The owner decides from this. Otherwise, write "None" or "See the design".
 -->
 
 ## What you can try
