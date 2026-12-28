@@ -1,5 +1,9 @@
 # Deployment
 
+To install wellspent for the first time, follow the
+[installation guide](../docs/install.md). This page is the reference for its
+settings, sign-in methods, proxy rules and limits.
+
 Compose runs the Vue frontend and FastAPI BFF in separate `web` and `api`
 containers, alongside PostgreSQL and the one-off migration job. The web
 container serves static files and forwards API requests to the API container.
@@ -24,6 +28,13 @@ running stack with the same options used to start it:
 
 ## Start the stack
 
+**This creates the database with a public password, `wellspent`.** The database
+keeps that password, so turning on sign-in later fails until you change it. If
+you want sign-in, follow the [installation guide](../docs/install.md) instead.
+
+Don't run this command if you've already installed wellspent with the guide. It
+uses the same containers and database, but not your `.env` settings.
+
 For the existing unauthenticated, health-only skeleton:
 
 ```sh
@@ -32,13 +43,7 @@ docker compose -f deploy/docker-compose.yml up --build
 
 With the default `AUTH_MODE=disabled`, the stack may be opened at
 `http://localhost:8000/`; this mode is only for the existing health-only
-skeleton and does not provide authenticated data access. To configure a public
-URL and proxy, copy `.env.example` in the repository root to `.env`, edit it,
-and start with:
-
-```sh
-docker compose --env-file .env -f deploy/docker-compose.yml up --build
-```
+skeleton and does not provide authenticated data access.
 
 ## Environment and secret configuration
 
@@ -112,59 +117,29 @@ Switching `AUTH_MODE` ends sessions created by a method that is no longer
 enabled. Upgrading to the revision that records the sign-in method signs
 everyone out once.
 
-The application does not configure HTTPS itself. For local authentication
-testing, use an **already available, trusted HTTPS reverse proxy** with a
-certificate trusted by the browser and forward to the Compose-published web
-port. Do not enable insecure cookies or use plain HTTP as a local-auth
-workaround. Preserve the proxy contract below.
+The application does not configure HTTPS itself. Use an **HTTPS reverse proxy**
+with a certificate trusted by the browser and forward to the Compose-published
+web port. To test without one, see
+[Try it on your own computer](#try-it-on-your-own-computer). Do not enable
+insecure cookies or use plain HTTP as a local-auth workaround. Preserve the proxy
+contract below.
 
-For a reproducible local-only proxy, the optional
-`deploy/docker-compose.local-https.yml` overlay binds HTTPS to loopback and
-trusts only its proxy's fixed frontend-network address. Generate a local
-certificate and CSRF secret (these commands create development-only files):
+#### First administrator through an identity provider
 
-```sh
-mkdir -p deploy/secrets
-openssl req -x509 -newkey rsa:2048 -nodes -days 7 \
-  -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' \
-  -keyout deploy/secrets/local-tls.key -out deploy/secrets/local-tls.crt
-openssl rand -base64 48 > deploy/secrets/local-auth-csrf
-export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-docker compose -f deploy/docker-compose.yml \
-  -f deploy/docker-compose.local-https.yml up --build
-```
+First follow steps 1 to 5 of the [installation guide](../docs/install.md) to make
+`.env`, start the app and set up the proxy. In step 2, set `AUTH_MODE=oidc`
+instead of `local`, and add the issuer/client settings above. The first
+administrator can be created only once, whichever way they sign in.
 
-Keep that `POSTGRES_PASSWORD`; later commands against the same database
-volume need it. Trust the generated certificate in the browser or replace it with a
-locally trusted certificate, then open `https://localhost:8443/`. Use
-`LOCAL_HTTPS_PORT`, `LOCAL_PROXY_SUBNET`, `LOCAL_PROXY_POOL` and
-`LOCAL_PROXY_IP` to avoid local conflicts; the proxy address must belong to
-the subnet but be outside the dynamic pool. This overlay enables
-local authentication only. It is not a production deployment and does not make the app
-safe to expose publicly.
-
-Create the initial local administrator interactively, so the password is
-prompted securely and never passed as a command argument or environment
-variable:
-
-```sh
-docker compose --env-file .env -f deploy/docker-compose.yml run --rm api \
-  python -m app.modules.auth.bootstrap local
-```
-
-When using the local HTTPS overlay, use the same two `-f` options for the
-bootstrap command so the API receives its local configuration and secret.
-
-For an OIDC-only initial administrator, configure `AUTH_MODE=oidc` and the
-issuer/client settings first. Prepare a one-time JSON secret with the exact
-configured issuer and the administrator's OIDC subject:
+Prepare a one-time JSON secret with the exact configured issuer and the
+administrator's OIDC subject:
 
 ```json
 {"issuer":"https://id.example.com","subject":"provider-subject","username":"admin"}
 ```
 
-Create `deploy/secrets/oidc-bootstrap.json` securely, then run the bootstrap
-with the example override:
+Run `mkdir -p deploy/secrets`, then create `deploy/secrets/oidc-bootstrap.json`
+securely. Run the bootstrap with the example override:
 
 ```sh
 docker compose --env-file .env \
@@ -179,6 +154,68 @@ removed. The secret file is not deleted by the application; do not leave it
 mounted. The local `deploy/secrets/` directory is Git-ignored. Never store
 bootstrap credentials in an image, ordinary environment variable, command
 line, or logs.
+
+#### Try it on your own computer
+
+The optional `deploy/docker-compose.local-https.yml` overlay adds a local-only
+HTTPS proxy, so you can try sign-in without a domain name or a proxy of your own.
+It binds HTTPS to loopback and trusts only its proxy's fixed frontend-network
+address. It enables local authentication only. It is not a production deployment
+and does not make the app safe to expose publicly.
+
+Run these steps in the repository's main folder, in one terminal. They use their
+own project name, `wellspent-try`, so they don't touch the containers or database
+of an installed copy.
+
+1. If you've installed a copy, or a port or network range is taken, choose others
+   first. A stopped copy still holds its network range. `export` any of
+   `APP_PORT`, `GATEWAY_SUBNET`, `LOCAL_HTTPS_PORT`, `LOCAL_PROXY_SUBNET`,
+   `LOCAL_PROXY_POOL` and `LOCAL_PROXY_IP`. The proxy address must belong to the
+   subnet but be outside the dynamic pool.
+
+2. Make a certificate, a CSRF secret and a database password. They are for this
+   trial only:
+
+   ```sh
+   mkdir -p deploy/secrets
+   openssl req -x509 -newkey rsa:2048 -nodes -days 7 \
+     -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' \
+     -keyout deploy/secrets/local-tls.key -out deploy/secrets/local-tls.crt
+   openssl rand -base64 48 > deploy/secrets/local-auth-csrf
+   export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+   ```
+
+3. Start the app, then create an administrator. The second command asks for a
+   username and password:
+
+   ```sh
+   docker compose -p wellspent-try -f deploy/docker-compose.yml \
+     -f deploy/docker-compose.local-https.yml up --build -d --wait
+   docker compose -p wellspent-try -f deploy/docker-compose.yml \
+     -f deploy/docker-compose.local-https.yml run --rm api \
+     python -m app.modules.auth.bootstrap local
+   ```
+
+4. Open `https://localhost:8443/`, or the port you chose. Accept the browser's
+   certificate warning, or trust `deploy/secrets/local-tls.crt`, then sign in.
+
+5. When you're done, remove the trial and its data. Clear its settings too,
+   because they would replace the ones in `.env` if you installed the app from
+   this terminal:
+
+   ```sh
+   docker compose -p wellspent-try -f deploy/docker-compose.yml \
+     -f deploy/docker-compose.local-https.yml down --volumes
+   unset POSTGRES_PASSWORD APP_PORT GATEWAY_SUBNET
+   ```
+
+If you've closed the terminal, run step 2's `export` line again before step 5.
+Compose needs a password to be set, but any value works for removing the trial.
+
+Removing the trial keeps the images it built and its files in `deploy/secrets/`.
+
+Remove the trial before you start another one. Step 2 makes a new password, which
+the old database would refuse.
 
 ### Linking identities
 

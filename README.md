@@ -48,8 +48,8 @@ This builds and tests the code, but doesn't start the app.
 
 - To run the tests again or change the code, see the
   [development guide](docs/development.md).
-- To start the app, see [Start the stack](deploy/README.md#start-the-stack). Sign-in is
-  off until you [set it up](deploy/README.md#authentication-configuration).
+- To install the app with Docker Compose, follow the
+  [installation guide](docs/install.md).
 
 ## License and disclaimer
 
