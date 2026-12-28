@@ -16,7 +16,6 @@ from factory.approved_text import Unclear, feature_of, folders_of
 from factory.gate import (
     NotApproved,
     Report,
-    active_design_problem,
     check_approval,
     check_feature,
 )
@@ -696,11 +695,6 @@ class Issues:
             raise Stop(str(error)) from error
         except Unclear as error:
             raise Stop(f"Design #{number} {error}.") from error
-        has_feature = feature is not None
-        if problem := active_design_problem(
-            github, policy, number, has_feature=has_feature
-        ):
-            raise Stop(problem)
         return feature, folders
 
     def check_parent(self, kind: str, number: int) -> Issue:
