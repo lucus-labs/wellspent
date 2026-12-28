@@ -109,7 +109,9 @@ wellspent.example.com {
 }
 ```
 
-Then [reload Caddy](https://caddyserver.com/docs/command-line#caddy-reload).
+Then reload Caddy. If you installed it from a Linux package, the Caddyfile is usually
+`/etc/caddy/Caddyfile`, and `sudo systemctl reload caddy` reloads it. Otherwise, use
+[`caddy reload`](https://caddyserver.com/docs/command-line#caddy-reload).
 
 Caddy usually gets a public certificate by itself, but the internet has to be able to reach
 your server for that. On a private network, choose one of these instead:
@@ -160,7 +162,8 @@ docker compose --env-file .env -f deploy/docker-compose.yml run --rm api \
 ```
 
 It asks for a username, then a password twice. The password needs at least 15 characters,
-and you won't see it as you type.
+and you won't see it as you type. If it's refused as too easy to guess, run the command
+again with a less predictable one.
 
 When it works, it says "Administrator provisioned." It also mentions a secret mount, but
 these steps don't use one, so there's nothing to remove.
@@ -217,12 +220,12 @@ server.
 If the app doesn't start, this shows its messages:
 
 ```sh
-docker compose --env-file .env -f deploy/docker-compose.yml logs migrate api
+docker compose --env-file .env -f deploy/docker-compose.yml logs migrate api web
 ```
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| `Authentication requires an HTTPS PUBLIC_BASE_URL` in the messages | `PUBLIC_BASE_URL` doesn't start with `https://` | Correct it, then run step 3's command. |
-| `password authentication failed` in the messages | `POSTGRES_PASSWORD` isn't the password the database first started with | Put the first password back, then run step 3's command. |
+| `Authentication requires an HTTPS PUBLIC_BASE_URL` or `PUBLIC_BASE_URL must be an HTTP(S) origin` in the messages | `PUBLIC_BASE_URL` doesn't start with `https://` | Correct it, then run step 3's command. |
+| `password authentication failed` in the messages | `POSTGRES_PASSWORD` isn't the password the database first started with | Put the first password back, then run step 3's command. If you don't have it, [change the database's password](../deploy/README.md#environment-and-secret-configuration). |
 | "HTTPS required" and "Sign-in is unavailable" in the browser | The app doesn't trust your proxy | Repeat step 5. |
 | "Invalid request origin" when you sign in | `PUBLIC_BASE_URL` isn't the address in your browser | Correct it, then run step 3's command. |

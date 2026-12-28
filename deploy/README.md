@@ -32,6 +32,9 @@ running stack with the same options used to start it:
 keeps that password, so turning on sign-in later fails until you change it. If
 you want sign-in, follow the [installation guide](../docs/install.md) instead.
 
+Don't run this command if you've already installed wellspent with the guide. It
+uses the same containers and database, but not your `.env` settings.
+
 For the existing unauthenticated, health-only skeleton:
 
 ```sh
@@ -114,18 +117,19 @@ Switching `AUTH_MODE` ends sessions created by a method that is no longer
 enabled. Upgrading to the revision that records the sign-in method signs
 everyone out once.
 
-The application does not configure HTTPS itself. For local authentication
-testing, use an **already available, trusted HTTPS reverse proxy** with a
-certificate trusted by the browser and forward to the Compose-published web
-port. Do not enable insecure cookies or use plain HTTP as a local-auth
-workaround. Preserve the proxy contract below.
+The application does not configure HTTPS itself. Use an **HTTPS reverse proxy**
+with a certificate trusted by the browser and forward to the Compose-published
+web port. To test without one, see
+[Try it on your own computer](#try-it-on-your-own-computer). Do not enable
+insecure cookies or use plain HTTP as a local-auth workaround. Preserve the proxy
+contract below.
 
 #### First administrator through an identity provider
 
 First follow steps 1 to 5 of the [installation guide](../docs/install.md) to make
-`.env`, start the app and set up the proxy. In `.env`, set `AUTH_MODE=oidc` and
-the issuer/client settings above. The first administrator can be created only
-once, whichever way they sign in.
+`.env`, start the app and set up the proxy. In step 2, set `AUTH_MODE=oidc`
+instead of `local`, and add the issuer/client settings above. The first
+administrator can be created only once, whichever way they sign in.
 
 Prepare a one-time JSON secret with the exact configured issuer and the
 administrator's OIDC subject:
@@ -163,10 +167,11 @@ Run these steps in the repository's main folder, in one terminal. They use their
 own project name, `wellspent-try`, so they don't touch the containers or database
 of an installed copy.
 
-1. If an installed copy is running, or a port or network range is taken, choose
-   others first. `export` any of `APP_PORT`, `GATEWAY_SUBNET`, `LOCAL_HTTPS_PORT`,
-   `LOCAL_PROXY_SUBNET`, `LOCAL_PROXY_POOL` and `LOCAL_PROXY_IP`. The proxy
-   address must belong to the subnet but be outside the dynamic pool.
+1. If you've installed a copy, or a port or network range is taken, choose others
+   first. A stopped copy still holds its network range. `export` any of
+   `APP_PORT`, `GATEWAY_SUBNET`, `LOCAL_HTTPS_PORT`, `LOCAL_PROXY_SUBNET`,
+   `LOCAL_PROXY_POOL` and `LOCAL_PROXY_IP`. The proxy address must belong to the
+   subnet but be outside the dynamic pool.
 
 2. Make a certificate, a CSRF secret and a database password. They are for this
    trial only:
@@ -206,6 +211,8 @@ of an installed copy.
 
 If you've closed the terminal, run step 2's `export` line again before step 5.
 Compose needs a password to be set, but any value works for removing the trial.
+
+Removing the trial keeps the images it built and its files in `deploy/secrets/`.
 
 Remove the trial before you start another one. Step 2 makes a new password, which
 the old database would refuse.
