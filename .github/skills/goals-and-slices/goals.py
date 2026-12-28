@@ -215,7 +215,8 @@ class Goals:
             raise Stop(f"Ask the owner to create {', '.join(sorted(missing))}.")
 
     def set_label(self, issue: Issue, label: str, wanted: bool) -> None:
-        number, path = issue["number"], f"/issues/{issue['number']}/labels"
+        number = issue["number"]
+        path = f"/issues/{number}/labels"
         if wanted and label not in names(issue):
             self.require_labels({label})
             self.change(f"#{number}: add {label}", "POST", path, {"labels": [label]})
@@ -305,36 +306,59 @@ class Goals:
             ) from error
 
     def finish(self, item: Issue, new: Filing) -> None:
-        number, path = item["number"], f"/issues/{item['number']}"
+        """Add whatever a filed issue is still missing."""
+        number = item["number"]
+        path = f"/issues/{number}"
         if not item["locked"]:
             self.change(f"#{number}: lock", "PUT", f"{path}/lock")
         for label in sorted(new.labels):
             self.set_label(item, label, True)
+
         if new.goal and number not in numbers_of(self.slices(new.goal)):
-            says, parent = f"#{number}: link to #{new.goal}", f"/issues/{new.goal}"
-            body = {"sub_issue_id": item["id"]}
-            self.change(says, "POST", f"{parent}/sub_issues", body)
+            self.change(
+                f"#{number}: link to #{new.goal}",
+                "POST",
+                f"/issues/{new.goal}/sub_issues",
+                {"sub_issue_id": item["id"]},
+            )
+
+        # In a preview the issue doesn't exist yet, so there's nothing to look up.
         linked = numbers_of(self.waits_for(number)) if number else set()
-        for other in new.after:
-            if other["number"] not in linked:
-                says, body = f"#{number}: wait for #{other['number']}", other["id"]
-                blocked = f"{path}/dependencies/blocked_by"
-                self.change(says, "POST", blocked, {"issue_id": body})
+        for blocker in new.after:
+            if blocker["number"] not in linked:
+                self.change(
+                    f"#{number}: wait for #{blocker['number']}",
+                    "POST",
+                    f"{path}/dependencies/blocked_by",
+                    {"issue_id": blocker["id"]},
+                )
+
         if new.yes and (not number or self.approval_problem(self.github.get(path))):
             quoted = "\n".join(f"> {line}" for line in new.yes.strip().splitlines())
-            says, body = f"#{number}: record the yes", {"body": f"{YES}\n\n{quoted}"}
-            self.change(says, "POST", f"{path}/comments", body)
+            self.change(
+                f"#{number}: record the yes",
+                "POST",
+                f"{path}/comments",
+                {"body": f"{YES}\n\n{quoted}"},
+            )
 
     def read_back(self, number: int, new: Filing) -> None:
+        """Stop if what GitHub saved isn't what was meant."""
         saved = self.github.get(f"/issues/{number}")
-        if (
-            (saved["title"], tidy(saved["body"])) != (new.title, new.body)
-            or not saved["locked"]
-            or not new.labels <= names(saved)
-            or numbers_of(self.waits_for(number)) != numbers_of(new.after)
-            or (new.goal and number not in numbers_of(self.slices(new.goal)))
-        ):
-            raise Stop("What GitHub saved doesn't match.")
+        wrong = []
+        if saved["title"] != new.title or tidy(saved["body"]) != new.body:
+            wrong.append("text")
+        if not saved["locked"]:
+            wrong.append("lock")
+        if not new.labels <= names(saved):
+            wrong.append("labels")
+        if numbers_of(self.waits_for(number)) != numbers_of(new.after):
+            wrong.append("slices it waits for")
+        if new.goal and number not in numbers_of(self.slices(new.goal)):
+            wrong.append("link to its goal")
+        if wrong:
+            raise Stop(f"What GitHub saved doesn't match: {', '.join(wrong)}.")
+
         # Linking a slice must not have cancelled the goal's approval.
         goal = self.github.get(f"/issues/{new.goal}") if new.goal else saved
         if (new.goal or new.yes) and (problem := self.approval_problem(goal)):

@@ -61,8 +61,9 @@ Use these headings, under 200 words in total:
 Under `## Slices`, list the slices and their paths. The script checks this part but
 doesn't file it, so add it to the goal as a comment afterwards.
 
-- Each slice finishes "After this merges, you can...", adds only what it uses, and aims
-  for under 500 added lines.
+- Each slice has one result, finishing "After this merges, you can...". It holds only what
+  that result uses, along with its own tests, and nothing that could ship separately.
+- Split a slice when it has a second result, not because it's long.
 - Don't split by layer. "Add the table" and "add the API" aren't slices.
 - If a slice really can't be useful alone, start it "This only prepares for slice 2:" and
   name what it makes possible. A goal can have one of those at most.
@@ -73,7 +74,8 @@ The script can't judge these. Answer each one in your reply:
 
 - [ ] Is the outcome one thing, with no "and" joining a second one?
 - [ ] If the work stopped after this goal, would it still be worth having?
-- [ ] After each slice, what can someone open and try?
+- [ ] After each slice, what can someone open and try? Is that one result, with nothing
+      in the slice that could ship separately?
 - [ ] For each new table, column, field and setting: which slice reads it? Remove the
       ones without an answer.
 - [ ] Does each guarded path come from a file you opened, and is any missing?

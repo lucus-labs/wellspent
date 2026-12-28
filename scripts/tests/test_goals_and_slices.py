@@ -259,6 +259,38 @@ def test_a_guarded_slice_needs_a_goal_that_lists_its_folders(github: Fake) -> No
             session(github).file_slice(draft, 10, None)
 
 
+@pytest.mark.parametrize(
+    ("draft", "after", "problem"),
+    [
+        (SLICE, None, "Say what this waits for"),
+        (SLICE, [99], "can only name other slices of goal #10"),
+        (SLICE.replace("#10", "#100"), [0], "Context must name the goal, #10"),
+    ],
+)
+def test_a_slice_must_fit_its_goal(
+    github: Fake, draft: str, after: list[int] | None, problem: str
+) -> None:
+    github.add_slice(11)
+    with pytest.raises(goals.Stop, match=problem):
+        session(github).file_slice(draft, 10, after)
+    assert github.changes == []
+
+
+def test_a_slice_needs_an_approved_goal(github: Fake) -> None:
+    github.edited[10] = LATER
+    with pytest.raises(goals.Stop):
+        session(github).file_slice(SLICE, 10, None)
+    assert github.changes == []
+
+
+def test_filing_stops_when_github_saved_something_else(github: Fake) -> None:
+    title, body, _ = goals.read_draft(SLICE)
+    github.add_issue(11, title=title, body=body)
+    new = goals.Filing(title, body, {"factory:guarded"}, goal=10)
+    with pytest.raises(goals.Stop, match="match: lock, labels, link to its goal"):
+        session(github).read_back(11, new)
+
+
 def test_a_third_unfinished_slice_is_refused(github: Fake) -> None:
     github.add_slice(11)
     github.add_slice(12)
@@ -288,29 +320,55 @@ def test_only_known_labels_that_exist_can_be_added(github: Fake) -> None:
     assert github.changes == []
 
 
-def test_ready_needs_every_condition(github: Fake) -> None:
+def test_ready_is_added_when_nothing_is_in_the_way(github: Fake) -> None:
+    github.add_slice(11)
+    github.blocked_by[11] = [
+        github.add_slice(12, state="closed", state_reason="completed")
+    ]
+    session(github).sync()
+    assert "factory:ready" in github.labels(11)
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"locked": False}, "locked issue the owner filed"),
+        ({"user": user("someone")}, "locked issue the owner filed"),
+        ({"body": f"### Folders\n{AUTH}"}, "only in open folders"),
+        ({"body": "No folders."}, "only in open folders"),
+        ({"labels": [{"name": "factory:needs-owner"}]}, "question for the owner"),
+    ],
+)
+def test_ready_comes_off_when_a_slice_stops_qualifying(
+    github: Fake,
+    capsys: pytest.CaptureFixture[str],
+    changes: dict[str, Any],
+    problem: str,
+) -> None:
     item = github.add_slice(11)
-    blocker = github.add_slice(12, assignees=[user(OWNER)])
-    github.blocked_by[11] = [blocker]
+    item |= changes
+    item["labels"] = [*item["labels"], {"name": "factory:ready"}]
+    session(github).sync()
+    assert "factory:ready" not in github.labels(11)
+    assert problem in capsys.readouterr().out
 
-    def ready(guide: str = "goals-and-slices") -> bool:
-        session(github, guide=guide).sync()
-        return "factory:ready" in github.labels(11)
 
-    assert not ready()
-    blocker |= {"state": "closed", "state_reason": "not_planned"}
-    assert not ready()
-    blocker["state_reason"] = "completed"
-    assert ready()
-    assert not ready(guide="No exception yet.")
-    item["labels"] = [{"name": "factory:needs-owner"}]
-    assert not ready()
-    item |= {"labels": [], "body": item["body"].replace(WEB, AUTH)}
-    assert not ready()
-    item |= {"body": item["body"].replace(AUTH, WEB), "locked": False}
-    assert not ready()
-    item["locked"] = True
-    assert ready()
+@pytest.mark.parametrize(
+    ("state", "reason"), [("open", None), ("closed", "not_planned")]
+)
+def test_ready_waits_until_the_earlier_slice_is_finished(
+    github: Fake, state: str, reason: str | None
+) -> None:
+    github.add_slice(11)
+    github.blocked_by[11] = [github.add_slice(12, state=state, state_reason=reason)]
+    session(github).sync()
+    assert "factory:ready" not in github.labels(11)
+
+
+def test_ready_waits_until_the_factory_guide_allows_it(github: Fake) -> None:
+    github.add_slice(11)
+    session(github, guide="No exception yet.").sync()
+    assert github.changes == []
 
 
 @pytest.mark.parametrize("change", ["edited", "renamed", "closed", "reopened"])
