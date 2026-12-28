@@ -58,6 +58,12 @@ A new commit needs a new comment. An edited comment doesn't count.
 Agents must never add `factory:plan-approved` or `factory:ready`, or post
 `/factory-approve`, even when they are signed in as the owner.
 
+## Update the branch before merging
+
+A pull request can merge only when its branch contains the latest `main`. After each
+merge, every other open pull request needs **Update branch** and a new set of checks.
+Updating adds a commit, so a Tier 3 pull request also needs a new approval comment.
+
 ## Where the result comes from
 
 Each run gives two results, and `main` should require both:
@@ -98,8 +104,13 @@ the owner did their part.
 | Migrations | A database holding sample data upgrades one step at a time with nothing lost, and every table and column has sample data | The sample data looks like real use |
 | Engine, tax data, reference cases | Nothing about whether a figure is right | Each figure has an official source and the date it was checked, and the result matches a hand calculation |
 | Dependencies | Packages that ship have no known vulnerabilities (high severity or above for web), and no pull request adds a vulnerable package | The plan gives a reason and license for each new package |
+| Third-party code | Nothing | Any code copied from elsewhere has had its license checked and is listed in `THIRD_PARTY_NOTICES.md` |
 | `.github/`, `scripts/` | Every required check exists, runs its main commands and can fail | No check does less than it did before |
 | Deployment, Dockerfiles | The stack starts, and network isolation passes | Nothing extra |
+
+The gate can't recognize copied code. It shows the third-party check when a Tier 2 pull
+request changes `THIRD_PARTY_NOTICES.md`, the copied skills or a package list. If any
+other pull request copies code in, make the same check yourself.
 
 CI also checks that features stay inside their boundary:
 
@@ -115,9 +126,9 @@ This catches mistakes. It won't stop code written to hide what it does.
 
 ## UX review
 
-The issue forms ask whether a change affects wording about money, navigation, new
-required fields, or actions that delete or can't be undone. If it does, a person looks
-at the screens before merging. The gate doesn't check this.
+The issue forms, and any pull request template, ask whether a change affects wording
+about money, navigation, new required fields, or actions that delete or can't be undone.
+If it does, a person looks at the screens before merging. The gate doesn't check this.
 
 ## Choose work for an agent
 
@@ -139,8 +150,8 @@ To run it, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. Run it from one place at 
 ## Known gaps
 
 - **The rules on `main` are repository settings.** Nothing here can tell if someone
-  changes them. They should require a pull request, **Factory result**, and every check
-  in `required_checks`.
+  changes them. They should require a pull request, **Factory result**, every check in
+  `required_checks`, and branches to be up to date before merging.
 - **A plan change takes a moment to reach a pull request.** `factory-recheck.yml` runs
   the gate again when a plan or a Tier 3 approval changes. Until that finishes, the old
   result is still showing. GitHub can't run a check again after 30 days; edit the pull
@@ -150,9 +161,13 @@ To run it, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. Run it from one place at 
   those changes closely.
 - **Local agents use the owner's account.** GitHub can't tell their approvals from the
   owner's.
-- **Copilot cloud agent pull requests may wait.** GitHub can hold their workflows until
-  someone selects **Approve and run workflows**. We haven't confirmed whether that
-  includes the gate.
+- **Copilot cloud agent pull requests wait for the owner.** On #25, GitHub held both CI
+  and **Factory gate** for the owner's approval each time the agent pushed. A gate run
+  started by editing the title wasn't held, and neither were the runs started when the
+  owner updated the branch. Wait for the agent to finish, update the branch if it's
+  behind, then approve any run still held for the newest commit. A held run for an
+  older commit fails with "The pull request has a newer commit than the one being
+  checked", as run 52191909717 did. That doesn't affect the newest commit.
 
 ## Improvement log
 
