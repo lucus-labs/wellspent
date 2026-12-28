@@ -9,7 +9,7 @@ const emit = defineEmits(['select'])
 </script>
 
 <template>
-  <nav class="flex gap-2" aria-label="Account sections">
+  <nav class="flex flex-wrap gap-2" aria-label="Main">
     <Button
       v-for="item in items"
       :key="item.id"
