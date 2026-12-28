@@ -137,6 +137,38 @@ class GitHub:
             raise GitHubError(problem) from error
         return issues
 
+    def parent_of(self, number: int) -> dict[str, Any] | None:
+        """Return the title and labels of the issue that another is a sub-issue of.
+
+        REST leaves the parent out when there isn't one, which looks like no answer.
+        """
+        owner, name = self.repo.split("/")
+        query = (
+            "query($owner:String!,$name:String!,$number:Int!)"
+            "{repository(owner:$owner,name:$name){issue(number:$number)"
+            "{parent{title labels(first:100){totalCount nodes{name}}}}}}"
+        )
+        variables = {"owner": owner, "name": name, "number": number}
+        result = self.request(
+            "POST", "/graphql", {"query": query, "variables": variables}
+        )
+        problem = f"Could not read what #{number} is part of."
+        try:
+            if result.get("errors"):
+                raise GitHubError(problem)
+            parent = result["data"]["repository"]["issue"]["parent"]
+            if parent is None:
+                return None
+            labels = parent["labels"]["nodes"]
+            if len(labels) != parent["labels"]["totalCount"]:
+                raise GitHubError(problem)
+            return {
+                "title": str(parent["title"]),
+                "labels": [{"name": label["name"]} for label in labels],
+            }
+        except (AttributeError, KeyError, TypeError) as error:
+            raise GitHubError(problem) from error
+
     def issue_last_edited(self, number: int) -> str | None:
         """Return when an issue's body was last edited. REST doesn't expose this."""
         owner, name = self.repo.split("/")

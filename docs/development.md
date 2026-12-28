@@ -1,7 +1,12 @@
 # Development guide
 
-This page explains how to build, test and change wellspent. To start the app or set up a
-reverse proxy, see [Deployment](../deploy/README.md).
+This page explains how to build, test and change wellspent. To run it instead:
+
+- To install the app, follow the [installation guide](install.md).
+- To try it on your own computer, without a domain name or proxy, follow
+  [Try it on your own computer](../deploy/README.md#try-it-on-your-own-computer).
+- To set up a reverse proxy, see the
+  [Reverse proxy contract](../deploy/README.md#reverse-proxy-contract).
 
 Before you change anything, see [How work flows](../AGENTS.md#how-work-flows). It explains
 the steps for each kind of change, and what the project's owner has to approve.

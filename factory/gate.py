@@ -6,17 +6,26 @@ pull request and its issues is untrusted: it is compared, never executed.
 
 import json
 import os
+import re
 import sys
 import time
 from dataclasses import dataclass, field
+from enum import Enum
+from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from factory.app import Result, sign_in, sign_out
 from factory.approved_text import Unclear, feature_of, folders_of
 from factory.github import GitHub, GitHubError
 from factory.policy import NEVER, Change, Policy, is_under, same_login
-from factory.stories import closing_problem, numbers_after, story_problems
+from factory.stories import (
+    closing_problem,
+    numbers_after,
+    planned_work_closed,
+    story_problems,
+    visible,
+)
 
 GUIDE = "factory/README.md"
 BASE = "main"
@@ -38,9 +47,28 @@ class NotApproved(Exception):
     """The owner's approval of an issue is missing or no longer stands."""
 
 
+class Outcome(Enum):
+    """Why a pull request passed. Never merge OWNER_DECIDES for the owner."""
+
+    OPEN = "no approval needed"
+    STORY = "a story of an approved design"
+    DESIGN = "an approved design without a feature"
+    OWNER_DECIDES = "no approved design, so the owner decides by merging"
+    OWNER_COMMIT = "the owner approved this commit"
+
+
+class Approval(NamedTuple):
+    """When the owner added a label. Its event's ID settles which came first."""
+
+    at: str
+    event: int
+
+
 @dataclass
 class Report:
     tier: int | None = None
+    # What the pull request was checked as. Read outcome instead, which needs a pass.
+    checked_as: Outcome | None = None
     files: list[tuple[int, Change]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -48,12 +76,43 @@ class Report:
 
     @property
     def passed(self) -> bool:
-        return self.tier is not None and not self.problems
+        return self.checked_as is not None and not self.problems
+
+    @property
+    def outcome(self) -> Outcome | None:
+        return self.checked_as if self.passed else None
+
+    @property
+    def title(self) -> str:
+        return f"Passed: {self.outcome.value}" if self.outcome else "Not yet"
 
 
 def design_numbers(body: str | None) -> set[int]:
     """Return the issues named on "Design: #12" lines, ignoring hidden comments."""
     return numbers_after("design:", body)
+
+
+def seems_to_name_design(body: str | None) -> bool:
+    """Return whether a line starts with "Design" and gives a number we can't read.
+
+    Such as "Design: 12", "**Design:** #12", or "## Design" with "#12" below it. Without
+    this, a typo would look the same as having no design.
+    """
+    if design_numbers(body):
+        return False
+    tag = r"</?[a-z][a-z0-9]*(\s[^<>]*)?>"
+    text = re.sub(tag, "", visible(body), flags=re.IGNORECASE).lower()
+    lines = [line for line in text.splitlines() if line.strip()]
+    for line, below in pairwise([*lines, ""]):
+        # A list number, a ticked box or "Approved" can come first.
+        start = re.match(r"(?:[\W\d_]|x\]|approved\b)*designs?(?![^\W_])", line)
+        if start and (
+            re.match(r"[\W_]*(#|((issue|number|no|gh)[\W_]*)?\d)", line[start.end() :])
+            or re.search(r"#\d|/issues/\d", line[start.end() :])
+            or re.match(r"[\W_]*(#\d|\d+[\W_]*$|https?://\S+/issues/\d)", below)
+        ):
+            return True
+    return False
 
 
 def files_at(github: GitHub, commit: str) -> dict[str, tuple[str, str]]:
@@ -119,13 +178,14 @@ def read_pull_request(
 
 def owner_labeled_at(
     github: GitHub, policy: Policy, number: int, label: str
-) -> str | None:
+) -> Approval | None:
     """Return when the owner added a label, unless something since then voids it."""
     labeled_at = None
     for event in github.get_all(f"/issues/{number}/events"):
         if event["event"] == "labeled" and event["label"]["name"] == label:
             by_owner = same_login(event["actor"], policy.owner)
-            labeled_at = event["created_at"] if by_owner else None
+            added = Approval(event["created_at"], event["id"])
+            labeled_at = added if by_owner else None
         elif event["event"] in ("renamed", "closed", "reopened"):
             labeled_at = None
     return labeled_at
@@ -133,7 +193,7 @@ def owner_labeled_at(
 
 def approval(
     github: GitHub, policy: Policy, issue: dict[str, Any], kind: str, label: str
-) -> tuple[str, str | None]:
+) -> tuple[Approval, str | None]:
     """Return when the owner approved an issue, and when it was last edited.
 
     Read the issue's text before calling this, so a later edit can't go unnoticed.
@@ -150,8 +210,8 @@ def approval(
             f"{kind.capitalize()} #{number} doesn't have the `{label}` label yet."
         )
 
-    approved_at = owner_labeled_at(github, policy, number, label)
-    if approved_at is None:
+    approved = owner_labeled_at(github, policy, number, label)
+    if approved is None:
         raise NotApproved(
             f"The approval on {kind} #{number} doesn't count: someone other than "
             f"@{policy.owner} added the label, or the {kind} was renamed, closed or "
@@ -161,17 +221,17 @@ def approval(
     edited_at = github.issue_last_edited(number)
     # Both times come from GitHub in the same format. They're whole seconds, so an
     # edit in the same second as the label counts as after it.
-    if edited_at is not None and edited_at >= approved_at:
+    if edited_at is not None and edited_at >= approved.at:
         raise NotApproved(
             f"{kind.capitalize()} #{number} was edited after it was approved. "
             f"Read it again, then remove and reapply `{label}`."
         )
-    return approved_at, edited_at
+    return approved, edited_at
 
 
 def check_approval(
     github: GitHub, policy: Policy, issue: dict[str, Any], kind: str, report: Report
-) -> str:
+) -> Approval:
     """Return when the owner approved a design or feature that they also filed."""
     number = issue["number"]
     if not same_login(issue["user"], policy.owner):
@@ -180,12 +240,12 @@ def check_approval(
             "account. The owner needs to file their own."
         )
     label = policy.labels[f"{kind}_approved"]
-    approved_at, edited_at = approval(github, policy, issue, kind, label)
+    approved, edited_at = approval(github, policy, issue, kind, label)
     edited = f"last edited {edited_at}" if edited_at else "never edited"
     report.notes.append(
-        f"{kind.capitalize()} #{number}: approved {approved_at}, {edited}."
+        f"{kind.capitalize()} #{number}: approved {approved.at}, {edited}."
     )
-    return approved_at
+    return approved
 
 
 def check_feature(
@@ -193,13 +253,13 @@ def check_feature(
     policy: Policy,
     number: int,
     design: dict[str, Any],
-    design_approved_at: str,
+    design_approved: Approval,
     report: Report,
 ) -> None:
     feature = github.get(f"/issues/{number}")
-    approved_at = check_approval(github, policy, feature, "feature", report)
-    # Whole seconds again, so the same second doesn't show which came first.
-    if approved_at >= design_approved_at:
+    approved = check_approval(github, policy, feature, "feature", report)
+    # GitHub numbers events in order, so labels added in the same second still have one.
+    if approved >= design_approved:
         raise NotApproved(
             f"Feature #{number} wasn't approved before design #{design['number']}. "
             "Check that the design still fits the feature, then remove and reapply "
@@ -212,16 +272,6 @@ def check_feature(
             f"Design #{design['number']} names feature #{number}, but isn't a "
             "sub-issue of it. Link them on GitHub."
         )
-
-
-def active_design_problem(
-    github: GitHub, policy: Policy, number: int, *, has_feature: bool
-) -> str | None:
-    """Temporary: always None, because any number of approved designs can be open.
-
-    Remove this once the designs-and-stories skill stops calling it.
-    """
-    return None
 
 
 def overlap_notes(
@@ -270,21 +320,20 @@ def check_design(
 ) -> None:
     numbers = design_numbers(pull["body"])
     if len(numbers) != 1:
-        found = "no design" if not numbers else f"{len(numbers)} designs"
         report.problems.append(
-            f"This needs one approved design, and it links {found}. Put it on its own "
-            "line in the description, like `Design: #12`."
+            f"This can have only one design, and it links {len(numbers)} designs. Keep "
+            "one line in the description, like `Design: #12`."
         )
         return
 
     number = numbers.pop()
     design = github.get(f"/issues/{number}")
     try:
-        approved_at = check_approval(github, policy, design, "design", report)
+        approved = check_approval(github, policy, design, "design", report)
         feature = feature_of(design)
         folders = folders_of(design)
         if feature is not None:
-            check_feature(github, policy, feature, design, approved_at, report)
+            check_feature(github, policy, feature, design, approved, report)
     except NotApproved as error:
         report.problems.append(str(error))
         return
@@ -294,6 +343,7 @@ def check_design(
         )
         return
 
+    report.checked_as = Outcome.DESIGN if feature is None else Outcome.STORY
     report.notes.append(f"Design #{number} covers: {quote_paths(folders)}")
     report.notes += overlap_notes(github, policy, number, folders)
 
@@ -322,9 +372,44 @@ def check_design(
         )
 
 
+def check_without_design(
+    github: GitHub,
+    policy: Policy,
+    pull: dict[str, Any],
+    report: Report,
+    wait: float,
+) -> None:
+    """Accept work with no design, unless it's work that should have one."""
+    guarded = report.tier == 2
+    report.checked_as = Outcome.OWNER_DECIDES if guarded else Outcome.OPEN
+    if guarded and seems_to_name_design(pull["body"]):
+        report.problems.append(
+            "The description seems to name a design, but the gate can't read it. Put it "
+            "on its own line, like `Design: #12`. If this has no design, reword the "
+            'line that starts with "Design".'
+        )
+        return
+
+    commits = github.commit_texts(main_sha(github), pull["head"]["sha"])
+    if planned := planned_work_closed(github, policy, pull, commits, wait):
+        report.problems.append(
+            f"This has no design, and merging it would close {', '.join(planned)}. "
+            "Work on those needs an approved design. Put it on its own line in the "
+            "description, like `Design: #12`. If this isn't that work, stop it closing "
+            "them: check the branch name, the title, the description, every commit "
+            "message, and the issues linked in the sidebar."
+        )
+    elif guarded:
+        report.notes.append(
+            "**No design was approved for this.** It changes guarded files, so "
+            f"@{policy.owner} is deciding on it by merging it."
+        )
+
+
 def check_owner_approval(
     github: GitHub, policy: Policy, pull: dict[str, Any], report: Report
 ) -> None:
+    report.checked_as = Outcome.OWNER_COMMIT
     others = [change.path for tier, change in report.files if tier != 3]
     if others:
         report.problems.append(
@@ -376,9 +461,11 @@ def check(
         )
     elif report.tier == 3:
         check_owner_approval(github, policy, pull, report)
-    elif report.tier == 2 or design_numbers(pull["body"]):
+    else:
         report.areas = policy.areas_for(paths) if report.tier == 2 else []
-        check_design(github, policy, pull, report, wait)
+        named = design_numbers(pull["body"])
+        checks = check_design if named else check_without_design
+        checks(github, policy, pull, report, wait)
     return report
 
 
@@ -399,7 +486,7 @@ def quote_paths(paths: list[str], limit: int = 20) -> str:
 
 
 def render(report: Report) -> str:
-    lines = [f"## Factory gate: {'passed' if report.passed else 'not yet'}", ""]
+    lines = [f"## Factory gate: {report.title}", ""]
     if report.tier is not None:
         lines.append(f"This is **{TIER_NAMES[report.tier]}**.")
         deciding = [c.path for tier, c in report.files if tier == report.tier]
@@ -433,7 +520,7 @@ def check_and_report(number: int, head_sha: str) -> Report:
             report = check(github, Policy.load(), number, head_sha)
         except GitHubError as error:
             report = unfinished(error)
-        result.finish(report.passed, render(report))
+        result.finish(report.passed, report.title, render(report))
     finally:
         sign_out(app)
     return report

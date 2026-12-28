@@ -97,15 +97,15 @@ class Policy:
 
     def tier_of_folder(self, folder: str) -> int:
         """Return the tier for work planned in a folder (or a single file)."""
-        inside = self._tier_of_path(f"{folder}/file")
+        content = f"{folder}/file"
+        inside = self._tier_of_path(content)
         itself = self._tier_of_path(folder)
-        # An open folder's own name isn't matched by its "folder/**" rule.
-        if (
-            itself == 2
-            and not self._guarded.match(folder)
-            and not self._owner_only.match(folder)
-        ):
+        # A "folder/**" rule doesn't match the folder's own name, and a rule for one
+        # file doesn't match anything inside it. Go by the one that a rule covers.
+        if itself == 2 and not self._guarded.match(folder):
             itself = inside
+        elif inside == 2 and not self._guarded.match(content):
+            inside = itself
         return max(inside, itself)
 
     def areas_for(self, paths: set[str]) -> list[dict[str, Any]]:
