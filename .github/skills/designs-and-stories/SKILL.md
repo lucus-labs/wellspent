@@ -403,8 +403,9 @@ changes it. That agent then:
 4. Asks the owner to approve it again. A changed feature needs that before you change its
    design. In the design, put new criteria on a story that isn't finished.
 5. Changes any unfinished stories the same way to match. If the design renamed one, change
-   its title too, with `gh issue edit 14 --title`. Then run `file story` with `--apply`
-   again: it adds missing links, and says if one under **Relationships** has to go.
+   its title too, with `gh issue edit 14 --title "[Story] New title"`. Then run
+   `file story` with `--apply` again: it adds missing links, and says if one under
+   **Relationships** has to go.
 6. Runs `sync`.
 
 ## 6. Try a finished story

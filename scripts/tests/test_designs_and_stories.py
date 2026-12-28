@@ -309,6 +309,11 @@ def test_broken_rules_are_named(kind: str, old: str, new: str, problem: str) -> 
     assert problem in problems_with(kind, EXAMPLES[kind].replace(old, new))
 
 
+def test_an_empty_list_of_functional_criteria_is_refused() -> None:
+    draft = re.sub(r"(?m)^- F\d+\. .*$", "", FEATURE)
+    assert "The Functional list is empty" in problems_with("feature", draft)
+
+
 def test_a_story_needs_both_kinds_of_criteria_or_a_reason() -> None:
     start, rest = STORY.split("**Non-functional**\n\n")
     after = rest[rest.index("### Technical design") :]
@@ -551,6 +556,21 @@ def test_a_part_can_take_the_last_criterion_with_one_already_covered(
     github.issues[14] |= {"state": "closed", "state_reason": "completed"}
     session(github).file_draft("story", waits)
     assert [item["number"] for item in github.blocked_by[16]] == [14, 15]
+
+
+def test_a_story_with_one_functional_criterion_can_be_split(github: Fake) -> None:
+    for number in (12, 13):
+        issue = github.issues[number]
+        body = issue["body"].replace(F2, "")
+        issue["body"] = body.replace("F1, F2", "F1").replace("F2, F3", "F3")
+    part = STORY.replace("#13, story 1", "#13, part of story 1").replace(F2, "")
+    first = re.sub(r"(?m)^- N\d+\. .*\n(  .*\n)*", "", part)
+    first = first.replace(
+        "**Non-functional**\n", "**Non-functional**\n\nNone: later.\n"
+    )
+    session(github).file_draft("story", first)
+    session(github).file_draft("story", part.replace("] See", "] Use"))
+    assert [item["number"] for item in github.sub_issues[13]] == [14, 15]
 
 
 def test_a_criterion_added_after_a_story_finished_needs_a_later_one(
@@ -813,6 +833,38 @@ def test_a_fix_linked_to_a_design_keeps_the_owners_label(open_github: Fake) -> N
     session(open_github).sync()
     assert open_github.changes == []
     session(open_github).file_draft("story", opened(STORY))
+
+
+def test_a_list_can_hold_only_code() -> None:
+    draft = DESIGN.replace(f"\n\n{AUTH}\n", f"\n\n- `{AUTH}`\n")
+    assert f"- `{AUTH}`" in draft and problems_with("design", draft) == ""
+    draft = STORY.replace(f"- {AUTH}\n", f"- `{AUTH}`\n")
+    assert f"- `{AUTH}`" in draft and problems_with("story", draft) == ""
+
+
+def test_a_criterion_can_mention_another_on_its_second_line() -> None:
+    draft = FEATURE.replace(
+        "If signing one out fails,", "If signing one out fails\n  (F3),"
+    )
+    assert "(F3)" in draft and problems_with("feature", draft) == ""
+
+
+def test_a_renamed_story_still_counts(
+    open_github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    story = add_open_story(open_github, 14, "factory:ready")
+    story["title"] = story["title"].removeprefix("[Story] ")
+    with pytest.raises(issues.Stop, match="Story 1 is already filed as #14"):
+        session(open_github).file_draft("story", opened(STORY))
+    session(open_github).sync()
+    assert "The design calls this story" in capsys.readouterr().out
+    assert open_github.changes == ["DELETE /issues/14/labels/factory:ready"]
+
+
+def test_an_unreadable_story_is_named(github: Fake) -> None:
+    github.add_story(14)["body"] = "### Design\n\n#13 story 1"
+    with pytest.raises(issues.Stop, match="Fix #14 first: Design must say"):
+        session(github).file_draft("story", SECOND)
 
 
 def test_an_html_heading_in_code_is_only_text() -> None:

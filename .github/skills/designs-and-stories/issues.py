@@ -156,6 +156,10 @@ def sections(body: str | None) -> dict[str, str]:
     }
 
 
+# A line that starts another criterion, with or without its own bullet.
+ANOTHER = r"\s*(?:(?:[-*+\u2022]|\d+[.)])\s+)?[*_]*[FN]\d+[.:)]"
+
+
 def criteria_in(body: str | None) -> tuple[dict[str, str], list[str]]:
     """Read the numbered acceptance criteria, and what's wrong with them."""
     found: dict[str, str] = {}
@@ -177,16 +181,19 @@ def criteria_in(body: str | None) -> tuple[dict[str, str], list[str]]:
             if not item.strip():
                 continue
             match = re.fullmatch(rf"({letter}[1-9]\d*)\. (\S.*)", item, re.DOTALL)
-            if not match or re.search(r"\n\W*[FN]\d+[.:)]", item):
+            if not match or re.search(rf"\n{ANOTHER}", item):
                 problems.append(
                     f"Write each criterion like `- {letter}1. Text`, not "
-                    f"`{one_line(item)[:60]}`. If no non-functional criteria apply, "
-                    "write `None:` and why."
+                    f"`{one_line(item)[:60]}`. Don't start any other line with a "
+                    "criterion's number. If no non-functional criteria apply, write "
+                    "`None:` and why."
                 )
             elif match[1] in found:
                 problems.append(f"{match[1]} is used twice. Give each its own number.")
             else:
                 found[match[1]] = one_line(match[2])
+        if letter == "F" and not text.strip():
+            problems.append("The Functional list is empty.")
     return found, problems
 
 
@@ -353,7 +360,7 @@ def shape_problems(policy: Policy, kind: str, body: str) -> list[str]:
             )
     if re.search(
         rf"^[ \t]*{INSIDE}(=+|-+)[ \t]*$|<h[1-6]\b",
-        re.sub(r"`[^`\n]+`", "", body),
+        re.sub(r"`[^`\n]+`", "code", body),
         re.MULTILINE | re.IGNORECASE,
     ):
         problems.append(
@@ -516,11 +523,6 @@ def design_mismatches(
         if number not in theirs
     ]
     if part:
-        if ours.keys() == theirs.keys():
-            problems.append(
-                f"This has every criterion, so it's `story {story.number}`, not part "
-                "of it."
-            )
         theirs = {number: text for number, text in theirs.items() if number in ours}
         if PREPARES.match(outcome) and not PREPARES.match(story.outcome):
             problems.append("Only a story the design says prepares can just prepare.")
@@ -589,7 +591,11 @@ def by_story(filed: list[Issue]) -> dict[int, list[Issue]]:
     """Group filed stories by their number in the design."""
     found: dict[int, list[Issue]] = {}
     for item in filed:
-        found.setdefault(story_ref(item["body"])[1], []).append(item)
+        try:
+            number = story_ref(item["body"])[1]
+        except Stop as error:
+            raise Stop(f"Fix #{item['number']} first: {error}") from error
+        found.setdefault(number, []).append(item)
     return found
 
 
@@ -609,6 +615,16 @@ def names(issue: Issue) -> set[str]:
 def ids_of(issues: list[Issue]) -> set[int]:
     """Return the IDs. A linked issue can be elsewhere, so numbers aren't enough."""
     return {issue["id"] for issue in issues}
+
+
+def is_story(issue: Issue) -> bool:
+    """Return whether this is a story, even if someone changed how its title starts."""
+    if issue["title"].startswith(prefix("story")):
+        return True
+    try:
+        return bool(story_ref(issue["body"]))
+    except Stop:
+        return False
 
 
 def finished(issue: Issue) -> bool:
@@ -734,11 +750,7 @@ class Issues:
         stop_on(self.feature_problems(text))
         problems = design_mismatches(self.policy, title, body, text, folders_of(design))
 
-        linked = [
-            item
-            for item in self.children(parent)
-            if item["title"].startswith(prefix("story"))
-        ]
+        linked = [item for item in self.children(parent) if is_story(item)]
         others = [item for item in linked if item["title"] != title]
         if sum(item["state"] == "open" for item in others) >= 2:
             problems.append(f"Design #{parent} already has two unfinished stories.")
@@ -754,7 +766,12 @@ class Issues:
             for item in same
             if not (part and story_ref(item["body"])[2])
         ]
-        mine, left = criteria_in(body)[0], left_over(story_from(body, text), same)
+        story, mine = story_from(body, text), criteria_in(body)[0]
+        left = left_over(story, same)
+        if part and not same and not left_over(story, [{"body": body}]):
+            problems.append(
+                f"This has every criterion, so it's `story {number}`, not part of it."
+            )
         if part and not any(item in mine for item in left):
             problems.append(
                 f"The other parts of story {number} already have every criterion in "
@@ -947,7 +964,7 @@ class Issues:
         stories: dict[int, str | None] = {
             id: "It isn't linked to a design the owner filed."
             for id, issue in issues.items()
-            if issue["title"].startswith(prefix("story"))
+            if is_story(issue)
         }
         approved = self.policy.labels["design_approved"]
         for issue in issues.values():
