@@ -27,6 +27,15 @@ function contrast(first, second) {
   return (values[0] + 0.05) / (values[1] + 0.05)
 }
 
+function blend(hex, neutral, opacity) {
+  const lightness = Number(neutral.match(/^oklch\(([\d.]+) 0 0\)$/)[1])
+  const linear = lightness ** 3
+  const channel = Math.round(255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055))
+  return `#${hex.slice(1).match(/../g).map((part) =>
+    Math.round(parseInt(part, 16) * opacity + channel * (1 - opacity)).toString(16).padStart(2, '0'),
+  ).join('')}`
+}
+
 describe('light theme form borders', () => {
   it('contrasts with the page and white card backgrounds', () => {
     expect(token('card')).toBe('oklch(1 0 0)')
@@ -47,7 +56,8 @@ describe('light theme form borders', () => {
       }
       for (const surface of ['background', 'card', 'popover']) {
         expect(contrast(token('input', dark), token(surface, dark))).toBeGreaterThanOrEqual(3)
-        expect(contrast(token('ring', dark), token(surface, dark))).toBeGreaterThanOrEqual(3)
+        expect(contrast(blend(token('ring', dark), token(surface, dark), 0.5), token(surface, dark))).toBeGreaterThanOrEqual(3)
+        expect(contrast(token('input', dark), blend(token('input', dark), token(surface, dark), 0.3))).toBeGreaterThanOrEqual(3)
         expect(contrast(token('primary', dark), token(surface, dark))).toBeGreaterThanOrEqual(4.5)
       }
       expect(contrast(token('primary-foreground', dark), token('primary', dark))).toBeGreaterThanOrEqual(4.5)
