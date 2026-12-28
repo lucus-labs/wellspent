@@ -273,7 +273,8 @@ def upgrade() -> None:
         sa.Column("property_id", UUID, primary_key=True),
         sa.Column("year", sa.SmallInteger(), primary_key=True, autoincrement=False),
         sa.Column("category", sa.Text(), primary_key=True),
-        sa.Column("recurring", sa.Boolean(), nullable=False),
+        # A year's regular and one-time amounts add up; only the regular one carries on.
+        sa.Column("recurring", sa.Boolean(), primary_key=True),
         money("amount"),
         belongs_to("rental_line", "property_id", "property", "CASCADE"),
         sa.CheckConstraint("year BETWEEN 2000 AND 2100", name="ck_rental_line_year"),

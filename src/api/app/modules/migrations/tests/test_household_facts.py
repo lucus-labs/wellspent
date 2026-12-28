@@ -246,12 +246,15 @@ def test_only_expenses_can_be_shared(facts: Database) -> None:
     insert(facts, "cash_flow", {**row, **expense})
 
 
-def test_rental_lines_hold_one_amount_a_year_for_each_category(
+def test_rental_lines_hold_one_regular_and_one_one_time_amount_a_year(
     facts: Database,
 ) -> None:
     line = sample("rental_line")
-    with pytest.raises(errors.UniqueViolation):
-        insert(facts, "rental_line", {**line, "recurring": False})
+    one_time = {**line, "recurring": False}
+    insert(facts, "rental_line", one_time)
+    for repeat in (line, one_time):
+        with pytest.raises(errors.UniqueViolation):
+            insert(facts, "rental_line", {**repeat, "amount": 1})
     insert(facts, "rental_line", {**line, "year": 2027})
     with pytest.raises(errors.CheckViolation) as error:
         insert(facts, "rental_line", {**line, "category": "mortgage_interest"})
