@@ -1,4 +1,6 @@
+import http.client
 import json
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -246,37 +248,111 @@ def test_a_design_must_be_a_sub_issue_of_the_feature_it_names() -> None:
     assert_fails(github, "isn't a sub-issue of it")
 
 
-# One approved design of each kind
+# Other approved designs
 
 
-def test_one_design_of_each_kind_can_be_open_with_any_number_of_features() -> None:
+def folders(*paths: str) -> str:
+    listed = "\n".join(f"- `{path}`" for path in paths)
+    return f"### Feature\n\nNone: it's a fix.\n\n### Folders\n\n{listed}\n"
+
+
+def test_separate_designs_without_a_feature_both_pass_with_no_note() -> None:
+    github = pull_with(changed("README.md"), body="Design: #60")
+    github.add_issue(60, DESIGN, body=folders("README.md"))
+    github.add_issue(61, DESIGN, body=folders("AGENTS.md", ".github/skills/a"))
+    assert_passes(github)
+    assert "#61" not in render(run(github))
+    github.add_pull(30, [changed("AGENTS.md")], body="Design: #61")
+    assert_passes(github)
+    assert "#60" not in render(run(github))
+
+
+def test_designs_with_features_can_be_open_together() -> None:
     github = story()
     github.add_issue(41, FEATURE)
-    github.add_issue(53, DESIGN, body=FIX)
-    assert_passes(github)
-    github.add_pull(30, [changed("deploy/README.md")], body="Design: #53")
-    github.closes[30] = []
+    github.add_issue(60, DESIGN, body=FOR_FEATURE.replace("#40", "#41"))
+    github.add_issue(12, DESIGN, body=FIX)
     assert_passes(github)
 
 
 @pytest.mark.parametrize(
-    ("start", "body", "kind"), [(story, FOR_FEATURE, "with"), (fix, FIX, "without")]
+    ("theirs", "shared"),
+    [
+        (["deploy"], "`deploy`"),
+        (["deploy/tests"], "`deploy/tests`"),
+        (["src/api"], "`src/api/app/modules/auth`"),
+        (["src/api", "deploy", "scripts"], "`deploy`, `src/api/app/modules/auth`"),
+    ],
 )
-def test_two_designs_of_the_same_kind_fail(start: Any, body: str, kind: str) -> None:
-    github = start()
-    # Titles and other labels don't change what the text says.
-    github.add_issue(60, DESIGN, "epic", title="[Story] Other", body=body)
-    assert_fails(github, f"Only one approved design {kind} a feature")
-    assert_fails(github, "#60")
-    github.issues[60]["state"] = "closed"
-    assert_passes(github)
-
-
 @pytest.mark.parametrize("start", [story, fix])
-def test_a_design_of_unclear_kind_counts_as_both(start: Any) -> None:
+def test_shared_paths_are_noted_and_never_block(
+    start: Any, theirs: list[str], shared: str
+) -> None:
     github = start()
+    github.add_issue(60, DESIGN, body=folders(*theirs))
+    assert_passes(github)
+    assert f"Open design #60 also covers {shared}. Check" in render(run(github))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"body": folders("deployment", "src/api/app/modules/authority")},
+        {"state": "closed"},
+        {"labels": []},
+        {"pull_request": {}},
+    ],
+)
+def test_nothing_is_noted_without_an_open_approved_design_that_overlaps(
+    change: dict[str, Any],
+) -> None:
+    github = fix()
+    github.add_issue(60, DESIGN, **{"body": folders("deploy")} | change)
+    assert_passes(github)
+    assert "#60" not in render(run(github))
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_a_design_the_gate_cannot_read_is_noted_and_never_blocks(
+    monkeypatch: pytest.MonkeyPatch, missing: bool
+) -> None:
+    github = fix()
     github.add_issue(60, DESIGN, body="Just do it.")
-    assert_fails(github, "#60")
+    if missing:
+        shown = github.shown
+        monkeypatch.setattr(
+            github, "shown", lambda i: i if i["number"] == 60 else shown(i)
+        )
+    assert_passes(github)
+    assert "Couldn't read the Folders of open design #60" in render(run(github))
+
+
+def test_every_other_design_is_checked_but_not_the_pull_requests_own() -> None:
+    github = fix()
+    github.add_issue(60, DESIGN, body=folders("scripts"))
+    github.add_issue(61, DESIGN, body="Just do it.")
+    github.add_issue(62, DESIGN, body=folders("deploy"))
+    github.add_issue(63, DESIGN, body=folders("deploy/tests"))
+    assert_passes(github)
+    text = render(run(github))
+    assert "Couldn't read the Folders of open design #61" in text
+    assert "Open design #62 also covers" in text
+    assert "Open design #63 also covers" in text
+    assert "Open design #12" not in text
+
+
+def test_failing_to_list_other_designs_never_blocks() -> None:
+    github = fix()
+    github.failing = "/issues?state=open"
+    assert_passes(github)
+    assert "Couldn't check whether other open designs" in render(run(github))
+
+
+def test_another_designs_folders_do_not_count() -> None:
+    github = fix()
+    github.add_issue(60, DESIGN, body=folders("scripts"))
+    github.files[30] = [changed("scripts/build.sh")]
+    assert_fails(github, "aren't in a folder that design #12 lists")
 
 
 # Folders
@@ -635,7 +711,7 @@ def test_a_newer_commit_fails_the_older_check() -> None:
 
 @pytest.mark.parametrize(
     "failing",
-    ["/git/ref/", "/compare/", "/git/trees/", "/events", "/graphql", "labels="],
+    ["/git/ref/", "/compare/", "/git/trees/", "/events", "/graphql"],
 )
 def test_api_errors_fail_the_check(
     failing: str,
@@ -663,6 +739,15 @@ def test_api_errors_fail_the_check(
     github.failing = failing
     assert gate.main() == 1
     assert "Couldn't finish the check" in capsys.readouterr().out
+
+
+def test_an_answer_cut_short_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def cut_short(*_: Any, **__: Any) -> Any:
+        raise http.client.IncompleteRead(b"[")
+
+    monkeypatch.setattr(urllib.request, "urlopen", cut_short)
+    with pytest.raises(gate.GitHubError, match="IncompleteRead"):
+        GitHub("token", REPO, "https://api.invalid").get_all("/issues")
 
 
 def test_missing_edit_data_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:

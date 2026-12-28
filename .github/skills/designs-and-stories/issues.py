@@ -158,6 +158,8 @@ def sections(body: str | None) -> dict[str, str]:
 
 # A line that starts with a criterion's number, whatever marks come before it.
 ANOTHER = r"(?:[ \t]*\d+[.)][ \t]+)?(?:[^\w(\n]|_|\[[xX]\])*[FN]\d+[*_]*[.:)]"
+# After `None:`, one that starts with an N number, even with no punctuation after it.
+UNDER_NONE = r"(?:[^\w\n]|_|\[[xX]\]|\d+[.)])*N\d"
 
 
 def criteria_in(body: str | None) -> tuple[dict[str, str], list[str]]:
@@ -175,7 +177,8 @@ def criteria_in(body: str | None) -> tuple[dict[str, str], list[str]]:
     problems = []
     for letter, text in zip("FN", groups.groups(), strict=True):
         none = letter == "N" and re.match(r"None: *\w", text.strip())
-        if none and not re.search(rf"\n\s*([-*+]|\d+[.)]) |\n{ANOTHER}", text):
+        listed = r"\s*(?:[-*+]|\d+[.)]) "
+        if none and not re.search(rf"\n(?:{listed}|{ANOTHER}|{UNDER_NONE})", text):
             continue
         for item in re.split(r"^- ", f"\n{text.strip()}", flags=re.MULTILINE):
             if not item.strip():
