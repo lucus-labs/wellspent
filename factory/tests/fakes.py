@@ -1,6 +1,7 @@
 """A stand-in for GitHub that answers requests in the shapes the real API uses."""
 
 import re
+from itertools import count
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -11,6 +12,7 @@ OWNER = "lucusc"
 HEAD = "f5842bce316855fe153ab8bf5c26b38c8c03b6a3"
 MAIN = "a" * 40
 MERGE_BASE = "c" * 40
+EVENT_IDS = count(1)
 
 
 def user(login: str) -> dict[str, Any]:
@@ -110,6 +112,7 @@ class FakeGitHub(GitHub):
         name: str, created_at: str, label: str | None = None, actor: str = OWNER
     ) -> dict[str, Any]:
         return {
+            "id": next(EVENT_IDS),
             "event": name,
             "actor": user(actor),
             "created_at": created_at,
@@ -138,6 +141,9 @@ class FakeGitHub(GitHub):
             number = body["variables"]["number"]
             if "closingIssuesReferences" in body["query"]:
                 return self._closing(self.closes.get(number, []))
+            if "parent" in body["query"]:
+                parent = self._parent(number)
+                return {"data": {"repository": {"issue": {"parent": parent}}}}
             edited = self.edited.get(number)
             return {"data": {"repository": {"issue": {"lastEditedAt": edited}}}}
 
@@ -184,6 +190,15 @@ class FakeGitHub(GitHub):
             raise GitHubError(f"{method} {path} returned 404.")
         waits_for = {"total_blocked_by": len(self.blocked_by.get(number, []))}
         return {"issue_dependencies_summary": waits_for} | self.shown(source[number])
+
+    def _parent(self, number: int) -> dict[str, Any] | None:
+        for parent, children in self.sub_issues.items():
+            if number + 1000 in {child["id"] for child in children}:
+                issue = self.issues[parent]
+                labels = issue["labels"]
+                found = {"totalCount": len(labels), "nodes": labels}
+                return {"title": issue["title"], "labels": found}
+        return None
 
     def shown(self, issue: dict[str, Any]) -> dict[str, Any]:
         return {
