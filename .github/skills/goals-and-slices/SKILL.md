@@ -16,7 +16,7 @@ first. If they disagree with this, they win.
 
 | Size | Test | What to do |
 | --- | --- | --- |
-| Issue | One pull request can do all of it | Draft one issue. Use **Feature or task**, or **Tier 2 plan** if it needs guarded files. Stop here. |
+| Issue | One pull request can do all of it | Draft one issue. Use **Feature or task**, or **Tier 2 plan** if it needs guarded files. Give the owner the draft, with any questions in your reply, and stop here. The script files only goals and their slices. |
 | Goal | One outcome, two to four slices, and every table, column and field is used by one of them | Draft one goal |
 | Too big | Anything else, or you can't tell | Say why, list smaller goals in order, and draft only the first |
 
@@ -24,6 +24,9 @@ When it's too big, write each goal as a sentence starting "You can". Put first t
 smallest one that's useful even if the others never happen. It should need the least new
 data and the fewest assumptions. Later goals stay one line each, because what you learn
 from the first will change them.
+
+Drafting a goal means the goal and its `## Slices` list. Write the slice issues after the
+owner approves it.
 
 Words like "manage", "safe", "complete" or "everyone" usually hide several goals. Ask
 what the person would do first, on one screen.
@@ -40,7 +43,8 @@ don't guess from folder names. For each slice, find:
   features. If nothing shares it yet, that change is part of the slice.
 - **Copies:** everywhere a saved amount could also end up, such as logs, error messages,
   backups, exports and test data.
-- **Packaging and CI:** whether a new file is copied into the image, and which checks or
+- **Packaging and CI:** whether a new file is copied into the image, which build and
+  install commands need to know about it, such as the `Makefile`, and which checks or
   tests list files by name.
 
 Check every path against the tiers in [`policy.json`](../../../factory/policy.json). Tier 3
@@ -53,7 +57,9 @@ Use these headings, under 200 words in total:
 - **Outcome:** one sentence starting "You can".
 - **Done when:** things the owner can check by using it.
 - **Folders:** only the guarded paths from your trace, one per line. If there are none,
-  list the open folders.
+  list the open folders. You can list a guarded folder that doesn't exist yet. In your
+  reply, say it's new and name the file or rule that shows it's needed, such as
+  `factory/policy.json`.
 - **Not included:** what someone might expect but won't get.
 - **Ask me about:** decisions only the owner can make, each with what you'd choose. Write
   "Nothing" if there are none.
@@ -78,7 +84,8 @@ The script can't judge these. Answer each one in your reply:
       in the slice that could ship separately?
 - [ ] For each new table, column, field and setting: which slice reads it? Remove the
       ones without an answer.
-- [ ] Does each guarded path come from a file you opened, and is any missing?
+- [ ] Does each guarded path come from a file you opened, and is any missing? Opened means
+      you read it, not only found it in a search.
 - [ ] Could an amount be wrong or misleading? Say what the screen will tell people.
 - [ ] Is every guess labelled as one, or asked under **Ask me about**?
 
