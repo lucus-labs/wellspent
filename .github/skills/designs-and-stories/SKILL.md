@@ -94,7 +94,7 @@ folders, tables, routes and stories.
   add anything the design doesn't cover.
 - **Design** says which story it is, like `#13, story 1`. If a story turns out to have two
   results, file each as `#13, part of story 1`, with its own outcome and a share of the
-  criteria. Together they must have all of them.
+  criteria. Together they must have all of them, and a later story waits for every part.
 
 **Criteria** go in two lists, and numbers never change:
 
@@ -383,10 +383,23 @@ issue. If filing stops partway, fix what it says and run the same command again.
 4. **Run `sync`** after a story merges, a question is answered or an approval changes. Use
    `--remove-only` to only take `factory:ready` off.
 
-Never edit, rename or close an approved feature or design, because that cancels the
-approval. If it's wrong, follow [When something
-changes](../../../AGENTS.md#when-something-changes). Never add an approval label, and never
-add `factory:ready` except through `sync`.
+Editing, renaming or closing a feature or design cancels its approval. Never rename one,
+and never close one before it's finished. Never add an approval label, and never add
+`factory:ready` except through `sync`.
+
+If one is wrong, [When something changes](../../../AGENTS.md#when-something-changes) says who
+changes it. That agent then:
+
+1. Has QA check a design, then shows the owner the whole new text and waits until they
+   agree to it.
+2. Runs `check` on it, then replaces the issue's text. This leaves out the title line:
+
+   ```sh
+   tail -n +2 feature.md | gh issue edit 12 --body-file -
+   ```
+
+3. Asks the owner to approve it again: the feature first, then its design.
+4. Changes any unfinished stories the same way to match, then runs `sync`.
 
 ## 6. Try a finished story
 
@@ -399,8 +412,8 @@ guide](../../../deploy/README.md#authentication-configuration) has the commands:
 the first account. Then:
 
 1. Use a separate Compose project, such as `-p wellspent-try`, in **every** command, so
-   you never touch the owner's own data. If a port or subnet is taken, set the variables
-   that section names.
+   you never touch the owner's own data. If a port or subnet is taken, set `APP_PORT`,
+   `GATEWAY_SUBNET` or the variables that section names.
 2. Open `https://localhost:8443/` and accept the certificate warning. Use the
    browser tools if you have them.
 3. Sign in with made-up details, then do what the outcome says. Reload and sign in again

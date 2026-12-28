@@ -255,6 +255,27 @@ def test_a_draft_needs_its_own_kind_of_title(draft: str) -> None:
         ("feature", "- F2. ", "- ", "Write each criterion like"),
         ("feature", "**Functional**", "Functional", "Acceptance criteria needs"),
         ("feature", "Nothing new.", "<!-- hi --> x", "hidden comments"),
+        (
+            "design",
+            "\n\n### Tech",
+            "\n\nFolders\n---\n\n### Tech",
+            "headings only with",
+        ),
+        ("design", "\n\n### Tech", "\n\n<h3>Folders</h3>\n\n### Tech", "headings only"),
+        ("design", f"\n\n{AUTH}\n", f"\n\n    {AUTH}\n", "no spaces before it"),
+        ("design", f"\n\n{AUTH}\n", f"\n\n{AUTH}\nsrc/_shared_/x\n", "one path on its"),
+        (
+            "design",
+            f"\n\n{AUTH}\n",
+            f"\n\n{AUTH}\nwww.example.com\n",
+            "one path on its",
+        ),
+        (
+            "design",
+            "**Criteria:** F2, F3, F4, N1",
+            "**Criteria:** N1",
+            "needs at least one",
+        ),
         ("design", "#12", "#12 and #15", "Feature must be a number"),
         ("design", f"\n\n{AUTH}\n", f"\n\n{AUTH}\n{WEB}\n", "mixes guarded and open"),
         ("design", f"\n\n{AUTH}\n", f"\n\n{AUTH}\nscripts\n", "No story uses `scrip"),
@@ -290,6 +311,7 @@ def test_a_story_needs_both_kinds_of_criteria_or_a_reason() -> None:
         ("", False),
         ("None\n\n", False),
         ("None: this only changes wording.\n\n", True),
+        ("None: this only changes wording.\n\n- N9. It's fast.\n\n", False),
     ):
         problems = problems_with("story", f"{start}**Non-functional**\n\n{text}{after}")
         assert (problems == "") == passes, text
@@ -480,14 +502,34 @@ def test_a_story_waits_for_what_the_design_says(github: Fake) -> None:
     assert github.changes == []
 
 
-def test_a_story_can_be_split_but_not_filed_twice(github: Fake) -> None:
+def test_a_story_can_be_split_but_not_filed_twice(
+    github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
     part = STORY.replace("#13, story 1", "#13, part of story 1").replace(F1, "")
     session(github).file_draft("story", part.replace("] See", "] Mark"))
+    assert "Story 1 still needs another part for F1." in capsys.readouterr().out
     with pytest.raises(issues.Stop, match="Story 1 is already filed as #14"):
         session(github).file_draft("story", STORY)
+    with pytest.raises(issues.Stop, match="already have every functional criterion"):
+        session(github).file_draft("story", part.replace("] See", "] Mark again"))
     rest = part.replace(F2, F1).replace("Nothing\n", "#14\n")
     session(github).file_draft("story", rest.replace("] See", "] List"))
+    assert "still needs" not in capsys.readouterr().out
     assert [item["number"] for item in github.sub_issues[13]] == [14, 15]
+
+
+def test_a_story_waits_for_every_part_of_an_earlier_one(github: Fake) -> None:
+    done = {"state": "closed", "state_reason": "completed"}
+    part = STORY.replace("#13, story 1", "#13, part of story 1")
+    github.add_story(14, draft=part.replace(F1, ""), **done)
+    with pytest.raises(issues.Stop, match="Story 1 still needs another part for F1"):
+        session(github).file_draft("story", SECOND)
+    github.add_story(15, draft=part.replace(F2, ""))
+    with pytest.raises(issues.Stop, match="must also wait for #15, part of 1"):
+        session(github).file_draft("story", SECOND)
+    assert github.changes == []
+    session(github).file_draft("story", SECOND.replace("#14", "#14, #15"))
+    assert [item["number"] for item in github.blocked_by[16]] == [14, 15]
 
 
 def test_a_third_unfinished_story_is_refused(github: Fake) -> None:
@@ -548,7 +590,6 @@ def test_a_feature_goes_under_an_open_epic_the_owner_filed(github: Fake) -> None
     ("changes", "problem"),
     [
         ({"pull_request": {}}, "#14 has this title but is a pull request"),
-        ({"user": user("someone")}, "#14 has this title but the owner didn't write it"),
         ({"body": "Something else"}, "#14 has this title but different text"),
     ],
 )
@@ -558,6 +599,23 @@ def test_only_the_owners_own_matching_issue_is_resumed(
     github.add_draft(14, "story", STORY)
     github.issues[14] |= changes
     with pytest.raises(issues.Stop, match=problem):
+        session(github).file_draft("story", STORY)
+    assert github.changes == []
+
+
+def test_an_issue_someone_else_wrote_is_ignored(github: Fake) -> None:
+    github.add_draft(14, "story", STORY)
+    github.issues[14]["user"] = user("someone")
+    session(github).file_draft("story", STORY)
+    assert github.sub_issues[13] == [github.issues[15]]
+
+
+def test_a_design_cant_skip_a_criterion_its_feature_wrote_badly(github: Fake) -> None:
+    feature = github.issues[12]
+    feature["body"] = feature["body"].replace("- F2. ", "- F2: ")
+    with pytest.raises(issues.Stop, match="In the feature: Write each criterion"):
+        session(github).file_draft("design", DESIGN)
+    with pytest.raises(issues.Stop, match="In the feature: Write each criterion"):
         session(github).file_draft("story", STORY)
     assert github.changes == []
 
@@ -615,8 +673,8 @@ def test_ready_is_added_when_nothing_is_in_the_way(open_github: Fake) -> None:
     [
         ({"locked": False}, "locked issue the owner filed"),
         ({"user": user("someone")}, "locked issue the owner filed"),
-        ({"body": f"### Folders\n{AUTH}"}, "only in open folders"),
-        ({"body": "No folders."}, "only in open folders"),
+        ({"body": "No folders."}, "doesn't match its design"),
+        ({"title": "[Story] Something else"}, "The design calls this story"),
         ({"labels": [{"name": "factory:needs-owner"}]}, "question for the owner"),
     ],
 )
@@ -645,6 +703,44 @@ def test_ready_waits_until_the_earlier_story_is_finished(
     ]
     session(open_github).sync()
     assert "factory:ready" not in open_github.labels(15)
+
+
+def test_a_story_that_needs_guarded_folders_is_never_ready(
+    github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.add_story(14, "factory:ready")
+    session(github).sync()
+    assert "only in open folders" in capsys.readouterr().out
+    assert github.changes == ["DELETE /issues/14/labels/factory:ready"]
+
+
+def test_a_partly_filed_story_isnt_ready(
+    open_github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    done = {"state": "closed", "state_reason": "completed"}
+    add_open_story(open_github, 14, **done)
+    open_github.failing = "/dependencies/blocked_by"
+    with pytest.raises(issues.Stop, match="#15 isn't finished"):
+        session(open_github).file_draft("story", opened(SECOND))
+    open_github.failing = None
+    assert open_github.sub_issues[13] == [open_github.issues[14]]
+    # Even if it was linked by hand.
+    open_github.sub_issues[13].append(open_github.issues[15])
+    session(open_github).sync()
+    assert "names a story it isn't linked to" in capsys.readouterr().out
+    assert open_github.labels(15) == set()
+    session(open_github).file_draft("story", opened(SECOND))
+    session(open_github).sync()
+    assert open_github.labels(15) == {"factory:ready"}
+
+
+def test_ready_comes_off_when_the_approved_design_changed(open_github: Fake) -> None:
+    add_open_story(open_github, 14, "factory:ready")
+    for number in (12, 13):
+        issue = open_github.issues[number]
+        issue["body"] = issue["body"].replace("newest first", "oldest first")
+    session(open_github).sync(remove_only=True)
+    assert open_github.changes == ["DELETE /issues/14/labels/factory:ready"]
 
 
 def test_ready_waits_until_the_factory_guide_allows_it(open_github: Fake) -> None:
