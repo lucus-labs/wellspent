@@ -24,3 +24,10 @@ def test_compose_supports_config_and_secret_file_settings() -> None:
         "PUBLIC_BASE_URL",
     ):
         assert name in compose
+
+
+def test_database_errors_leave_out_the_values_that_failed() -> None:
+    compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
+    database = compose.split("\n  db:\n")[1].split("\n  migrate:\n")[0]
+    settings = [line.strip() for line in database.splitlines()]
+    assert 'command: ["postgres", "-c", "log_error_verbosity=terse"]' in settings

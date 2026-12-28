@@ -290,5 +290,9 @@ never log credentials, session tokens or financial request values.
 The API logs sign-in, throttling, linking and administrator actions to its
 container log using account IDs, never usernames, credentials or tokens.
 
+The Compose database runs with `log_error_verbosity=terse`, so a failed save
+doesn't write names or birth dates to its log. If you use your own PostgreSQL
+server, set the same option there.
+
 **Security:** Compose database credentials are development defaults. HTTPS
 alone does not make this stack safe to expose publicly.

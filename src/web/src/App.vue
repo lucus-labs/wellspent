@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { screens } from '@/features'
@@ -34,7 +34,35 @@ const navigation = computed(() => [
 ])
 const featureScreen = computed(() => screens.find((screen) => screen.id === view.value))
 
+// Once per sign-in, open the first screen that asks for it. The API refuses every
+// screen's requests until a temporary password is changed, so wait for that.
+const openingScreen = shallowRef(false)
+const readySession = computed(() =>
+  loading.value || authBusy.value || mustChangePassword.value ? null : session.value)
+let checkedSession = null
+
+watch(readySession, async (current) => {
+  if (!current || current === checkedSession) return
+  checkedSession = current
+  openingScreen.value = true
+  let screenToOpen
+  try {
+    for (const screen of screens) {
+      if (await screen.opensItself?.()) {
+        screenToOpen = screen
+        break
+      }
+    }
+  } catch (error) {
+    if (session.value === current) auth.handleSessionError(error)
+  }
+  if (session.value !== current) return
+  if (openingScreen.value && screenToOpen) view.value = screenToOpen.id
+  openingScreen.value = false
+})
+
 async function selectView(id) {
+  openingScreen.value = false
   view.value = id
   if (id === 'admin') await admin.loadAdminData()
 }
@@ -79,8 +107,9 @@ async function selectView(id) {
           @select="selectView"
         />
       </div>
+      <p v-if="openingScreen" class="mt-8 text-muted-foreground" role="status">Loading…</p>
       <AccountView
-        v-if="view === 'account'"
+        v-else-if="view === 'account'"
         :config="config"
         :busy="busy"
         :must-change-password="mustChangePassword"

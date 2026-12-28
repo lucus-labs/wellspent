@@ -15,6 +15,8 @@ vi.mock('./modules/auth/authClient.js', () => ({
 const administrator = { id: 'admin', username: 'admin', is_admin: true, active: true, identities: [] }
 const member = { id: 'member', username: 'member', is_admin: false, active: true, identities: [] }
 
+const realScreens = [...screens]
+
 function button(wrapper, text) {
   const found = wrapper.findAll('button').find((item) => item.text().trim() === text)
   expect(found, `button ${text}`).toBeDefined()
@@ -22,6 +24,7 @@ function button(wrapper, text) {
 }
 
 beforeEach(() => {
+  screens.length = 0
   getJson.mockImplementation(async (path) => {
     if (path === 'api/auth/config') return { local: true, oidc: true }
     if (path === 'api/auth/session') return { user: administrator, csrf_token: 'csrf-token' }
@@ -33,7 +36,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  screens.length = 0
+  screens.splice(0, screens.length, ...realScreens)
   vi.clearAllMocks()
 })
 
@@ -179,5 +182,84 @@ it('shows a listed feature screen and returns to sign-in when it finds an expire
   await button(wrapper, 'Load csrf-token').trigger('click')
   expect(wrapper.text()).toContain('Your session has expired.')
   expect(wrapper.get('input[name="username"]').exists()).toBe(true)
+  wrapper.unmount()
+})
+
+function signedInWith(readSetup, user = member) {
+  screens.push(...realScreens)
+  getJson.mockImplementation(async (path) => {
+    if (path === 'api/auth/config') return { local: true, oidc: false }
+    if (path === 'api/auth/session') return { user, csrf_token: 'csrf-token' }
+    if (path === 'api/setup') return readSetup()
+    throw new Error(`Unexpected request: ${path}`)
+  })
+}
+
+const newSetup = { step: 'about_you', name: null, birth_date: null, age: null }
+const finishedSetup = { step: 'done', name: 'Robin Example', birth_date: '1985-03-14', age: 41 }
+
+it('opens setup by itself until it is finished', async () => {
+  signedInWith(() => newSetup)
+  const wrapper = mount(App)
+  await flushPromises()
+  expect(wrapper.get('h2').text()).toBe('About you')
+  expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Setup')
+  wrapper.unmount()
+})
+
+it('stays on the account once setup is finished, with the summary in the navigation', async () => {
+  signedInWith(() => finishedSetup)
+  const wrapper = mount(App)
+  await flushPromises()
+  expect(wrapper.text()).toContain('Change password')
+  await button(wrapper, 'Setup').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Robin Example')
+  wrapper.unmount()
+})
+
+it('opens setup only after a temporary password is changed', async () => {
+  let user = { ...member, must_change_password: true }
+  const readSetup = vi.fn(() => newSetup)
+  signedInWith(readSetup)
+  getCsrfToken.mockResolvedValue('login-token')
+  const answer = getJson.getMockImplementation()
+  getJson.mockImplementation(async (path) =>
+    path === 'api/auth/session' ? { user, csrf_token: 'csrf-token' } : answer(path))
+  const wrapper = mount(App)
+  await flushPromises()
+  expect(readSetup).not.toHaveBeenCalled()
+  expect(wrapper.text()).not.toContain('About you')
+
+  for (const input of wrapper.findAll('input[type="password"]')) await input.setValue('a-new-long-password')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  user = member
+  await wrapper.get('input[name="username"]').setValue('member')
+  await wrapper.get('input[name="password"]').setValue('a-new-long-password')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('h2').text()).toBe('About you')
+  wrapper.unmount()
+})
+
+it('does not move someone who chose a screen before setup was checked', async () => {
+  let answer
+  signedInWith(() => new Promise((resolve) => { answer = resolve }))
+  const wrapper = mount(App)
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('Change password')
+  await button(wrapper, 'Account').trigger('click')
+  answer(newSetup)
+  await flushPromises()
+  expect(wrapper.text()).toContain('Change password')
+  wrapper.unmount()
+})
+
+it('still shows the account if setup cannot be checked', async () => {
+  signedInWith(() => { throw Object.assign(new Error('Unavailable'), { status: 503 }) })
+  const wrapper = mount(App)
+  await flushPromises()
+  expect(wrapper.text()).toContain('Change password')
   wrapper.unmount()
 })

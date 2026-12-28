@@ -8,7 +8,7 @@ INTENDED_CHANGES.
 import os
 from collections import defaultdict
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
@@ -127,6 +127,17 @@ SAMPLES: dict[str, list[tuple[str, Row]]] = {
                 "requester_id": MEMBER,
                 "claimed_name": "Sample Member",
                 "claimed_email": "member@example.test",
+            },
+        ),
+    ],
+    "005_household_setup": [
+        (
+            "household_setup",
+            {
+                "household_id": HOUSEHOLD,
+                "step": "summary",
+                "name": "Sample Person",
+                "birth_date": date(1984, 2, 29),
             },
         ),
     ],
