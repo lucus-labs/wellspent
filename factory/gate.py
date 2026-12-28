@@ -56,15 +56,6 @@ def design_numbers(body: str | None) -> set[int]:
     return numbers_after("design:", body)
 
 
-# Temporary, with plan_approval_problem below. The gate doesn't accept plans any more,
-# but the goals-and-slices skill and its tests use these until they're replaced.
-PLAN_LABEL = "factory:plan-approved"
-
-
-def plan_numbers(body: str | None) -> set[int]:
-    return numbers_after("plan:", body)
-
-
 def files_at(github: GitHub, commit: str) -> dict[str, tuple[str, str]]:
     """Return the mode and content hash of every file in a commit."""
     tree = github.get(f"/git/trees/{commit}?recursive=1")
@@ -176,17 +167,6 @@ def approval(
             f"Read it again, then remove and reapply `{label}`."
         )
     return approved_at, edited_at
-
-
-def plan_approval_problem(
-    github: GitHub, policy: Policy, plan: dict[str, Any]
-) -> str | None:
-    """Temporary: see PLAN_LABEL."""
-    try:
-        approval(github, policy, plan, "plan", PLAN_LABEL)
-    except NotApproved as error:
-        return str(error)
-    return None
 
 
 def check_approval(

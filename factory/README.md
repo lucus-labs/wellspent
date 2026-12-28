@@ -51,7 +51,7 @@ labels.
 
 ## Get a Tier 2 change approved
 
-1. Open an issue for the design from the owner's account, with these two headings:
+1. Open an issue for the design from the owner's account, including these two headings:
 
    ```markdown
    ### Feature
@@ -189,9 +189,10 @@ This catches mistakes. It won't stop code written to hide what it does.
 
 ## UX review
 
-The issue forms, and any pull request template, ask whether a change affects wording
-about money, navigation, new required fields, or actions that delete or can't be undone.
-If it does, a person looks at the screens before merging. The gate doesn't check this.
+The design, story and fix forms, and the pull request template, ask whether a change
+affects wording about money, navigation, new required fields, or actions that delete or
+can't be undone. If it does, a person looks at the screens before merging. The gate
+doesn't check this.
 
 ## Choose work for an agent
 
@@ -219,16 +220,21 @@ policy.
 
 The script adds `factory:ready` only through `sync --apply`, and only when:
 
-- the owner's approval of the story's design still stands, and of the design's feature
-- the story's **Folders** are all Tier 0 or 1
-- every story it waits for is finished
-- it's open and locked, and hasn't started
-- it has no open question for the owner
+- the story is a sub-issue of a design that has a feature, and the gate would accept the
+  owner's approval of both
+- the design and story both pass the script's `check`, and the design's criteria still
+  match the feature's
+- the story names that design, and has the title, outcome and criteria the design gives it
+  (one part of a split story has its own title and outcome, and a share of the criteria)
+- its **Folders** are all Tier 0 or 1, and inside the ones the design gives it
+- its **Waits for** names exactly the stories the design says, including every part of a
+  split one, and those have all the criteria the design gives them
+- each story under **Waits for** is also linked on GitHub, and every issue linked that way
+  is closed as completed
+- it was filed from the owner's account, and is open and locked
+- it hasn't started: nobody is assigned, and no open pull request says it closes it
+- it doesn't have `factory:needs-owner`
 - the factory isn't paused
-
-Until the `designs-and-stories` skill is added, the `goals-and-slices` skill's script
-does this job for the slices of a goal with `factory:plan-approved`. That label no
-longer approves guarded pull requests.
 
 To run the picker, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. Run it from one place
 at a time.
@@ -239,9 +245,11 @@ at a time.
   changes them. They should require a pull request, **Factory result**, every check in
   `required_checks`, and branches to be up to date before merging.
 - **A changed design or feature can leave an old result showing.**
-  `factory-recheck.yml` runs the gate again after a Tier 3 approval, but it doesn't know
-  the design and feature labels yet. Until it does, edit the pull request description to
-  run the gate again. GitHub can't run a check again after 30 days, so do the same then.
+  `factory-recheck.yml` runs the gate again when an approved one is edited, closed or
+  reopened, or an approval label is added or removed. Until that finishes, or if it
+  fails, the old result still shows. It doesn't run when a design is unlinked from its
+  feature, and GitHub can't run a check again after 30 days. In those cases, edit the pull
+  request description to run the gate again.
 - **Changing a story doesn't recheck its pull request.** Neither does linking an issue
   in the sidebar. Before merging, check what the pull request closes. To run the gate
   again, edit the pull request description.
