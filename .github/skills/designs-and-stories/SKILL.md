@@ -403,19 +403,24 @@ Preview `sync`, and act on the approval only if it says `#12: approval stands`, 
 issue's number. If the preview stops with an error or says the factory is paused, wait.
 
 If it says the approval doesn't stand, it gives the reason. GitHub can be briefly out of
-date, so wait a minute and preview again. If the reason is still there, fix what it names:
+date, so wait a minute and preview again. If the reason is still there, fix what it names.
+For a design, that can be its feature:
 
+- **The feature is closed:** approving can't help. If the owner decided against it, close
+  the design too. If not, ask them what they want.
 - **Never approved:** ask the owner to approve it.
-- **Edited, renamed, closed or reopened since, labelled by someone else, or approved in the
-  wrong order:** ask the owner to take the approval label off, then add it back. If the
-  feature needs that too, it goes first.
+- **Edited, renamed or reopened since, labelled by someone else, or approved in the wrong
+  order:** ask the owner to take the approval label off, then add it back.
 - **Text the gate can't read:** [change it](#change-a-feature-design-or-story) first.
-- **Not linked to its feature:** run `file design` again with the same draft and `--apply`.
-  The owner doesn't need to approve it again.
+- **Not linked to its feature:** run `file design` again with the same draft and `--apply`,
+  then `sync --apply`. The owner doesn't need to approve it again.
 
-If it doesn't list your issue, approving it can't help. It's closed, someone else filed it,
-or its title doesn't start with `[Feature]` or `[Design]`. For someone else's idea, draft a
-new one with the owner.
+When a feature needs approving, any design under it that already has its label needs that
+taken off and added back afterwards. Ask the owner for both in one message.
+
+If the preview doesn't list your issue, approving it can't help. It's closed, someone else
+filed it, or its title doesn't start with `[Feature]` or `[Design]`. If someone else filed
+it, or the feature a design names, draft a new one with the owner.
 
 `file story` also checks both approvals, and refuses a story if either one doesn't stand.
 

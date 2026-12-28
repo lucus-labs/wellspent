@@ -132,9 +132,9 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every criterion is met, then closes the design and the feature. The owner closes the epic. |
 
 Work with no feature has only steps 6 to 8. The Project that needs it starts it, unless its
-**[Fix]** has `factory:ready` and waits for the daily picker. A design with no feature
-still works if the owner has approved it: build all of it in one pull request, and its
-Project does step 9.
+**[Fix]** uses only open folders and has `factory:ready`, so the daily picker takes it. A
+design with no feature still works if the owner has approved it: build all of it in one
+pull request, and its Project does step 9.
 
 The Wellspent implementation Project runs the daily picker, which starts work that uses
 only open folders. The same Project starts guarded stories itself. Nothing else starts a
