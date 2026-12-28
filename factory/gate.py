@@ -217,29 +217,48 @@ def check_feature(
 def active_design_problem(
     github: GitHub, policy: Policy, number: int, *, has_feature: bool
 ) -> str | None:
-    """Return why a design can't be used with the others that are open and approved."""
+    """Temporary: always None, because any number of approved designs can be open.
+
+    Remove this once the designs-and-stories skill stops calling it.
+    """
+    return None
+
+
+def overlap_notes(
+    github: GitHub, policy: Policy, number: int, folders: list[str]
+) -> list[str]:
+    """Return a note for each other approved design that may change the same paths.
+
+    These only help the reader, so nothing here can fail the check.
+    """
     label = policy.labels["design_approved"]
-    same = []
-    for issue in github.get_all(f"/issues?state=open&labels={label}"):
-        if "pull_request" in issue:
+    try:
+        designs = github.get_all(f"/issues?state=open&labels={label}")
+    except GitHubError:
+        return ["Couldn't check whether other open designs list the same paths."]
+    notes = []
+    for design in designs:
+        other = design["number"]
+        if other == number or "pull_request" in design:
             continue
         try:
-            is_same = (feature_of(issue) is not None) == has_feature
-        except Unclear:
-            # It might be the same kind, so it counts.
-            is_same = True
-        if is_same:
-            same.append(issue["number"])
-    if number not in same:
-        raise GitHubError(f"GitHub's list of approved designs doesn't match #{number}.")
-    if same == [number]:
-        return None
-    return (
-        f"Only one approved design {'with' if has_feature else 'without'} a feature "
-        "can be open at a time. Open now: "
-        f"{', '.join(f'#{item}' for item in sorted(same))}. Close the others or remove "
-        f"their `{label}` label."
-    )
+            theirs = folders_of(design)
+        except (Unclear, GitHubError):
+            notes.append(
+                f"Couldn't read the Folders of open design #{other}, so check whether "
+                "it changes the same paths."
+            )
+            continue
+        # When one folder is inside another, the inner one is what they share.
+        shared = {a for a in folders for b in theirs if is_under(a, b)} | {
+            b for a in folders for b in theirs if is_under(b, a)
+        }
+        if shared:
+            notes.append(
+                f"Open design #{other} also covers {quote_paths(sorted(shared))}. "
+                "Check that their changes work together."
+            )
+    return notes
 
 
 def check_design(
@@ -275,12 +294,8 @@ def check_design(
         )
         return
 
-    if problem := active_design_problem(
-        github, policy, number, has_feature=feature is not None
-    ):
-        report.problems.append(problem)
-        return
     report.notes.append(f"Design #{number} covers: {quote_paths(folders)}")
+    report.notes += overlap_notes(github, policy, number, folders)
 
     commits = github.commit_texts(main_sha(github), pull["head"]["sha"])
     if feature is not None:
