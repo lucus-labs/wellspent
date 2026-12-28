@@ -3,8 +3,8 @@
 This page explains how to build, test and change wellspent. To start the app or set up a
 reverse proxy, see [Deployment](../deploy/README.md).
 
-Before you change anything, see [Choose a path](../AGENTS.md#choose-a-path). It says which
-changes need the owner's approval first.
+Before you change anything, see [How work flows](../AGENTS.md#how-work-flows). It explains
+the steps for each kind of change, and what the project's owner has to approve.
 
 ## Tools
 
@@ -64,8 +64,10 @@ docker stop wellspent-test-db
 ```
 
 These start an empty database, wait until it's ready, run the tests, then delete it. The
-database has no password, so its port is open only to your own computer. Before Docker 28,
-others on your local network could still reach it, so use 28 or later.
+database has no password, so its port is open only to your own computer. Before Docker
+Engine 28, others on your local network could still reach it, so use 28 or later. Docker
+Desktop has its own version number, so run `docker version` and look for the Engine
+version under Server.
 
 You can use another PostgreSQL database instead. Choose one you don't mind losing, with a
 user that can create schemas.
@@ -124,9 +126,9 @@ again.
 
 The web app (`src/web/src/`) and the API (`src/api/app/`) each have these two folders:
 
-- `modules/` has guarded code, which can change only with an approved design. The
-  [factory guide](../factory/README.md) explains how that works. In both apps this includes
-  sign-in. In the API it also includes database access and migrations.
+- `modules/` has guarded code. The [factory guide](../factory/README.md) explains what that
+  means and which changes need approval. In both apps this includes sign-in. In the API it
+  also includes database access and migrations.
 - `features/` has a separate folder for each feature.
 
 To add a feature, create its folder and add it to a list. Screens go in the list in
