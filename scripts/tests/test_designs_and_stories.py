@@ -344,6 +344,7 @@ def test_a_story_needs_both_kinds_of_criteria_or_a_reason() -> None:
         "_N9_ It's fast.",
         "(N9) It's fast.",
         "> N9 It's fast.",
+        "> 1. N9 It's fast.",
         "| N9 | It's fast. |",
     ],
 )

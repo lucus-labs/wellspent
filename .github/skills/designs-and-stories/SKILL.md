@@ -413,11 +413,14 @@ changes it. That agent then:
 4. Asks the owner to approve it again. A changed feature needs that before you change its
    design. Its design then needs approving again too, even if the design's text stays the
    same. In the design, put new criteria on a story that isn't finished.
-5. Changes any unfinished stories to match. For each one, run `check story`, then the
-   command in step 3. Don't preview before that, because the script treats a renamed story
-   as another one until its issue changes. Then preview `file story`, and wait as in step 3
-   if it shows a new issue or a problem. Once it doesn't, add `--apply`: it adds missing
-   links, and says if one under **Relationships** has to go.
+5. Changes any unfinished stories to match, once the owner has approved the design again.
+   For each one, run `check story`, then the command in step 3. Don't preview before that,
+   because the script treats a renamed story as another one until its issue changes.
+
+   Then preview `file story`. If it shows a new issue or a problem, wait a minute and
+   preview again. If a problem is still there, fix what it names and start this step again.
+   Once there's no new issue or problem, add `--apply`: it adds missing links, and says if
+   one under **Relationships** has to go.
 6. Runs `sync`.
 
 ## 6. Try a finished story

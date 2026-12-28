@@ -159,7 +159,7 @@ def sections(body: str | None) -> dict[str, str]:
 # A line that starts with a criterion's number, whatever marks come before it.
 ANOTHER = r"(?:[ \t]*\d+[.)][ \t]+)?(?:[^\w(\n]|_|\[[xX]\])*[FN]\d+[*_]*[.:)]"
 # After `None:`, one that starts with an N number, even with no punctuation after it.
-UNDER_NONE = r"(?:[^\w\n]|_|\[[xX]\])*N\d"
+UNDER_NONE = r"(?:[^\w\n]|_|\[[xX]\]|\d+[.)])*N\d"
 
 
 def criteria_in(body: str | None) -> tuple[dict[str, str], list[str]]:
