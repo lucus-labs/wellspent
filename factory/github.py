@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
@@ -50,7 +51,7 @@ class GitHub:
             return json.loads(content) if content else None
         except urllib.error.HTTPError as error:
             raise GitHubError(f"{method} {path} returned {error.code}.") from error
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, http.client.HTTPException) as error:
             # The error's text can include the token or the whole answer.
             name = type(error).__name__
             raise GitHubError(f"{method} {path} failed: {name}.") from None

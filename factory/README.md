@@ -77,9 +77,13 @@ The pull request can change only guarded files inside the design's **Folders**, 
 Tier 0 or 1 files. If it needs another guarded file, move that file out, or have the
 owner add it to the design and approve it again.
 
-One approved design with a feature and one without can be open at the same time, but not
-two of either. Close each when its work is finished. Any number of features can be
-approved.
+Any number of approved features and designs can be open at once. Close each when its work
+is finished, because its approval counts until then.
+
+If another open design with the `factory:design-approved` label lists the same path, or
+one inside the other, the gate's report names that design and the shared paths. The note
+never blocks the merge. Check that the two designs' changes work together. It compares only
+the designs' **Folders**, so it misses Tier 0 or 1 files they don't list.
 
 Editing, renaming, closing or reopening an approved feature or design cancels its
 approval. Ticking a checkbox in it counts as an edit, but comments don't. To approve it
@@ -256,6 +260,9 @@ at a time.
 - **Anyone who can edit issues can change which stories a design has, and their order.**
   Those are links on GitHub, not part of the text the owner approved.
 - **The gate doesn't limit a design without a feature to one pull request.**
+- **The gate doesn't stop two approved designs for the same feature.** Stories wait only
+  for the ones linked to them, so both designs could build the same thing. When a new
+  design replaces another, close the old one.
 - **The gate can't tell that a Tier 0 or 1 pull request is for a story** unless it has a
   `Design:` line.
 - **Changing the policy doesn't recheck open pull requests.** Edit their descriptions.
