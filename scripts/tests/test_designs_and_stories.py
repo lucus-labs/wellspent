@@ -323,6 +323,7 @@ def test_a_story_needs_both_kinds_of_criteria_or_a_reason() -> None:
         ("None: this only changes wording.\n\n", True),
         ("None: this only changes wording.\n\n- N9. It's fast.\n\n", False),
         ("None: this only changes wording.\nN9. It's fast.\n\n", False),
+        ("None: this only changes the wording\n(F3) asks for.\n\n", True),
         ("- N9. It's fast.\n  N8. It's small.\n\n", False),
     ):
         problems = problems_with("story", f"{start}**Non-functional**\n\n{text}{after}")
@@ -570,6 +571,10 @@ def test_a_story_with_one_functional_criterion_can_be_split(github: Fake) -> Non
     )
     session(github).file_draft("story", first)
     session(github).file_draft("story", part.replace("] See", "] Use"))
+    # Filing the first part again changes nothing.
+    changes = list(github.changes)
+    session(github).file_draft("story", first)
+    assert github.changes == changes
     assert [item["number"] for item in github.sub_issues[13]] == [14, 15]
 
 
@@ -840,6 +845,16 @@ def test_a_list_can_hold_only_code() -> None:
     assert f"- `{AUTH}`" in draft and problems_with("design", draft) == ""
     draft = STORY.replace(f"- {AUTH}\n", f"- `{AUTH}`\n")
     assert f"- `{AUTH}`" in draft and problems_with("story", draft) == ""
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["> F5. New.", "  - [ ] F5. New.", "  - [x] F5. New.", "**F5**. New.", "F5) New."],
+)
+def test_a_criterion_cant_hide_in_another(line: str) -> None:
+    last = re.findall(r"(?m)^- F\d+\. .*$", FEATURE)[-1]
+    draft = FEATURE.replace(last, f"{last}\n{line}")
+    assert "Write each criterion like" in problems_with("feature", draft)
 
 
 def test_a_criterion_can_mention_another_on_its_second_line() -> None:

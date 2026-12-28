@@ -156,8 +156,8 @@ def sections(body: str | None) -> dict[str, str]:
     }
 
 
-# A line that starts another criterion, with or without its own bullet.
-ANOTHER = r"\s*(?:(?:[-*+\u2022]|\d+[.)])\s+)?[*_]*[FN]\d+[.:)]"
+# A line that starts with a criterion's number, whatever marks come before it.
+ANOTHER = r"(?:[ \t]*\d+[.)][ \t]+)?(?:[^\w(\n]|_|\[[xX]\])*[FN]\d+[*_]*[.:)]"
 
 
 def criteria_in(body: str | None) -> tuple[dict[str, str], list[str]]:
@@ -175,7 +175,7 @@ def criteria_in(body: str | None) -> tuple[dict[str, str], list[str]]:
     problems = []
     for letter, text in zip("FN", groups.groups(), strict=True):
         none = letter == "N" and re.match(r"None: *\w", text.strip())
-        if none and not re.search(r"\n\s*([-*+]|\d+[.)]) |\n\W*[FN]\d", text):
+        if none and not re.search(rf"\n\s*([-*+]|\d+[.)]) |\n{ANOTHER}", text):
             continue
         for item in re.split(r"^- ", f"\n{text.strip()}", flags=re.MULTILINE):
             if not item.strip():
@@ -772,7 +772,10 @@ class Issues:
             problems.append(
                 f"This has every criterion, so it's `story {number}`, not part of it."
             )
-        if part and not any(item in mine for item in left):
+        rerun = any(
+            item["title"] == title and item["state"] == "open" for item in linked
+        )
+        if part and not rerun and not any(item in mine for item in left):
             problems.append(
                 f"The other parts of story {number} already have every criterion in "
                 "this one."
