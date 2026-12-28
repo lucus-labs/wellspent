@@ -1,5 +1,7 @@
 import re
+import shutil
 import sqlite3
+import subprocess
 import tomllib
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -12,6 +14,8 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from app.main import create_app
 from fastapi.testclient import TestClient
+
+from factory.gate import plan_numbers
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -159,7 +163,6 @@ def test_deployment_migrates_to_the_latest_revision() -> None:
 
 def test_engine_has_no_web_or_database_imports() -> None:
     import ast
-    import subprocess
     import sys
 
     forbidden = {
@@ -201,3 +204,53 @@ def test_issue_forms_have_the_folders_field_the_factory_reads() -> None:
         form = yaml.safe_load((ROOT / ".github/ISSUE_TEMPLATE" / name).read_text())
         fields = {item["attributes"].get("label"): item for item in form["body"]}
         assert fields["Folders"]["validations"]["required"], name
+
+
+def test_pull_request_template_asks_the_same_ux_question_as_the_forms() -> None:
+    template = (ROOT / ".github/pull_request_template.md").read_text()
+    choices = re.findall(r"^- \[ \] (.+)$", template, re.MULTILINE)
+    for name in ("feature_or_task.yml", "tier2_plan.yml"):
+        form = yaml.safe_load((ROOT / ".github/ISSUE_TEMPLATE" / name).read_text())
+        fields = {item["attributes"].get("label"): item for item in form["body"]}
+        assert fields["UX review"]["attributes"]["options"] == choices, name
+
+
+def test_pull_request_template_links_a_plan_only_when_someone_adds_one() -> None:
+    template = (ROOT / ".github/pull_request_template.md").read_text()
+    # The picker looks for issue numbers even in hidden comments.
+    assert not re.search(r"#\d", template)
+    assert plan_numbers(template) == set()
+    filled_in = template.replace("## UX review", "Plan: #12\n\n## UX review")
+    assert plan_numbers(filled_in) == {12}
+
+
+@pytest.mark.parametrize(
+    ("version", "warnings"), [("v24.3.0", 2), ("v26.1.0", 0), ("v2.6.0", 2)]
+)
+def test_build_warns_about_the_wrong_node_version(
+    tmp_path: Path, version: str, warnings: int
+) -> None:
+    # Every tool is a stand-in, so only the script itself runs.
+    tools = tmp_path / "bin"
+    for folder in (tools, tmp_path / ".venv/bin", tmp_path / "src/web"):
+        folder.mkdir(parents=True)
+    for tool in ("bin/npm", "bin/docker", "bin/node") + tuple(
+        f".venv/bin/{name}" for name in ("python", "ruff", "mypy")
+    ):
+        (tmp_path / tool).write_text(f"#!/bin/sh\necho {version}\n")
+        (tmp_path / tool).chmod(0o755)
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(ROOT / "scripts/build.sh", tmp_path / "scripts")
+    (tmp_path / ".nvmrc").write_text("26\n")
+
+    result = subprocess.run(
+        [str(tmp_path / "scripts/build.sh")],
+        check=False,
+        capture_output=True,
+        text=True,
+        env={"PATH": f"{tools}:/usr/bin:/bin"},
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Build complete." in result.stdout
+    assert result.stderr.count("Warning: this repository uses Node 26") == warnings
