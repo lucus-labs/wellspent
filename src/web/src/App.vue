@@ -102,7 +102,7 @@ async function selectView(id) {
     />
     <section v-else class="flex-1 py-10 sm:py-14" aria-labelledby="account-title">
       <div class="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div class="min-w-0">
           <p class="text-xs font-bold tracking-widest text-muted-foreground uppercase">Your account</p>
           <h1 id="account-title" class="mt-3 text-3xl font-semibold tracking-tight break-words sm:text-5xl">Hello, {{ session.user.username }}<span class="text-primary">.</span></h1>
         </div>
