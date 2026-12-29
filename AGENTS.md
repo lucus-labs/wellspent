@@ -385,7 +385,7 @@ topology change:
 
 - Vue and FastAPI run in separate containers until a story of #97 replaces them with one
   app container. No other change may combine or split them.
-- The reverse proxy or the one Compose-published port sends all traffic to the web
+- The reverse proxy or the app's Compose-published port sends all traffic to the web
   container, or to the app container that replaces it.
 - That container serves the browser app at `/` and passes `/api/` traffic to FastAPI
   unchanged. While FastAPI has its own container, the traffic goes over the private

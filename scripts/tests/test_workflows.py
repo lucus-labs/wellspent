@@ -27,6 +27,7 @@ PYTEST = (
     "pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app "
     "src/engine/tests src/taxdata/tests tests"
 )
+BUILD_AND_START = "docker compose -f deploy/docker-compose.yml up --build"
 # What each check must still run. Add to this list when a check gains a step.
 MUST_RUN = {
     "Clean-clone build": ["./scripts/build.sh"],
@@ -45,7 +46,7 @@ MUST_RUN = {
     ],
     "Build container images": [
         # The test below checks that this builds every Dockerfile.
-        "docker compose -f deploy/docker-compose.yml up --build",
+        BUILD_AND_START,
         "scripts/check_network_isolation.sh",
     ],
     "Dependency scan": ["pip-audit", "npm audit"],
@@ -121,6 +122,11 @@ def test_every_dockerfile_in_the_repository_is_built() -> None:
     assert dockerfiles
     compose = load(ROOT / "deploy" / "docker-compose.yml")
     assert dockerfiles <= built_by(compose, "deploy")
+    # Naming a service would build only that one, so only options can follow.
+    steps = jobs()["Build container images"]["steps"]
+    commands = [step.get("run", "").strip() for step in steps]
+    options = r"( -\S+| \d+)*"
+    assert any(re.fullmatch(re.escape(BUILD_AND_START) + options, c) for c in commands)
 
 
 def test_only_a_dockerfile_that_compose_builds_counts() -> None:
@@ -137,20 +143,28 @@ def test_only_a_dockerfile_that_compose_builds_counts() -> None:
     }
 
 
+def can_publish(access: Any) -> bool:
+    return access == "write-all" or (
+        isinstance(access, dict) and access.get("packages") == "write"
+    )
+
+
 def publishing_problems(workflow: dict[Any, Any]) -> list[str]:
-    """Say which rules a workflow that can publish an image breaks."""
+    """Say which rules a workflow that publishes an image breaks."""
+    text = json.dumps(workflow, default=str).replace("\\n", " ")
     everywhere = workflow.get("permissions")
     named = workflow["jobs"].values()
     asked = [job["permissions"] for job in named if "permissions" in job]
-    if not any(
-        access == "write-all"
-        or (isinstance(access, dict) and access.get("packages") == "write")
-        for access in (everywhere, *asked)
+    # One that signs in with someone's own token doesn't need the permission.
+    if not (
+        any(can_publish(access) for access in (everywhere, *asked))
+        or "release" in workflow[True]
+        or re.search(r"docker[ /](login|push|build-push)", text)
     ):
         return []
 
     problems = []
-    if workflow.get(True) != {"release": {"types": ["published"]}}:
+    if workflow[True] != {"release": {"types": ["published"]}}:
         problems.append("trigger")
 
     read = {"contents": "read"}
@@ -161,15 +175,25 @@ def publishing_problems(workflow: dict[Any, Any]) -> list[str]:
     ):
         problems.append("permissions")
 
-    # Any other mention counts, such as "secrets: inherit" or "toJSON(secrets)".
-    other_secret = r"\bsecrets\b(?!\.GITHUB_TOKEN\b)"
-    if re.search(other_secret, json.dumps(workflow, default=str), re.IGNORECASE):
+    # Any other use counts, such as "toJSON(secrets)".
+    other_secret = re.compile(r"\bsecrets\b(?!\.GITHUB_TOKEN\b)", re.IGNORECASE)
+    if any("secrets" in job for job in named) or any(
+        other_secret.search(used) for used in re.findall(r"\$\{\{.*?\}\}", text)
+    ):
         problems.append("secret")
 
     steps = [step for job in named for step in job.get("steps", [])]
+    used = [step["uses"] for step in steps if "uses" in step]
+    # This repository's own workflows can run first, but can't do the publishing.
+    own = r"\./\.github/workflows/[^/]+"
+    for job in named:
+        name = job.get("uses", "")
+        if name and (
+            not re.fullmatch(own, name) or can_publish(job.get("permissions"))
+        ):
+            used.append(name)
     trusted = r"(actions|github)/.*|.*@[0-9a-f]{40}"
-    used = [item["uses"] for item in (*named, *steps) if "uses" in item]
-    if not all(re.fullmatch(trusted, action) for action in used):
+    if not all(re.fullmatch(trusted, name) for name in used):
         problems.append("action")
     if any("${{" in step.get("run", "") for step in steps):
         problems.append("command")
@@ -188,9 +212,12 @@ on:
 permissions:
   contents: read
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
   check:
     steps:
-      - uses: actions/checkout@v4
+      - name: Check the image holds no secrets
+        uses: actions/checkout@v4
   publish:
     permissions:
       contents: read
@@ -223,6 +250,11 @@ JOB = "      contents: read\n      packages: write"
         ("secrets.GITHUB_TOKEN", "secrets.GITHUB_TOKEN || secrets.PAT", "secret"),
         ("secrets.GITHUB_TOKEN", "secrets['PAT']", "secret"),
         ("  check:", "  check:\n    secrets: inherit", "secret"),
+        (
+            "${{ secrets.GITHUB_TOKEN }}",
+            "|\n            ${{\n            secrets.PAT }}",
+            "secret",
+        ),
         ("a" * 40, "v3", "action"),
         ("a" * 40, "a" * 7, "action"),
         (
@@ -240,6 +272,15 @@ def test_each_publishing_rule_is_enforced(old: str, new: str, problem: str) -> N
     broken = yaml.safe_load(PUBLISHES.replace(old, new))
 
     assert publishing_problems(broken) == [problem]
+
+
+def test_publishing_with_a_personal_token_is_refused() -> None:
+    text = PUBLISHES.replace("release:\n    types: [published]", "push:")
+    text = text.replace(JOB, "      contents: read").replace("GITHUB_TOKEN", "PAT")
+
+    problems = publishing_problems(yaml.safe_load(text))
+
+    assert problems == ["trigger", "permissions", "secret"]
 
 
 def test_ci_runs_on_every_pull_request() -> None:
