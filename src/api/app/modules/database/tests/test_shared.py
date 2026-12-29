@@ -1,6 +1,5 @@
 """A failed query must not put the values it was given in the API's log."""
 
-import os
 import traceback
 from uuid import uuid4
 
@@ -9,12 +8,9 @@ from app.modules.database import DatabaseError, run_query
 
 
 @pytest.fixture(autouse=True)
-def database_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    url = os.getenv("TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL tests")
+def use_database(monkeypatch: pytest.MonkeyPatch, database_url: str) -> None:
     monkeypatch.delenv("DATABASE_URL_FILE", raising=False)
-    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("DATABASE_URL", database_url)
 
 
 def test_failed_query_hides_the_values() -> None:

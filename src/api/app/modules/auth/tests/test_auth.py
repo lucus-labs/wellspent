@@ -1,19 +1,16 @@
-import os
-import subprocess
 import sys
 import time
 import unicodedata
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import psycopg
 import pytest
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
-from psycopg import sql
 from psycopg.rows import dict_row
 from starlette.requests import Request
 
@@ -26,42 +23,6 @@ PREFIX = "/wellspent"
 ORIGIN = "https://example.test"
 PASSWORD = "correct horse battery staple for tests"
 ISSUER = "https://idp.example.test"
-
-
-@pytest.fixture
-def database_url() -> Iterator[str]:
-    base = os.getenv("TEST_DATABASE_URL")
-    if not base:
-        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL authentication tests")
-    schema = f"auth_test_{uuid4().hex}"
-    with psycopg.connect(base, autocommit=True) as connection:
-        connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
-    parsed = urlsplit(base)
-    query = parse_qs(parsed.query)
-    query["options"] = [f"-csearch_path={schema}"]
-    url = urlunsplit(parsed._replace(query=urlencode(query, doseq=True)))
-    env = {**os.environ, "DATABASE_URL": url}
-    try:
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "alembic",
-                "-c",
-                str(ROOT / "src/api/alembic.ini"),
-                "upgrade",
-                "head",
-            ],
-            env=env,
-            check=True,
-            capture_output=True,
-        )
-        yield url
-    finally:
-        with psycopg.connect(base, autocommit=True) as connection:
-            connection.execute(
-                sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema))
-            )
 
 
 @pytest.fixture

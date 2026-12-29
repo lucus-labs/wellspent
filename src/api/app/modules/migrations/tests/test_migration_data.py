@@ -5,13 +5,11 @@ sample rows to SAMPLES; a migration that means to remove or change rows says so 
 INTENDED_CHANGES.
 """
 
-import os
 from collections import defaultdict
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
 import psycopg
@@ -178,25 +176,15 @@ def revisions() -> list[str]:
 
 
 @pytest.fixture
-def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[psycopg.Connection[Row]]:
-    base = os.getenv("TEST_DATABASE_URL")
-    if not base:
-        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL migration tests")
-    schema = f"migration_test_{uuid4().hex}"
-    parsed = urlsplit(base)
-    query = parse_qs(parsed.query)
-    query["options"] = [f"-csearch_path={schema}"]
-    url = urlunsplit(parsed._replace(query=urlencode(query, doseq=True)))
+def database(
+    monkeypatch: pytest.MonkeyPatch, empty_database_url: str
+) -> Iterator[psycopg.Connection[Row]]:
     monkeypatch.delenv("DATABASE_URL_FILE", raising=False)
-    monkeypatch.setenv("DATABASE_URL", url)
-    name = sql.Identifier(schema)
-    with psycopg.connect(base, autocommit=True) as owner:
-        owner.execute(sql.SQL("CREATE SCHEMA {}").format(name))
-        try:
-            with psycopg.connect(url, autocommit=True, row_factory=dict_row) as opened:
-                yield opened
-        finally:
-            owner.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(name))
+    monkeypatch.setenv("DATABASE_URL", empty_database_url)
+    with psycopg.connect(
+        empty_database_url, autocommit=True, row_factory=dict_row
+    ) as opened:
+        yield opened
 
 
 def insert(database: psycopg.Connection[Row], table: str, row: Row) -> None:
