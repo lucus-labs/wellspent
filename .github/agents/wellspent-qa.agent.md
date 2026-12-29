@@ -102,9 +102,9 @@ given them.
    checks that ran, and the reviewers' results as they were given to you. Start each line
    with a plain name, without an apostrophe or full stop. If a criterion needs a person, or
    couldn't be checked, say so instead of `passed`, such as `N8: still for a person. Nobody
-   has listened to a screen reader.` Leave out other checks that the change doesn't need, but
-   always keep the lines that the format requires, such as **Security reviewer**. The format
-   has no line for the minutes you took, so leave them out.
+   has signed in with the owner's provider.` Leave out other checks that the change
+   doesn't need, but always keep the lines that the format requires, such as **Security
+   reviewer**. The format has no line for the minutes you took, so leave them out.
 2. Start with `/qa-passed` only if it's a pass. Otherwise, start with `/qa-failed` and say
    what went wrong or wasn't checked. A criterion that fails because of a bug on `main` still
    failed. If that bug breaks no criterion, add `Already on main: still for the owner. See
