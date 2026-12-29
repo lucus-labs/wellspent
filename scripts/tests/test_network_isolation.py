@@ -25,7 +25,7 @@ case "$*" in
     exec bash "$@"
     ;;
   compose*) for service; do :; done; echo "$service" ;;
-  port*) cat "$here/ports" ;;
+  port*) cat "$here/ports-$2" ;;
   *compose.project*) echo wellspent ;;
   *range*db) echo "10.0.1.2 " ;;
   *range*api) echo "10.0.1.3 10.0.2.3 10.0.3.3 " ;;
@@ -50,6 +50,7 @@ for _ in {1..200}; do
 done
 exit 99
 """
+SERVICES = ["db", "api", "migrate"]
 CONTROLS = {
     "data 10.0.1.2 5432": "Postgres on data",
     "gateway 10.0.2.3 8000": "API on gateway",
@@ -71,7 +72,8 @@ class Stack:
         for name, text in {"docker": DOCKER, "timeout": TIMEOUT}.items():
             self.answers(**{name: text})
             (folder / name).chmod(0o755)
-        self.answers(ports="", broken="", reachable="\n".join(CONTROLS))
+        self.answers(**{f"ports-{service}": "" for service in SERVICES})
+        self.answers(broken="", reachable="\n".join(CONTROLS))
         self.answers(**{"blocked-code": "124"})
 
     def answers(self, **files: str) -> None:
@@ -155,6 +157,13 @@ def test_every_problem_is_listed(stack: Stack) -> None:
     assert len(stack.problems()) == 2
 
 
-def test_a_published_port_fails(stack: Stack) -> None:
-    stack.answers(ports="5432/tcp -> 127.0.0.1:5432")
-    assert stack.problems() == ["FAIL: db publishes a host port"]
+@pytest.mark.parametrize("service", SERVICES)
+def test_a_published_port_fails(stack: Stack, service: str) -> None:
+    stack.answers(**{f"ports-{service}": "5432/tcp -> 127.0.0.1:5432"})
+    assert stack.problems() == [f"FAIL: {service} publishes a host port"]
+
+
+@pytest.mark.parametrize("service", SERVICES)
+def test_ports_that_cannot_be_read_fail(stack: Stack, service: str) -> None:
+    (stack.folder / f"ports-{service}").unlink()
+    assert len(stack.problems()) == 1
