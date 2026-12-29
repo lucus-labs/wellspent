@@ -100,6 +100,11 @@ The pull request can change only guarded files inside the design's **Folders**, 
 Tier 0 or 1 files. If it needs another guarded file, move that file out, or have the
 owner add it to the design and approve it again.
 
+Once a story passes its checks, the gate's report names it and shows its files apart from
+the rest of the design's. It takes them from the story's own **Folders**. If the pull request changes
+a guarded file that the design lists and the story doesn't, the report says so. That only
+helps the reader: what passes depends on the design's **Folders**.
+
 Any number of approved features and designs can be open at once. Close each when its work
 is finished, because its approval counts until then.
 
@@ -156,7 +161,7 @@ Updating adds a commit, so a Tier 3 pull request also needs a new approval comme
 
 ## See what could merge by itself
 
-`python -m factory.merge` says which open pull requests could merge without the owner, and
+The factory merge report says which open pull requests could merge without the owner, and
 why each of the others waits. It only reports: it merges nothing and changes nothing on
 GitHub. Nothing merges by itself yet, so the owner still merges every pull request.
 
@@ -183,8 +188,32 @@ A Tier 3 pull request also can't close any issue when it merges.
 Everything waits while any issue has the `factory:paused` label, even a closed one, and
 until CI passes on the newest commit of `main`.
 
-To run the report, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. The token only needs to
-read.
+### Read the report
+
+In the repository's **Actions** tab, choose **Factory merge report**, then open the newest
+run with a green check mark. The report is in its summary. If GitHub allows fewer than 500
+more requests that hour, the summary says so instead, and a later run makes the report.
+
+`factory-merge.yml` makes a new report, one at a time, about every open pull request:
+
+- when CI or the gate finishes, including CI on `main`
+- when `main` changes
+- when the owner adds, edits or deletes a comment on a pull request with `/qa-passed`,
+  `/qa-failed` or `/factory-approve`
+- when `factory:paused` is added to an issue or removed
+- about once an hour
+- when someone chooses **Run workflow** on `main`
+
+Other comments and labels also start a run, but it's skipped. A cancelled run was replaced
+by a newer one. A failed one couldn't make the report, and its summary or log says why.
+
+GitHub turns the workflow off if nothing happens in the repository for 60 days. To turn it
+back on, open it in the **Actions** tab and choose **Enable workflow**.
+
+The workflow can only read, has no key, and takes the rules from `main`.
+
+To run the report yourself, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`, then run
+`python -m factory.merge`. The token only needs to read.
 
 ### What waits for the owner
 
@@ -193,6 +222,8 @@ For Tier 0 and 1, and for stories, any of these makes it wait:
 - Anything in one of the policy's `areas`, and any guarded file.
 - Files that `wait` lists, such as the navigation and each feature's `index.js`, and new
   feature folders.
+- Features that show saved personal data, such as `household_profile`. `wait` lists those
+  too. When you add another one, add its folder to that list.
 - Deleted or moved files, links, and files that can be run.
 - API features, and anything else that `allowed` and `styling_only` don't list.
 - Shared components, unless only their plain `class` attributes changed.
@@ -201,10 +232,11 @@ For Tier 0 and 1, and for stories, any of these makes it wait:
 - A style whose imports or special rules changed, or any change to a file whose styles use
   images or escapes.
 - Changed or moved lines in web code that use an amount or one of the policy's `words`
-  about money or deleting, that add `required`, or that use a test file. In a stylesheet,
-  only quoted text counts.
-- New or changed web code that inserts HTML, sends requests, imports from
-  `src/web/src/modules/`, uses another site's address, or reads what the browser saves.
+  about money or deleting, that add `required`, or that use a test file. When two lines
+  swap places, both count as moved. In a stylesheet, only quoted text counts.
+- New or changed web code that inserts HTML, uses `fetch` or the shared request helpers,
+  imports from `src/web/src/modules/`, uses another site's address, or reads what the
+  browser saves.
 - Web code and tests over 2,000 lines or 100,000 characters.
 - A Tier 0 or 1 pull request that mentions an open epic, feature, design or story, or
   changes files that an open approved design covers.

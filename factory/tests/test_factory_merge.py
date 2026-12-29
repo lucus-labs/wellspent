@@ -91,6 +91,7 @@ class MergeFake(FakeGitHub):
             ci_run(1, "pull_request", HEAD, "work"),
             ci_run(2, "push", MAIN, "main"),
         ]
+        self.requests_left_now: Any = 1000
         self.jobs = {
             1: ci_jobs(),
             2: ci_jobs("Clean-clone build", "Dependency review"),
@@ -109,6 +110,9 @@ class MergeFake(FakeGitHub):
         elif "/jobs?" in path:
             jobs = self.jobs[int(path.split("/runs/")[1].split("/")[0])]
             answer = {"total_count": len(jobs), "jobs": jobs}
+        elif path == "/rate_limit":
+            core = {"remaining": self.requests_left_now}
+            answer = {"resources": {"core": core}}
         else:
             return self._answer(path, super().request(method, path, body))
         self.sent.append((method, path))
@@ -228,7 +232,10 @@ def test_the_client_refuses_to_write(
 
 
 def test_a_whole_run_reports_without_the_app_or_any_write(
-    github: Fake, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    github: Fake,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
     for name in (
         "factory.app.sign_in",
@@ -237,13 +244,40 @@ def test_a_whole_run_reports_without_the_app_or_any_write(
     ):
         monkeypatch.setattr(name, lambda *_: pytest.fail("asked for the App's token"))
     monkeypatch.setattr(ReadOnlyGitHub, "from_environment", lambda: github)
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
 
     assert merge.main() == 0
-    text = capsys.readouterr().out
+    text = summary.read_text(encoding="utf-8")
+    assert capsys.readouterr().out.strip() == text.strip()
     assert f"#7 ({HEAD}) would merge." in text
     assert "next one to merge would be #7" in text
     assert {method for method, path in github.sent if path != "/graphql"} == {"GET"}
+
+
+@pytest.mark.parametrize(
+    ("left", "result", "text"),
+    [
+        (500, 0, "would merge"),
+        (499, 0, "no new report"),
+        (None, 1, "how many requests are left"),
+    ],
+)
+def test_it_leaves_requests_for_the_gate(
+    github: Fake,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    left: Any,
+    result: int,
+    text: str,
+) -> None:
+    github.requests_left_now = left
+    monkeypatch.setattr(ReadOnlyGitHub, "from_environment", lambda: github)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    assert merge.main() == result
+    assert text in capsys.readouterr().out
+    if left != 500:
+        assert github.sent == [("GET", "/rate_limit")]
 
 
 # The pull request
@@ -544,7 +578,7 @@ def test_everything_waits_while_paused_or_main_fails(
     stops = stop_reasons(github, POLICY)
     assert reason in " ".join(stops)
     text = render(stops, decide_all(github, POLICY, RULES, wait=0))
-    assert "Everything would wait" in text
+    assert "Everything would wait, whatever each line below says:" in text
     assert "next one to merge" not in text
 
 
@@ -672,6 +706,7 @@ def test_real_changes_that_waited(
     [
         ("src/api/app/features/plan/routes.py", "not on the list"),
         ("src/web/src/features/index.js", "always the owner's"),
+        ("src/web/src/features/household_profile/Profile.vue", "always the owner's"),
         (f"{PLAN}index.js", "always the owner's"),
         (f"{PLAN}data.json", "not on the list"),
         ("src/web/src/components/ui/card/index.js", "not on the list"),
@@ -810,6 +845,10 @@ def test_changing_the_second_image_of_a_set_waits() -> None:
         ("<p>{{ total }} $</p>", ["money"]),
         ("const shown = `$${total}`", ["money"]),
         ("const shown = `${total} €`", ["money"]),
+        ("const shown = '$' + total", ["money"]),
+        ("const shown = 'Now worth: $' + sum", ["money"]),
+        ("const shown = total + ' €'", ["money"]),
+        ('<p>{{ "CA$" + total }}</p>', ["money"]),
         ("<p>Your portfolio</p>", ["money"]),
         ("<p>This can't be undone</p>", ["deleting"]),
         ('<a href="https://example.com">Help</a>', ["HTML"]),
@@ -851,21 +890,31 @@ def test_the_code_that_a_reason_quotes_is_only_letters() -> None:
 
 
 @pytest.mark.parametrize(
-    ("before", "after", "removed", "added"),
+    ("before", "after", "removed", "added", "passed"),
     [
-        ("a b c", "a b c", "", ""),
-        ("a b c", "a c d", "b", "d"),
-        ("a b", "b a", "b", "b"),
-        ("a a b", "a b b", "a", "b"),
-        ("x a y b z", "a b", "x y z", ""),
-        ("a b", "c d e", "a b", "c d e"),
+        ("a b c", "a b c", "", "", ""),
+        ("a b c", "a c d", "b", "d", ""),
+        ("a b", "b a", "b", "b", "a"),
+        ("a a b", "a b b", "a", "b", ""),
+        ("x a y b z", "a b", "x y z", "", ""),
+        ("a b", "c d e", "a b", "c d e", ""),
+        # Only the lines between a moved line's old and new places count as passed.
+        ("a b c x d", "a x b c d", "x", "x", "b c"),
+        ("a x b c d", "a b c x d", "x", "x", "b c"),
+        # When a line left two places, or came in at two, all of them count.
+        ("x a b c d x", "a b x c d", "x x", "x", "a b c d"),
+        ("a b x c d", "x a b c d x", "x", "x x", "a b c d"),
     ],
 )
 def test_the_fewest_lines_count_as_changed(
-    before: str, after: str, removed: str, added: str
+    before: str, after: str, removed: str, added: str, passed: str
 ) -> None:
     result = changed_lines(before.replace(" ", "\n"), after.replace(" ", "\n"))
-    assert [sorted(lines) for lines in result] == [removed.split(), added.split()]
+    assert [sorted(lines) for lines in result] == [
+        removed.split(),
+        added.split(),
+        passed.split(),
+    ]
 
 
 def test_moving_a_line_about_money_waits() -> None:
@@ -873,6 +922,32 @@ def test_moving_a_line_about_money_waits() -> None:
     lines = ["<p>Your income</p>", "<p>Your debt</p>"]
     [reason] = file_reasons({path: "\n".join(lines)}, {path: "\n".join(lines[::-1])})
     assert "money" in reason
+
+
+@pytest.mark.parametrize("between", ["", "<hr>\n", "\n<br>\n<hr>\n"])
+@pytest.mark.parametrize("money_first", [True, False])
+def test_a_line_about_money_that_swaps_with_a_plain_one_waits(
+    between: str, money_first: bool
+) -> None:
+    path = f"{PLAN}PlanView.vue"
+    money, plain = "<p>Your debt</p>\n", "<p>Hello</p>\n"
+    first, second = (money, plain) if money_first else (plain, money)
+    old, new = first + between + second, second + between + first
+    [reason] = file_reasons({path: old}, {path: new})
+    assert "money (debt)" in reason
+    # A line can also move past it without swapping, or change its spaces on the way.
+    [reason] = file_reasons({path: old}, {path: f"{second}  {first}{between}"})
+    assert "money (debt)" in reason
+
+
+def test_a_plain_change_near_a_line_about_money_doesnt_wait() -> None:
+    path = f"{PLAN}PlanView.vue"
+    old = "<p>Hi</p>\n<hr>\n\n<p>Your debt</p>\n<p>Bye</p>\n<hr>\n"
+    assert not file_reasons({path: old}, {path: old.replace("Hi", "Hello")})
+    assert not file_reasons({path: old}, {path: old.replace("Bye", "Goodbye\n")})
+    # An empty line that goes from one place and comes in another isn't a move.
+    moved = f"\n{old.replace('\n\n', '\n')}"
+    assert not file_reasons({path: moved}, {path: old})
 
 
 def test_a_stylesheet_is_only_checked_for_words_it_can_show() -> None:
@@ -893,6 +968,9 @@ def test_a_stylesheet_is_only_checked_for_words_it_can_show() -> None:
         ("it('one', () => {\n})\nit.only('two', () => {\n})\n", True),
         ("it('one', () => {\n})\nbeforeEach(() => {\n})\n", True),
         ("it('one', () => {\n})\nvi.mock('a')\n", True),
+        ("it('one', () => {\n})\nvi.useFakeTimers()\n", True),
+        ("it('one', () => {\n})\nmount(Page, { global: { mocks: {} } })\n", True),
+        ("it('one', () => {\n})\nmount(Page, { global: { stubs: ['a'] } })\n", True),
         ("it('one', () => {\n})\nit('two', { skip: true }, () => {\n})\n", True),
         ("it('one', () => {\n})\nit['only']('two', () => {\n})\n", True),
         ("it('one', () => {\n})\nit('keeps only the page', () => {\n})\n", False),

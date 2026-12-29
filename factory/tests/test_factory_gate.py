@@ -582,6 +582,70 @@ def test_a_design_the_gate_cannot_read_is_noted_and_never_blocks(
     assert "Couldn't read the Folders of open design #60" in render(run(github))
 
 
+def for_feature(*paths: str) -> str:
+    return folders(*paths).replace("None: it's a fix.", "#40")
+
+
+def test_a_storys_files_are_shown_apart_from_the_rest_of_its_design() -> None:
+    github = story()
+    auth = "src/api/app/modules/auth"
+    github.issues[49]["body"] = for_feature(auth, "deploy", "scripts/a.py")
+    github.issues[50]["body"] = folders("docs", f"{auth}/routes.py", "deploy")
+    github.files[30] = [changed(f"{auth}/routes.py"), changed("docs/plan.md")]
+    assert_passes(github)
+    text = render(run(github))
+    assert f"Story #50 covers, from design #49: `deploy`, `{auth}/routes.py`\n" in text
+    assert (
+        "Design #49 also covers these, which story #50 doesn't list in full: "
+        f"`{auth}`, `scripts/a.py`\n"
+    ) in text
+    assert "This changes guarded files" not in text
+    assert "Design #49 covers" not in text
+
+
+def test_a_story_that_covers_all_its_design_lists_has_no_second_list() -> None:
+    github = story()
+    github.issues[50]["body"] = github.issues[49]["body"]
+    assert_passes(github)
+    text = render(run(github))
+    assert "Story #50 covers, from design #49: `" in text
+    assert "also covers these" not in text
+
+
+def test_guarded_files_that_only_the_design_lists_are_noted_and_never_block() -> None:
+    github = story()
+    github.issues[50]["body"] = folders("docs")
+    assert_passes(github)
+    text = render(run(github))
+    assert "Story #50 covers, from design #49: nothing\n" in text
+    assert f"guarded files that story #50 doesn't list: `{AUTH}`. Check" in text
+    assert "docs/plan.md`. Check" not in text
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_a_storys_folders_that_cant_be_read_never_block(
+    monkeypatch: pytest.MonkeyPatch, missing: bool
+) -> None:
+    github = story()
+    github.issues[50]["body"] = "Just do it."
+    if missing:
+        shown = github.shown
+        monkeypatch.setattr(
+            github, "shown", lambda i: i if i["number"] == 50 else shown(i)
+        )
+    assert_passes(github)
+    text = render(run(github))
+    assert "This is for story #50. Couldn't read its Folders" in text
+    assert "Design #49 covers: `" in text
+
+
+def test_a_storys_folders_dont_change_what_its_design_allows() -> None:
+    github = story()
+    github.issues[50]["body"] = folders("scripts")
+    github.files[30] = [changed("scripts/build.sh")]
+    assert_fails(github, "aren't in a folder that design #49 lists: `scripts/build.sh`")
+
+
 def test_every_other_design_is_checked_but_not_the_pull_requests_own() -> None:
     github = fix()
     github.add_issue(60, DESIGN, body=folders("scripts"))

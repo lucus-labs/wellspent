@@ -220,7 +220,8 @@
     "wait": [
       "src/web/src/features/index.js",
       "src/web/src/features/*/index.js",
-      "src/web/src/features/shell/AppNavigation.vue"
+      "src/web/src/features/shell/AppNavigation.vue",
+      "src/web/src/features/household_profile/**"
     ],
     "new_folders_wait": ["src/web/src/features/*"],
     "words": {
