@@ -137,8 +137,8 @@ design with no feature still works if the owner has approved it: build all of it
 pull request, and its Project does step 9.
 
 The Wellspent implementation Project runs the daily picker, which starts work that uses
-only open folders. The same Project starts guarded stories, and any story built early,
-itself. Nothing else starts a story.
+only open folders. The same Project starts guarded stories, a design's [first
+story](#start-approved-work) and any story built early, itself. Nothing else starts a story.
 
 ### Check a draft
 
@@ -187,6 +187,30 @@ Project [reports it privately](SECURITY.md) and gives the owner QA's full report
 post one until the weakness is fixed on `main`. The pull request is still marked ready, and
 the owner decides whether to merge it or wait. They also decide how the weakness gets fixed.
 
+### Start approved work
+
+On a schedule, the Wellspent implementation Project runs the skill's
+[`waiting`](.github/skills/designs-and-stories/SKILL.md#list-approved-work-thats-waiting)
+command. It lists approved features that need a design, and approved designs that need stories
+filed or their first one started, even if no Project filed them. Only this Project starts
+those steps after an approval, and never while the daily picker is running.
+
+1. **Check that nobody has started it.** Nothing on GitHub shows that a design is being
+   drafted. If any session in the app is already working on that issue, leave it. If one
+   stopped partway, continue that one.
+2. **For a feature,** start step 3.
+3. **For a design,** start step 5 for the stories it lists. If it says to start one, do that
+   straight away, even if it uses only open folders. Assign it [as you would a story built
+   early](#build-the-next-story-early), and do that before you run `sync`. If work that's
+   ready or underway uses its folders, leave it unassigned and try again at the next check.
+   This design's own stories that haven't started don't count.
+4. **Message the owner only** when a design is ready to approve, or there's a question or a
+   problem. The same line comes back until it's dealt with, so don't repeat yourself.
+
+It doesn't list a [small feature](#small-features) before the owner approves it, a design with
+no feature, or a later story that's filed but hasn't started. [After a
+merge](#keep-work-moving) covers later stories.
+
 ### Build the next story early
 
 Once a story's draft pull request is open, the Project can start the next story of the same
@@ -220,7 +244,9 @@ the design is wasted. That's the accepted cost of not waiting.
 ### Keep work moving
 
 Each Project watches GitHub for its own issues and pull requests, and starts the next step
-itself. The owner never has to say that they approved or merged something.
+itself. One exception: after the owner approves a feature or its design, the Wellspent
+implementation Project [starts the next step](#start-approved-work), whoever filed it. The
+owner never has to say that they approved or merged something.
 
 - **After an approval,** check it before acting on it. The issue must be open, the owner
   must have filed it and added the label, and its title and text can't have changed since

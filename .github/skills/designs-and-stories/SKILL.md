@@ -385,17 +385,20 @@ issues=.github/skills/designs-and-stories/issues.py
 python3 $issues check feature feature.md   # Also epic, design or story.
 python3 $issues file feature feature.md
 python3 $issues sync
+python3 $issues waiting
 ```
 
 `check` reads only the draft. `file` also compares it with the parent issue on GitHub.
-`file` and `sync` only preview until you add `--apply`. In a preview, `#0` is the new
-issue. If filing stops partway, fix what it says and run the same command again.
+`file` and `sync` only preview until you add `--apply`, and `waiting` only reads. In a
+preview, `#0` is the new issue. If filing stops partway, fix what it says and run the same
+command again.
 
 1. **Show the owner an epic or feature, and wait.** File it only after they agree.
 2. **Have QA check a design** before you file it. The script refuses one whose criteria
    don't match its feature. It also refuses one whose feature isn't approved, unless it's
    a [small feature](../../../AGENTS.md#small-features). For those, give the owner both
-   links together and say to approve the feature first.
+   links together and say to approve the feature first. A feature that already has an open
+   design can't have a second one.
 3. **File the first two stories** after the owner approves the feature and the design, in
    order, so the second can be [built
    early](../../../AGENTS.md#build-the-next-story-early). File the next each time one merges.
@@ -440,6 +443,41 @@ it, or the feature a design names, draft a new one with the owner.
 
 `file story` also checks both approvals, and refuses a story if either one doesn't stand.
 
+### List approved work that's waiting
+
+`waiting` prints one or more of these. [AGENTS.md](../../../AGENTS.md#start-approved-work) says
+who acts on it, and how.
+
+| It prints | What it means |
+| --- | --- |
+| `Nothing is waiting.` | It found nothing to start or look at. [AGENTS.md](../../../AGENTS.md#start-approved-work) says what it doesn't list. |
+| `The factory is paused, so start nothing.` | It checked nothing else. |
+| `Start: #12, design it.` | The approval stands, and the feature has never had a design. |
+| `Start: #13, file story 1 and story 2, then start story 1.` | Both approvals stand, and these are the next stories the script will file. It can also list only one of these steps. |
+| `Look: #13.` and a reason | Don't start anything new for it. |
+
+There can be several `Start:` and `Look:` lines. If the command fails, it prints only an
+error, so you don't know what's waiting. Try again at the next check, and tell the owner if
+that fails too.
+
+What to do about a `Look:` line depends on its reason:
+
+- **An approval doesn't stand:** do what [Check an approval](#check-an-approval) says.
+- **The design is finished, or every story is:** do step 9 in
+  [AGENTS.md](../../../AGENTS.md#who-does-each-step). Never design it again.
+- **A design or story was closed without being finished:** ask the owner whether they want
+  another. If not, [close what's left](../../../AGENTS.md#when-something-changes).
+- **Stories don't match the design, or the design doesn't match its feature:** [change
+  whichever is wrong](#change-a-feature-design-or-story).
+- **There's more than one open design:** ask the owner which one to keep.
+- **A story names the design but isn't linked to it:** filing stopped partway. Run `file story`
+  again with that story's text and `--apply`. It adds whatever is missing, including the lock.
+- **The first story is assigned but has no pull request:** this is normal while someone
+  builds it. If a session in the app is working on it, do nothing. If one stopped, continue
+  it. If there's none, start it again.
+- **The first story can't start:** fix the reason it gives. For a missing lock or link, run
+  `file story` again in the same way.
+
 ### Change a feature, design or story
 
 If one is wrong, [When something changes](../../../AGENTS.md#when-something-changes) says who
@@ -451,7 +489,9 @@ changes it. That agent then:
    changing a feature or design: with a new title, that files a second issue.
    - **Same title:** the only problem should be that the title is already used with
      different text.
-   - **New title:** the preview should show a new issue, `#0`, and no problems.
+   - **New title:** for a feature, the preview should show a new issue, `#0`, and no
+     problems. For a design, the only problem should be that its feature already has this
+     one open.
 3. Replaces the title and text together. The draft's first line must be the whole title,
    starting with `# [Feature]`, `# [Design]` or `# [Story]`:
 
