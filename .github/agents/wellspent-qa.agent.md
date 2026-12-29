@@ -82,12 +82,12 @@ given them.
    couldn't be checked, say so instead of `passed`, such as `N8: still for a person. Nobody
    has listened to a screen reader.` Leave out other checks that the change doesn't need, but
    always keep the lines that the format requires, such as **Security reviewer**.
-3. Start with `/qa-passed` only if nothing failed. Otherwise, start with `/qa-failed` and say
-   what went wrong. A criterion that fails because of a bug on `main` still failed. If that bug
-   breaks no criterion, add `Already on main: still for the owner. See #<number>.` with its
-   **[Fix]**. If it's a weakness that someone could use, write only `Already on main: still for
-   the owner. They have the details.` If it breaks a criterion, start with `/qa-failed`, but
-   that criterion's line says only the same, and nothing else says what went wrong.
+3. Start with `/qa-passed` only if nothing failed. Otherwise, start with `/qa-failed` and
+   say what went wrong. A criterion that fails because of a bug on `main` still failed. If
+   that bug breaks no criterion, add `Already on main: still for the owner. See #<number>.`
+   with its **[Fix]**. If it's a weakness that someone could use, post nothing. Give the
+   whole report to whoever started you, for the owner, and [wait until it's fixed on
+   `main`](../../AGENTS.md#a-bug-that-was-already-there).
 4. If something visible changed, add a screenshot at each size. This repository is public,
    so they can show only made-up people and amounts. Save them beside the report, and
    use names such as `./phone.png` in it.
@@ -104,9 +104,9 @@ report, and never one that somebody else wrote.
 
 ## After an update from main
 
-This is for a pull request that's marked ready, or about to be. Check whether its own
-changes are the same as just before the update. Run this for the last commit before it, then
-for the new one:
+This is for a pull request that's marked ready, or a draft whose last checks are done. Check
+whether its own changes are the same as just before the update. Run this for the last commit
+before it, then for the new one:
 
 ```sh
 git fetch origin
@@ -120,8 +120,9 @@ starts again. Otherwise:
 1. Read what `main` brought in, with `git diff <commit before the update> <new commit>`.
 2. If that touches anything the change uses, try the outcome again. If it affects how the
    change works, stop and say that step 7 starts again. The exception is the fix for a [bug
-   that was already there](../../AGENTS.md#a-bug-that-was-already-there): check again whatever
-   it stopped from working, and anything else it affects.
+   that was already there](../../AGENTS.md#a-bug-that-was-already-there): check again
+   whatever it stopped from working, and anything else it affects. If the change needed a
+   security review, say that the security reviewer has to check how the two work together.
 3. Report on the new commit, as in **Check a later commit**, with every required line.
 
 ## Limits

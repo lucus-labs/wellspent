@@ -22,9 +22,10 @@ This skill and AGENTS.md win if they disagree with it.
   *Test:* something extra before, after and inside a good value.
 - **Stop when an answer is missing, partial, repeated or the wrong type.** Don't treat it
   as empty or as a pass. *Test:* each of those.
-- **Use the same thing you checked.** Read a value once, in one way. If it can change between
-  the check and the use, do both in one transaction, or check again just before.
-  *Test:* change it in between.
+- **Use the same thing you checked.** Read a value once, in one way. If it can change
+  between the check and the use, stop that. In the database, lock the row or use a
+  constraint, because a transaction alone doesn't. For anything else, check again just
+  before. *Test:* change it in between.
 - **Check a protection instead of assuming it.** A private address, a hidden button or a type
   hint doesn't stop anyone. *Test:* skip the screen and call the code directly.
 - **Treat one mistake as a kind of mistake.** Search the whole change for others like it
@@ -34,17 +35,19 @@ This skill and AGENTS.md win if they disagree with it.
 
 ## Sign-in and access
 
-- **Keep new routes private.** A route needs a session unless `PUBLIC_ROUTES` in
+- **Keep new routes private.** An HTTP route needs a session unless `PUBLIC_ROUTES` in
   `src/api/app/modules/auth/access.py` lists it. Don't add to that list unless the design
-  says so. *Test:* signed out, expired session, disabled account, sign-in turned off.
+  says so. Don't add a WebSocket, because that check covers only HTTP. *Test:* signed out,
+  expired session, disabled account, sign-in turned off.
 - **Refuse changes sent from another site.** The same file checks this on every private route
   that isn't a read, so don't save anything from a new `GET`. A public route has to check it
   itself, as sign-in does with `check_preauth`. *Test:* a missing token, a wrong
   token, and a right token from another site. Check that nothing was saved.
 - **Take the account and household from the session,** never from the address or the request.
   *Test:* two households, each trying to reach the other's data.
-- **Confirm access in the transaction that grants it.** *Test:* change the password or
-  disable the account halfway through.
+- **Confirm access in the transaction that grants it,** and lock the row that proves it, as
+  `confirm_password` does with `FOR SHARE`. *Test:* change the password or disable the
+  account halfway through.
 - **Ignore late answers in the web app.** One that arrives after the session changed must not
   sign out the next person, or show them anything. Clear the last person's information when
   a session ends. *Test:* answer an old request after someone else signs in.
@@ -55,8 +58,9 @@ This skill and AGENTS.md win if they disagree with it.
   the browser's storage. *Test:* make a save fail, then search the error and the logs for the
   value.
 - **Use `run_query`** from the database module. It hides the values when PostgreSQL refuses
-  one. Each call is its own transaction, so do a check and the save that depends on it in one
-  statement.
+  one. Each call is its own transaction, so do a check and the save that depends on it in
+  one statement. If something else can change what you checked, that statement also needs a
+  lock or a constraint.
 - **Let the database settle ties.** Use a constraint, not a check followed by a save.
   *Test:* two saves at the same time.
 - **Return only the fields the screen uses.** *Test:* the exact fields.
@@ -109,6 +113,9 @@ Do this before you open the draft:
 4. In your report, name the parts you used, and anything you couldn't check.
 
 ## After a security review finds something
+
+If it's already on `main`, stop. Don't push a test for it or describe it anywhere public.
+Tell only whoever started you. Otherwise:
 
 1. Write a test that fails because of it.
 2. Look for the same mistake in the rest of the change, and fix every one.

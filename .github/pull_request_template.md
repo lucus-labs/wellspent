@@ -38,7 +38,7 @@ For guarded files with no design, answer each one that applies. Otherwise, write
 
 ## What you can try
 
-<!-- After this merges, what can someone do that they couldn't before, and how do they try it? If nothing, say why. If a bug that was already there stops part of it working, say which part, then write Known bug: and the number of its [Fix]. -->
+<!-- After this merges, what can someone do that they couldn't before, and how do they try it? If nothing, say why. If a bug that was already there stops part of it working, say which part, then write Known bug: and the number of its [Fix]. If it's a weakness that someone could use, write nothing about it here, and report it privately as SECURITY.md says. -->
 
 ## UX review
 

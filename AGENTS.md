@@ -146,14 +146,19 @@ Whoever starts the implementer also runs step 7:
 
 1. **One full round.** Start QA and the reviewer together, on the same commit.
 2. **Fix what they found.** Only the one who found a problem checks its fix. A point about
-   wording alone needs no second check.
+   wording alone needs no second check. If code changes for any other reason, such as a
+   request from the owner, the reviewer reads only that change, and QA tests what it could
+   affect. If the description says something new about the change or its risks, QA checks
+   that it's true.
 3. **Take in `main` once,** if it has moved. QA covers this update in the next step. If there
    was a conflict, the reviewer reads only how it was resolved.
 4. **Last checks, together.** The security review, if the change needs one, covers the whole
    change as it is now. QA looks at what changed since the commit it tested, and tests again
    whatever that could affect. A security problem's fix gets another full security review.
-   The security reviewer also checks any other fix made after its review, but only that fix.
-   QA looks again after either.
+   The security reviewer also checks any other code change made after its review, but only
+   that change. If a late change is the first to need a security review, it gets a full one.
+   QA looks again after any of these. All of this still applies once the draft is marked
+   ready.
 5. **Report.** If `main` has moved again, [update as you would once it's
    ready](#keep-work-moving). Give QA the reviews, so it can post its report on the newest
    commit. Then mark the draft ready. If `main` moved while QA was reporting, update it now,
@@ -177,9 +182,10 @@ criterion in the **[Fix]** too. The feature stays open until it's met. If the fi
 first, update the branch, then QA checks that criterion again and posts a new report.
 
 **If it's a weakness that someone could use,** don't file a **[Fix]** or describe it in any
-public issue, pull request, comment or commit. The Project [reports it
-privately](SECURITY.md) and tells the owner, then the pull request is marked ready as usual.
-In public, say only that the owner has the details.
+public issue, pull request, comment or commit. Don't hint that there is one, either. The
+Project [reports it privately](SECURITY.md) and gives the owner QA's full report. QA doesn't
+post one until the weakness is fixed on `main`. The pull request is still marked ready, and
+the owner decides whether to merge it or wait.
 
 ### Build the next story early
 
