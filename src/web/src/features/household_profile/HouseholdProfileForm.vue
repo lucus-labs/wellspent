@@ -31,6 +31,7 @@ const entered = reactive({ name: props.profile.name ?? '', ...splitDate(props.pr
 const errors = reactive({ form: '', name: '', birthDate: '' })
 const saving = shallowRef(false)
 const form = useTemplateRef('form')
+const formAlert = useTemplateRef('formAlert')
 
 const nameDescribedBy = computed(() => describedBy('profile-name', errors.name))
 const birthDateDescribedBy = computed(() => describedBy('profile-birth-date', errors.birthDate))
@@ -51,13 +52,18 @@ async function showFailure(error) {
   if (error.status === 401) return
   if (error.status === 422 && Object.hasOwn(REFUSALS, error.serverMessage)) {
     await refuse(...REFUSALS[error.serverMessage])
-  } else if (error.status === 403) {
+    return
+  }
+  if (error.status === 403) {
     errors.form = "Your changes weren't saved. Copy anything you want to keep, refresh the page and try again."
   } else if (error.status >= 400 && error.status < 500) {
     errors.form = "Your changes weren't saved. Try again."
   } else {
     errors.form = "Something went wrong while saving, and we can't tell if your changes were saved. Try again."
   }
+  // Someone who saves from the end of the form may not have the top of it on screen.
+  await nextTick()
+  formAlert.value?.$el.scrollIntoView({ block: 'nearest' })
 }
 
 async function save() {
@@ -94,7 +100,7 @@ async function save() {
       <CardTitle><h3 id="profile-form-title">Change the profile</h3></CardTitle>
     </CardHeader>
     <CardContent>
-      <Alert v-if="errors.form" variant="destructive" class="mb-5">
+      <Alert v-if="errors.form" ref="formAlert" variant="destructive" class="mb-5 scroll-my-4">
         <AlertDescription>{{ errors.form }}</AlertDescription>
       </Alert>
       <!-- The fields have no name attribute, so the browser can't put them in the address. -->

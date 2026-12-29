@@ -225,7 +225,7 @@ describe('saving', () => {
     expect(status()).toBe('Saved.')
   })
 
-  it('F13: brings "Saved." on screen, but only after a save that worked', async () => {
+  it('F13 F14: brings the result of a save on screen, except a refused detail or an expired sign-in', async () => {
     const scrolled = []
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (options) {
       scrolled.push([this.getAttribute('role'), this.textContent, options])
@@ -233,12 +233,22 @@ describe('saving', () => {
     try {
       await open()
       await save(refusal('name_too_long'))
-      await save(() => json({}, 500))
+      await save(() => json({}, 401))
       expect(scrolled).toEqual([])
-      field('Name').element.focus()
+      field('Year').element.focus()
+      for (const [answer, message] of [
+        [() => json({}, 403), "Your changes weren't saved. Copy anything you want to keep, refresh the page and try again."],
+        [refusal('invalid_request'), NOT_SAVED],
+        [() => json({}, 500), CANNOT_TELL],
+        [() => new Response('<html>'), CANNOT_TELL],
+        [() => { throw new TypeError('Failed to fetch') }, CANNOT_TELL],
+      ]) {
+        await save(answer)
+        expect(scrolled.splice(0)).toEqual([['alert', message, { block: 'nearest' }]])
+      }
       await save(() => json(alex))
       expect(scrolled).toEqual([['status', 'Saved.', { block: 'nearest' }]])
-      expect(document.activeElement).toBe(field('Name').element)
+      expect(document.activeElement).toBe(field('Year').element)
     } finally {
       scroll.mockRestore()
     }
