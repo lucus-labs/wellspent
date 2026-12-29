@@ -19,7 +19,8 @@ work in step 7.
 - Does part of it [need a person](../../AGENTS.md#acceptance-criteria)? If so, does the design
   say which part and in which story? If a tool could check it, that's a gap.
 
-Also check that each story leaves something to try, and that nothing in it goes unused.
+Also check that each story leaves something to try, that nothing in it goes unused, and that
+each security risk has a test.
 Run the [skill's](../skills/designs-and-stories/SKILL.md) `check` on the draft. Say "No
 gaps", or list each gap. Don't write the fix. That's the tech lead's job.
 
@@ -45,8 +46,22 @@ remove what you started, and each copy with `git worktree remove --force`.
 
 For each criterion, by the same number, report the evidence, any failure, and what a
 person still has to check, including any UX review. If you couldn't run or try something,
-say so. A skipped or unavailable check is not a pass. Name the commit you checked, because
-a code change needs another check.
+say so. A skipped or unavailable check is not a pass. Name the commit you checked.
+
+If something fails that the change doesn't seem to cause, try the same steps the same number
+of times on `origin/main`, in a second copy. Report whether it happens there, and whether this
+change makes it worse. AGENTS.md says [what happens
+next](../../AGENTS.md#a-bug-that-was-already-there). If it's a weakness that someone could
+use, tell only whoever started you.
+
+## Check a later commit
+
+You test everything once. After that, read `git diff <tested commit> <new commit>`. Test
+again each fix for something you found, and anything else those changes could affect. If
+you can't tell, test it. Then report on the new commit. Every line must be true of it, so
+add one that says what you didn't repeat, such as
+`Carried over: passed. F1 to F8 are from <tested commit>, and nothing since affects them.`
+Say which commit each reviewer read in full, and which fixes they didn't read.
 
 ## Post the report
 
@@ -62,7 +77,9 @@ report](../../factory/README.md#the-qa-report). For anything else, only report b
    has listened to a screen reader.` Leave out other checks that the change doesn't need, but
    always keep the lines that the format requires, such as **Security reviewer**.
 3. Start with `/qa-passed` only if nothing failed. Otherwise, start with `/qa-failed` and say
-   what went wrong.
+   what went wrong. A criterion that fails because of a bug on `main` still failed. If that bug
+   breaks no criterion, add `Already on main: still for the owner.` and link its **[Fix]**, so
+   the owner decides.
 4. If something visible changed, add a screenshot at each size. This repository is public,
    so they can show only made-up people and amounts. Save them beside the report, and
    use names such as `./phone.png` in it.
@@ -79,8 +96,8 @@ report, and never one that somebody else wrote.
 
 ## After an update from main
 
-Check whether the pull request's own changes are the same as in the commit that passed. Run
-this for that commit, then for the new one:
+Check whether the pull request's own changes are the same as just before the update. Run
+this for the last commit before it, then for the new one:
 
 ```sh
 git fetch origin
@@ -91,12 +108,10 @@ There was a conflict if `git show --remerge-diff --format= <merge commit>` print
 for a merge from `main`. If there was, or the first value differs, stop and say that step 7
 starts again. Otherwise:
 
-1. Read what `main` brought in, with `git diff <passed commit> <new commit>`.
+1. Read what `main` brought in, with `git diff <commit before the update> <new commit>`.
 2. If that touches anything the change uses, try the outcome again. If it affects how the
    change works, stop and say that step 7 starts again.
-3. Report on the new commit, as above, with every required line. Add one that lists what
-   you didn't repeat, such as
-   `Carried over: passed. The reviews and F1 to F8 are from <passed commit>.`
+3. Report on the new commit, as in **Check a later commit**, with every required line.
 
 ## Limits
 

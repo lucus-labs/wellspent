@@ -85,7 +85,7 @@ pick the smaller path.
 |---|---|
 | Does it change `factory/`, or the workflow of the gate or the merge report? | Its own pull request, and the owner approves the exact commit |
 | Does it let someone do something new, add a screen, new saved information or a calculation, or change what an approved feature does? | **[Feature]**, then **[Design]**, then **[Story]** |
-| Anything else, such as a bug, wording, a dependency, deployment or agent instructions? | One pull request, and the owner decides when they merge it. It needs an issue, titled **[Fix]**, only if it waits for an agent. |
+| Anything else, such as a bug, wording, a dependency, deployment or agent instructions? | One pull request, and the owner decides when they merge it. It needs an issue, titled **[Fix]**, only if it waits for an agent. That includes [a bug found while checking something else](#a-bug-that-was-already-there). |
 
 On the last path, guarded files need no design. The description is what the owner decides
 from, so it says what changes, why, the risks and how it was checked. The gate can't tell
@@ -125,14 +125,11 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | 2. Approve the feature | Owner | It has no open decisions | It has `factory:feature-approved` |
 | 3. Design it | Tech lead agent, then QA agent | The feature is approved, or it's filed and [small](#small-features) | QA finds no gaps, and the design is filed under the feature |
 | 4. Approve the design | Owner | The feature is approved, and they agree with the approach, stories and criteria | It has `factory:design-approved` |
-| 5. File stories | Tech lead agent | The feature and design are both approved | The next one or two are filed, in order |
-| 6. Build | Implementer agent | Every story it waits for has merged | It has opened a draft pull request that does what the story says |
-| 7. Check | Reviewer agent, and the security reviewer agent for sign-in or saved personal data. Then QA agent | The draft is open | Each has passed the final version, QA has reported, and the draft is marked ready. A code change means checking again. |
+| 5. File stories | Tech lead agent | The feature and design are both approved | The next two are filed, in order, or the last one |
+| 6. Build | Implementer agent | Every story it waits for has merged, or it's [built early](#build-the-next-story-early) | It has opened a draft pull request that does what the story says |
+| 7. Check | QA and reviewer agents, then the security reviewer agent for sign-in or saved personal data | The draft is open | The [checks](#check-a-draft) are done, QA has reported on the newest commit, and the draft is marked ready |
 | 8. Merge | Owner | It's marked ready, all checks pass and they've tried it | The story closes, and the next can start |
 | 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every criterion is met, or that the owner accepted it unchecked, then closes the design and the feature. The owner closes the epic. |
-
-Whoever starts the implementer also runs step 7: they start the reviewers, give QA their
-results, and mark the draft ready. QA goes last because its report includes the reviews.
 
 Work with no feature has only steps 6 to 8. The Project that needs it starts it, unless its
 **[Fix]** uses only open folders and has `factory:ready`, so the daily picker takes it. A
@@ -140,8 +137,57 @@ design with no feature still works if the owner has approved it: build all of it
 pull request, and its Project does step 9.
 
 The Wellspent implementation Project runs the daily picker, which starts work that uses
-only open folders. The same Project starts guarded stories itself. Nothing else starts a
-story.
+only open folders. The same Project starts guarded stories, and any story built early,
+itself. Nothing else starts a story.
+
+### Check a draft
+
+Whoever starts the implementer also runs step 7:
+
+1. **One full round.** Start QA and the reviewer together, on the same commit.
+2. **Fix what they found.** Only the one who found a problem checks its fix. A point about
+   wording alone needs no second check.
+3. **Take in `main` once,** if it has moved.
+4. **Last checks, together.** The security review, if the change needs one, covers the whole
+   change as it is now. QA looks at what changed since the commit it tested, and tests again
+   whatever that could affect. A security problem's fix gets another full security review.
+   The security reviewer also checks any other fix made after its review, but only that fix.
+   QA looks again after either.
+5. **Report.** Give QA the reviews, so it can post its report on the newest commit. Then mark
+   the draft ready.
+
+### A bug that was already there
+
+Don't hold a finished change for a bug that `main` already has. QA or the reviewer first
+confirms that it happens on `main`, and that the change doesn't make it worse there. If either
+isn't true, it's part of the change, so fix it.
+
+1. The Project files a **[Fix]** for it, which is built in its own pull request.
+2. The change's pull request links the **[Fix]**, without `Closes`, and says plainly what
+   doesn't work yet.
+3. It's still marked ready. The owner decides whether to merge it or wait for the fix.
+
+If the bug makes one of the change's own criteria fail, QA's report is `/qa-failed`. Put that
+criterion in the **[Fix]** too. The feature stays open until it's met. If the fix merges
+first, update the branch, then QA checks that criterion again and posts a new report.
+
+**If it's a weakness that someone could use,** don't file a **[Fix]** or describe it in any
+public issue, pull request, comment or commit. The Project [reports it
+privately](SECURITY.md) and tells the owner. A public report says only that the owner has the
+details.
+
+### Build the next story early
+
+Once a story's draft pull request is open, the Project can start the next story of the same
+approved design, on a branch from that one. The cost is some rework if the first story
+changes.
+
+- Go only one story ahead.
+- Assign the issue to the owner's account when you start, so the daily picker doesn't start
+  it too.
+- Don't copy over each change to the first story. When it merges, take in `main`, which has
+  them all. Only then open the pull request and start step 7.
+- If the first story is closed without merging, stop.
 
 ### Small features
 
@@ -166,9 +212,12 @@ itself. The owner never has to say that they approved or merged something.
   must have filed it and added the label, and its title and text can't have changed since
   then. The [skill](.github/skills/designs-and-stories/SKILL.md#check-an-approval) says how
   to check, and what to do if the approval doesn't stand.
-- **After a merge,** file the next stories, run `sync`, and start guarded work that was
-  waiting. The daily picker starts the rest. Then update your other open pull requests,
-  because each branch has to contain the latest `main` before it can merge.
+- **After a merge,** file the next story, run `sync`, and start guarded work that was
+  waiting, or finish the story you built early. The daily picker starts the rest. Then update your pull requests that are already
+  marked ready, because each branch has to contain the latest `main` before it can merge.
+- **Leave other branches alone** while they're being built or checked, and don't tell their
+  sessions that `main` moved. Each takes in `main` once, in [step 7](#check-a-draft). Do it
+  sooner only if there's a real conflict, or it needs something that merged.
 - **After an update from `main`,** ask QA to [check it](.github/agents/wellspent-qa.agent.md#after-an-update-from-main).
   The reviews still count if there was no conflict and QA finds that the pull request's own
   changes are the same. Otherwise, step 7 starts again. Updating a Tier 3 branch cancels the

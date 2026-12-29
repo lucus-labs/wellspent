@@ -88,6 +88,9 @@ folders, tables, routes and stories.
 - Don't split by layer. "Add the table" and "add the API" aren't stories. If one story
   really can't be useful alone, start it "This only prepares for story 2:" and say what
   it makes possible. A design can have one of those at most.
+- **Risks** names how someone could misuse the feature, from the parts of [Secure
+  changes](../secure-changes/SKILL.md) that apply, and **Tests** says how each is tested. If
+  none apply, say so.
 - Each story's **Folders** lists everything it changes, separated by commas.
 - The design's own **Folders** lists only the guarded paths from your trace, one per line.
   If there are none, list the open ones. You can list a guarded folder that doesn't exist
@@ -134,6 +137,8 @@ For a design:
 - [ ] How will each criterion be tested, and in which story? If part of one [needs a
       person](../../../AGENTS.md#acceptance-criteria), does **Tests** say which part, why no
       tool can check it, and in which story?
+- [ ] Which parts of [Secure changes](../secure-changes/SKILL.md) apply? Is each risk
+      listed, with a test?
 - [ ] Which docs does each story make out of date?
 
 ## Worked example
@@ -314,7 +319,7 @@ Navigation, Actions that delete or can't be undone
 ```
 
 The owner approves the feature, then the design, in one sitting. The tech lead checks both
-approvals and files the first story:
+approvals and files both stories. This is the first:
 
 ```markdown
 # [Story] See where you're signed in
@@ -391,8 +396,10 @@ issue. If filing stops partway, fix what it says and run the same command again.
    don't match its feature. It also refuses one whose feature isn't approved, unless it's
    a [small feature](../../../AGENTS.md#small-features). For those, give the owner both
    links together and say to approve the feature first.
-3. **File one or two stories** after the owner approves the feature and the design,
-   starting with the first. The script refuses a third unfinished one. Under **Waits
+3. **File the first two stories** after the owner approves the feature and the design, in
+   order, so the second can be [built
+   early](../../../AGENTS.md#build-the-next-story-early). File the next each time one merges.
+   The script refuses a third unfinished one. Under **Waits
    for**, list the issue numbers of the stories the design says it waits for. Add `--ask`
    if it has a question for the owner, who takes `factory:needs-owner` off once it's
    answered.
