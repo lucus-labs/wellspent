@@ -127,12 +127,13 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | 4. Approve the design | Owner | The feature is approved, and they agree with the approach, stories and criteria | It has `factory:design-approved` |
 | 5. File stories | Tech lead agent | The feature and design are both approved | The next one or two are filed, in order |
 | 6. Build | Implementer agent | Every story it waits for has merged | It has opened a draft pull request that does what the story says |
-| 7. Check | Reviewer agent, and the security reviewer agent for sign-in or saved personal data. Then QA agent | The draft is open | Each has passed the final version, QA has reported, and the draft is marked ready. A code change means checking again. |
+| 7. Check | QA and reviewer agents, and the security reviewer agent for sign-in or saved personal data, at the same time | The draft is open | Each has passed the final version, QA has reported, and the draft is marked ready. A code change means checking again. |
 | 8. Merge | Owner | It's marked ready, all checks pass and they've tried it | The story closes, and the next can start |
 | 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every criterion is met, or that the owner accepted it unchecked, then closes the design and the feature. The owner closes the epic. |
 
-Whoever starts the implementer also runs step 7: they start the reviewers, give QA their
-results, and mark the draft ready. QA goes last because its report includes the reviews.
+Whoever starts the implementer also runs step 7: they start QA and the reviewers together,
+give QA the reviews when they're in, and mark the draft ready. Only posting QA's report
+waits for the reviews, because it includes them.
 
 Work with no feature has only steps 6 to 8. The Project that needs it starts it, unless its
 **[Fix]** uses only open folders and has `factory:ready`, so the daily picker takes it. A
