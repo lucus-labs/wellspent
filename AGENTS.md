@@ -191,21 +191,25 @@ the owner decides whether to merge it or wait. They also decide how the weakness
 
 On a schedule, the Wellspent implementation Project runs the skill's
 [`waiting`](.github/skills/designs-and-stories/SKILL.md#list-approved-work-thats-waiting)
-command. It lists approved features and designs that need their next step, even if the owner
-filed them from a session that no Project started. Only this Project acts on the list.
+command. It lists approved features that need a design, and approved designs that need stories
+filed or their first one started, even if no Project filed them. Only this Project starts
+those steps after an approval, and never while the daily picker is running.
 
-1. **Check that nobody has started it.** A design takes about an hour, and nothing on GitHub
-   shows it's underway. If any session in the app is already working on that issue, leave it.
-   If one stopped partway, continue that one.
+1. **Check that nobody has started it.** Nothing on GitHub shows that a design is being
+   drafted. If any session in the app is already working on that issue, leave it. If one
+   stopped partway, continue that one.
 2. **For a feature,** start step 3.
 3. **For a design,** start step 5 for the stories it lists. If it says to start one, do that
-   straight away, even if it uses only open folders. Assign it to the owner's account first,
-   so the daily picker doesn't start it too. If its folders are used by any work that's ready
-   or underway, apart from this design's next story, leave it unassigned. It stays on the list.
+   straight away, even if it uses only open folders. Assign it [as you would a story built
+   early](#build-the-next-story-early), and do that before you run `sync`. If work that's
+   ready or underway uses its folders, leave it unassigned and try again at the next check.
+   This design's own stories that haven't started don't count.
 4. **Message the owner only** when a design is ready to approve, or there's a question or a
-   problem. The same line comes back until it's dealt with, so say each thing once.
+   problem. The same line comes back until it's dealt with, so don't repeat yourself.
 
-It never lists a [small feature](#small-features) before the owner approves it.
+It doesn't list a [small feature](#small-features) before the owner approves it, a design with
+no feature, or a later story that's filed but hasn't started. [After a
+merge](#keep-work-moving) covers later stories.
 
 ### Build the next story early
 
@@ -240,8 +244,9 @@ the design is wasted. That's the accepted cost of not waiting.
 ### Keep work moving
 
 Each Project watches GitHub for its own issues and pull requests, and starts the next step
-itself. Approved work that no Project filed gets [picked up too](#start-approved-work). The
-owner never has to say that they approved or merged something.
+itself. After an approval, the Wellspent implementation Project [starts the next
+step](#start-approved-work), whoever filed the issue. The owner never has to say that they
+approved or merged something.
 
 - **After an approval,** check it before acting on it. The issue must be open, the owner
   must have filed it and added the label, and its title and text can't have changed since

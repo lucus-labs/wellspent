@@ -610,6 +610,13 @@ def by_story(filed: list[Issue]) -> dict[int, list[Issue]]:
     return found
 
 
+def names_design(story: Issue, design: int) -> bool:
+    try:
+        return story_ref(story["body"])[0] == design
+    except Stop:
+        return False
+
+
 def left_over(story: Story, filed: list[Issue]) -> list[str]:
     """Return a story's criteria that none of its filed parts have."""
     covered = {number for item in filed for number in criteria_in(item["body"])[0]}
@@ -940,20 +947,26 @@ class Issues:
         policy, paths = self.policy, folders_in(item["body"])
         if approval:
             return approval
-        if not same_login(item["user"], policy.owner) or not item["locked"]:
-            return "It isn't a locked issue the owner filed."
         if not paths or path_problems(policy, paths) or guarded(policy, paths):
             return "It isn't only in open folders."
+        if problem := self.start_problem(item):
+            return problem
+        if NEEDS_OWNER in names(item):
+            return "It has a question for the owner."
+        if not self.ready_allowed:
+            return "factory/README.md doesn't let this script add factory:ready yet."
+        return None
+
+    def start_problem(self, item: Issue) -> str | None:
+        """Return why nobody can start a story yet, whichever folders it uses."""
+        if not same_login(item["user"], self.policy.owner) or not item["locked"]:
+            return "It isn't a locked issue the owner filed."
         linked = self.waits_for(item["number"])
         if waits_in(item["body"]) - {story["number"] for story in linked}:
             return "Its Waits for names a story it isn't linked to."
         waiting = [s for s in linked if not finished(s)]
         if waiting:
             return f"It waits for #{', #'.join(str(s['number']) for s in waiting)}."
-        if NEEDS_OWNER in names(item):
-            return "It has a question for the owner."
-        if not self.ready_allowed:
-            return "factory/README.md doesn't let this script add factory:ready yet."
         return None
 
     def story_problem(
@@ -1108,7 +1121,7 @@ class Issues:
                     if kind == "feature":
                         todo = self.feature_due(issue, issues)
                     else:
-                        todo = self.design_due(issue)
+                        todo = self.design_due(issue, issues)
                 except Stop as error:
                     look.append(f"Look: #{issue['number']}. {error}")
                 else:
@@ -1122,10 +1135,7 @@ class Issues:
         if not feature["title"].startswith(prefix("feature")):
             raise Stop("Its title must start with `[Feature]` to have a design.")
         designs = self.designs_of(feature["number"], issues)
-        unfinished = [f"#{d['number']}" for d in designs if d["state"] == "open"]
-        if len(unfinished) > 1:
-            raise Stop(f"It has more than one open design: {', '.join(unfinished)}.")
-        if unfinished:
+        if self.has_open_design(feature["number"], designs):
             return None
         if done := [f"#{design['number']}" for design in designs if finished(design)]:
             raise Stop(
@@ -1140,11 +1150,22 @@ class Issues:
             )
         return "design it"
 
-    def design_due(self, design: Issue) -> str | None:
+    def has_open_design(self, feature: int, designs: list[Issue]) -> bool:
+        """Return whether one of a feature's designs is open. Stop if several are."""
+        still = [f"#{item['number']}" for item in designs if item["state"] == "open"]
+        if len(still) > 1:
+            raise Stop(
+                f"Feature #{feature} has more than one open design: {', '.join(still)}."
+            )
+        return bool(still)
+
+    def design_due(self, design: Issue, issues: list[Issue]) -> str | None:
         """Return what an approved design needs. Stop if a person should look."""
-        if self.approved_design(design)[0] is None:
+        feature = self.approved_design(design)[0]
+        if feature is None:
             # It has no stories. Whoever asked for it builds it in one pull request.
             return None
+        self.has_open_design(feature, self.designs_of(feature, issues))
         text = tidy(design["body"])
         if problems := design_problems(self.policy, text) or self.feature_problems(
             text
@@ -1152,6 +1173,19 @@ class Issues:
             raise Stop(f"Its stories can't be filed. {problems[0]}")
 
         linked = [item for item in self.children(design["number"]) if is_story(item)]
+        for issue in issues:
+            if (
+                issue["state"] == "open"
+                and "pull_request" not in issue
+                and issue["title"].startswith(prefix("story"))
+                and same_login(issue["user"], self.policy.owner)
+                and issue["id"] not in ids_of(linked)
+                and names_design(issue, design["number"])
+            ):
+                raise Stop(
+                    f"Story #{issue['number']} names it but isn't linked to it. Run "
+                    "`file story` again with that story's text."
+                )
         unfinished = [item for item in linked if item["state"] == "open"]
         done = [item for item in linked if finished(item)]
         dropped = [item for item in linked if item not in unfinished + done]
@@ -1179,30 +1213,43 @@ class Issues:
         # The same limit as story_filing().
         due = due[: max(0, 2 - len(unfinished))]
         steps = [f"file {' and '.join(due)}"] if due else []
-        if first := self.first_story(design, linked, filed.get(1, []), done):
+        try:
+            first = self.start_first(design, unfinished + done)
+        except Stop:
+            if not due:
+                raise
+            # The next check says this, once those are filed.
+            first = None
+        if "story 1" in due:
+            first = "story 1"
+        if first:
             steps.append(f"start {first}")
         return ", then ".join(steps) or None
 
-    def first_story(
-        self,
-        design: Issue,
-        linked: list[Issue],
-        filed: list[Issue],
-        done: list[Issue],
-    ) -> str | None:
-        """Return the story that begins a design, if none of its stories has begun."""
-        if done or any(item["assignees"] for item in linked):
+    def start_first(self, design: Issue, stories: list[Issue]) -> str | None:
+        """Return the first story if it's filed but hasn't started.
+
+        Pass every open or finished story of the design.
+        """
+        first = by_story(stories).get(1, [])
+        if not first or any(finished(item) for item in first):
             return None
-        if not linked:
-            return "story 1"
-        if not filed or self.started() & {item["number"] for item in linked}:
+        if self.started() & {item["number"] for item in first}:
             return None
-        first = min(filed, key=lambda item: int(item["number"]))
-        if NEEDS_OWNER in names(first):
+        story = min(first, key=lambda item: int(item["number"]))
+        if NEEDS_OWNER in names(story):
             return None
-        if problem := self.story_problem(first, design, linked):
-            raise Stop(f"Its first story can't start. #{first['number']}: {problem}")
-        return f"#{first['number']}, its first story"
+        for item in first:
+            if item["assignees"]:
+                raise Stop(
+                    f"Its first story, #{item['number']}, is assigned but has no pull "
+                    "request yet. Check that a session is working on it."
+                )
+        if problem := self.start_problem(story) or self.story_problem(
+            story, design, stories
+        ):
+            raise Stop(f"Its first story, #{story['number']}, can't start. {problem}")
+        return f"#{story['number']}, its first story"
 
 
 def read_arguments(arguments: list[str] | None) -> argparse.Namespace:

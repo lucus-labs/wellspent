@@ -498,6 +498,13 @@ def test_an_unfinished_filing_can_be_finished(
     assert len(github.issues) == 4
 
 
+def test_a_design_can_be_finished_after_filing_it_stopped(github: Fake) -> None:
+    github.sub_issues[12] = []
+    session(github).file_draft("design", DESIGN)
+    assert github.sub_issues[12] == [github.issues[13]]
+    assert len(github.issues) == 3
+
+
 @pytest.mark.parametrize(
     ("kind", "old", "new", "problem"),
     [
@@ -1233,8 +1240,14 @@ def test_a_feature_needs_one_design_and_only_one(
     design["user"] = user(OWNER)
     github.add_draft(20, "design", DESIGN.replace("] ", "] Then ", 1))
     assert waiting(github, capsys) == (
-        "Look: #12. It has more than one open design: #13, #20.\n"
+        "Look: #12. Feature #12 has more than one open design: #13, #20.\n"
     )
+    # Approving either one doesn't settle which to build.
+    design["labels"] = [{"name": DESIGN_YES}]
+    github.sub_issues[12] = [design]
+    shown = waiting(github, capsys)
+    assert "Look: #13. Feature #12 has more than one" in shown
+    assert "Start" not in shown
 
 
 @pytest.mark.parametrize(
@@ -1265,7 +1278,7 @@ def test_a_design_needs_its_stories_filed_as_the_earlier_ones_finish(
     assert waiting(github, capsys) == says
     second = github.add_story(15, draft=SECOND)
     assert waiting(github, capsys) == "Start: #13, start #14, its first story.\n"
-    first["assignees"] = [user(OWNER)]
+    github.add_pull(17, [], body="Closes #14")
     assert waiting(github, capsys) == "Nothing is waiting.\n"
     close(first)
     assert waiting(github, capsys) == "Start: #13, file story 3.\n"
@@ -1282,30 +1295,71 @@ def test_a_design_needs_its_stories_filed_as_the_earlier_ones_finish(
     assert waiting(github, capsys).startswith("Look: #13. Every story is finished.")
 
 
-@pytest.mark.parametrize("begun", ["pull request", "question", "second story"])
-def test_a_first_story_isnt_started_twice_or_with_a_question(
-    github: Fake, capsys: pytest.CaptureFixture[str], begun: str
+@pytest.mark.parametrize(
+    ("change", "says"),
+    [
+        ("pull request", "Nothing is waiting."),
+        ("question", "Nothing is waiting."),
+        ("assigned", "Look: #13. Its first story, #14, is assigned but has no pull"),
+        ("second story", "Start: #13, start #14, its first story."),
+        ("unlocked", "Look: #13. Its first story, #14, can't start. It isn't a locked"),
+        ("stranger", "Look: #13. Its first story, #14, can't start. It isn't a locked"),
+        ("blocked", "Look: #13. Its first story, #14, can't start. It waits for #12."),
+        ("reworded", "Look: #13. Its first story, #14, can't start. It doesn't match"),
+    ],
+)
+def test_a_filed_first_story_starts_once_and_only_if_it_can(
+    github: Fake, capsys: pytest.CaptureFixture[str], change: str, says: str
 ) -> None:
     first = github.add_story(14)
     second = github.add_story(15, draft=SECOND)
-    if begun == "pull request":
+    if change == "pull request":
         github.add_pull(17, [], body="Closes #14")
-    elif begun == "question":
+        first["assignees"] = [user(OWNER)]
+    elif change == "question":
         first["labels"].append({"name": "factory:needs-owner"})
-    else:
+    elif change == "assigned":
+        first["assignees"] = [user(OWNER)]
+    elif change == "second story":
         second["assignees"] = [user(OWNER)]
-    assert waiting(github, capsys) == "Nothing is waiting.\n"
+        github.add_pull(17, [], body="Closes #15")
+    elif change == "unlocked":
+        first["locked"] = False
+    elif change == "stranger":
+        first["user"] = user("stranger")
+    elif change == "blocked":
+        github.blocked_by[14] = [github.issues[12]]
+    else:
+        first["body"] = first["body"].replace("newest first", "oldest first")
+    shown = waiting(github, capsys)
+    assert shown.startswith(says) and shown.count("\n") == 1
+
+
+def test_a_story_that_was_only_partly_filed_isnt_filed_afresh(
+    github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.add_story(14)
+    github.sub_issues[13] = []
+    says = "Look: #13. Story #14 names it but isn't linked to it."
+    assert waiting(github, capsys).startswith(says)
+    github.issues[14]["user"] = user("stranger")
+    says = "Start: #13, file story 1 and story 2, then start story 1.\n"
+    assert waiting(github, capsys) == says
 
 
 def test_a_story_that_was_dropped_isnt_filed_again_unasked(
     github: Fake, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    close(github.add_story(14), "not_planned")
+    # It can still have the assignment from when someone was building it.
+    close(github.add_story(14, assignees=[user(OWNER)]), "not_planned")
     shown = waiting(github, capsys)
     assert shown.startswith(
         "Look: #13. Story 1 was closed without being finished (#14)"
     )
-    close(github.add_story(15))
+    again = github.add_story(15)
+    says = "Start: #13, file story 2, then start #15, its first story.\n"
+    assert waiting(github, capsys) == says
+    close(again)
     assert waiting(github, capsys) == "Start: #13, file story 2.\n"
 
 

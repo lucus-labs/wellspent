@@ -445,16 +445,16 @@ it, or the feature a design names, draft a new one with the owner.
 
 ### List approved work that's waiting
 
-`waiting` prints one of these. [AGENTS.md](../../../AGENTS.md#start-approved-work) says who
-acts on it, and how.
+`waiting` prints one or more of these. [AGENTS.md](../../../AGENTS.md#start-approved-work) says
+who acts on it, and how.
 
 | It prints | What it means |
 | --- | --- |
-| `Nothing is waiting.` | No approved feature or design needs its next step started. Each one is underway or waiting for the owner. |
+| `Nothing is waiting.` | It found nothing to start or look at. [AGENTS.md](../../../AGENTS.md#start-approved-work) says what it doesn't list. |
 | `The factory is paused, so start nothing.` | It checked nothing else. |
 | `Start: #12, design it.` | The approval stands, and the feature has never had a design. |
 | `Start: #13, file story 1 and story 2, then start story 1.` | Both approvals stand, and these are the next stories the script will file. It can also list only one of these steps. |
-| `Look: #13.` and a reason | Don't start anything for it. |
+| `Look: #13.` and a reason | Don't start anything new for it. |
 
 There can be several `Start:` and `Look:` lines. If the command fails, it prints only an
 error, so you don't know what's waiting. Try again at the next check, and tell the owner if
@@ -470,6 +470,13 @@ What to do about a `Look:` line depends on its reason:
 - **Stories don't match the design, or the design doesn't match its feature:** [change
   whichever is wrong](#change-a-feature-design-or-story).
 - **There's more than one open design:** ask the owner which one to keep.
+- **A story names the design but isn't linked to it:** filing stopped partway. Run `file story`
+  again with that story's text and `--apply`. It adds whatever is missing, including the lock.
+- **The first story is assigned but has no pull request:** this is normal while someone
+  builds it. If a session in the app is working on it, do nothing. If one stopped, continue
+  it. If there's none, start it again.
+- **The first story can't start:** fix the reason it gives. For a missing lock or link, run
+  `file story` again in the same way.
 
 ### Change a feature, design or story
 
