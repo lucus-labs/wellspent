@@ -114,8 +114,8 @@ Do this before you open the draft:
 
 ## After a security review finds something
 
-If it's already on `main`, stop. Don't push a test for it or describe it anywhere public.
-Tell only whoever started you. Otherwise:
+If it's already on `main`, stop and tell only whoever started you. Don't push a test or a fix
+for it until the owner says how, and don't describe it anywhere public. Otherwise:
 
 1. Write a test that fails because of it.
 2. Look for the same mistake in the rest of the change, and fix every one.

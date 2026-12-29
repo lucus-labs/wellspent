@@ -185,7 +185,7 @@ first, update the branch, then QA checks that criterion again and posts a new re
 public issue, pull request, comment or commit. Don't hint that there is one, either. The
 Project [reports it privately](SECURITY.md) and gives the owner QA's full report. QA doesn't
 post one until the weakness is fixed on `main`. The pull request is still marked ready, and
-the owner decides whether to merge it or wait.
+the owner decides whether to merge it or wait. They also decide how the weakness gets fixed.
 
 ### Build the next story early
 
@@ -236,8 +236,10 @@ itself. The owner never has to say that they approved or merged something.
 - **After updating a pull request that's marked ready,** ask QA to [check
   it](.github/agents/wellspent-qa.agent.md#after-an-update-from-main). The reviews still
   count if there was no conflict and QA finds that the pull request's own changes are the
-  same. Otherwise, step 7 starts again. Updating a Tier 3 branch cancels the owner's
-  approval of its commit, so update it before you ask for that.
+  same. Otherwise, step 7 starts again. If the update brought in the fix for a known bug,
+  and the change needed a security review, the security reviewer checks how the two work
+  together. Updating a Tier 3 branch cancels the owner's approval of its commit, so update
+  it before you ask for that.
 - **Ask the owner only for what's theirs:** agreeing to a draft, approving, merging, trying
   the result or answering a question. Ask once, with a link.
 
