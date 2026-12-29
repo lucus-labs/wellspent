@@ -44,6 +44,7 @@ ADD_SECOND = """INSERT INTO second_adult (household_id, id, name, birth_date)
 CHANGE_SECOND = """UPDATE second_adult SET name = %s, birth_date = %s
     WHERE household_id = %s AND id = %s
     RETURNING id"""
+REMOVE_SECOND = "DELETE FROM second_adult WHERE household_id = %s AND id = %s"
 CLAIM_FIRST_OPEN = """INSERT INTO profile_opened (user_id) VALUES (%s)
     ON CONFLICT DO NOTHING
     RETURNING user_id"""
@@ -110,6 +111,14 @@ def change_second_adult(
     adult_id = check_id(sent_id)
     if not run_query(CHANGE_SECOND, (*read_details(body), household, adult_id)):
         raise HTTPException(status_code=404, detail="second_adult_not_found")
+    return whole_profile(household)
+
+
+@router.delete("/second-adult/{sent_id}")
+def remove_second_adult(request: Request, sent_id: str) -> dict[str, Any]:
+    """Remove the second adult with this id. If they've already gone, it still works."""
+    household = household_id(request)
+    run_query(REMOVE_SECOND, (household, check_id(sent_id)))
     return whole_profile(household)
 
 

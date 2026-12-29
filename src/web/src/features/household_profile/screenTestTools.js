@@ -13,10 +13,12 @@ export const LABELS = ['Name', 'Day', 'Month', 'Year']
 
 const PATH = '/api/household-profile'
 
-// What the server answers to each request: 'load', 'first', 'add' or 'change'. Each one gets
-// the body and the id in the address.
+// What the server answers to each request: 'load', 'first', 'add', 'change' or 'remove'. Each
+// one gets the body and the id in the address.
 export let answers
 export let wrapper
+// The second adult the server has, unless a test answers for it.
+let second
 
 export function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status })
@@ -35,15 +37,21 @@ export function later() {
 function kindOf(method, path) {
   if (path === PATH) return { GET: 'load', PUT: 'first' }[method]
   if (path === `${PATH}/second-adult`) return { POST: 'add' }[method]
-  return path.startsWith(`${PATH}/second-adult/`) ? { PUT: 'change' }[method] : undefined
+  return path.startsWith(`${PATH}/second-adult/`) ? { PUT: 'change', DELETE: 'remove' }[method] : undefined
 }
 
 export function startServer() {
+  second = null
+  // The server answers a change with the whole profile.
+  const withSecond = (adult) => {
+    second = adult
+    return json({ ...alex, second_adult: second })
+  }
   answers = {
-    // The server answers a change with the whole profile.
-    first: (body) => json({ ...alex, ...body }),
-    add: (body) => json({ ...alex, second_adult: { ...body, age: 34 } }),
-    change: (body, id) => json({ ...alex, second_adult: { id, ...body, age: 34 } }),
+    first: (body) => json({ ...alex, ...body, second_adult: second }),
+    add: (body) => withSecond({ ...body, age: 34 }),
+    change: (body, id) => withSecond({ id, ...body, age: 34 }),
+    remove: () => withSecond(null),
   }
   vi.stubGlobal('fetch', vi.fn(async (url, { method, body }) => {
     const path = new URL(url).pathname
@@ -60,6 +68,7 @@ export function stopServer() {
 
 export async function open(profile = nothing) {
   answers.load = typeof profile === 'function' ? profile : () => json(profile)
+  second = profile.second_adult ?? null
   wrapper = mount(HouseholdProfileScreen, {
     props: { session: { user: { username: 'member' }, csrf_token: 'csrf-token' } },
     attachTo: document.body,

@@ -121,6 +121,39 @@ it.each([
   expect(fetch.mock.calls).toHaveLength(calls)
 })
 
+it.each([
+  ['works', () => json(alex)],
+  ['fails', () => json({}, 500)],
+  ['says the session expired', () => json({}, 401)],
+])('a late answer to a removal that %s shows and sends nothing after someone else signs in', async (_, lateAnswer) => {
+  const sam = { id: '0b9f1c52-6d3e-4a87-9c14-2f5e8d7a6b30', name: 'Sam Sample', birth_date: null, age: null }
+  const button = (label) => wrapper.findAll('button').find((item) => item.text() === label)
+  let answer
+  answers['GET /api/household-profile'] = () => json({ ...alex, second_adult: sam })
+  answers[`DELETE /api/household-profile/second-adult/${sam.id}`] = () => new Promise((resolve) => { answer = resolve })
+  await open(false)
+  await choose('Household profile')
+  await button('Remove second adult').trigger('click')
+  await button('Yes, remove second adult').trigger('click')
+  await flushPromises()
+  await button('Sign out').trigger('click')
+  await flushPromises()
+  answers['GET /api/household-profile'] = () => json(incomplete)
+  await wrapper.get('#login-username').setValue('jordan')
+  await wrapper.get('#login-password').setValue('a made-up passphrase')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  await choose('Household profile')
+
+  const before = wrapper.html()
+  const calls = fetch.mock.calls.length
+  answer(lateAnswer())
+  await flushPromises()
+  expect(wrapper.html()).toBe(before)
+  expect(wrapper.html()).not.toContain('Sam Sample')
+  expect(fetch.mock.calls).toHaveLength(calls)
+})
+
 it('N2: there is no menu without a sign-in method', async () => {
   answers['GET /api/auth/config'] = () => json({ local: false, oidc: false })
   answers['GET /api/auth/session'] = () => json({ detail: 'Sign-in is off' }, 503)
