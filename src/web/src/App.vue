@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { screens } from '@/features'
@@ -29,6 +29,33 @@ watch(session, async (current) => {
   admin.reset()
   await nextTick()
   messages.value?.scrollIntoView({ block: 'nearest' })
+})
+
+// One screen can open by itself. It's asked once for each session, after sign-in has
+// finished setting the page up.
+let askedSession = null
+const answeredSession = shallowRef(null)
+const waitingToOpen = computed(
+  () => Boolean(session.value) && !mustChangePassword.value && answeredSession.value !== session.value,
+)
+watch(() => waitingToOpen.value && !loading.value && !authBusy.value, async (ready) => {
+  const current = session.value
+  if (!ready || askedSession === current) return
+  askedSession = current
+  const screen = screens.find((item) => item.claimFirstOpen)
+  let opens = false
+  let failure = null
+  try {
+    opens = await screen?.claimFirstOpen(csrfToken.value)
+  } catch (error) {
+    failure = error
+  }
+  // Someone may have signed out, or someone else signed in, before the answer came.
+  if (session.value !== current) return
+  answeredSession.value = current
+  if (opens) view.value = screen.id
+  // Only an expired session matters here. After any other failure, Account opens as usual.
+  if (failure) auth.handleSessionError(failure)
 })
 
 const navigation = computed(() => [
@@ -80,14 +107,15 @@ async function selectView(id) {
           <h1 id="account-title" class="mt-3 text-3xl font-semibold tracking-tight sm:text-5xl">Hello, {{ session.user.username }}<span class="text-primary">.</span></h1>
         </div>
         <AppNavigation
-          v-if="navigation.length > 1 && !mustChangePassword"
+          v-if="navigation.length > 1 && !mustChangePassword && !waitingToOpen"
           :items="navigation"
           :current="view"
           @select="selectView"
         />
       </div>
+      <p v-if="waitingToOpen" class="mt-8 text-muted-foreground" role="status">Loading…</p>
       <AccountView
-        v-if="view === 'account'"
+        v-else-if="view === 'account'"
         :config="config"
         :busy="busy"
         :must-change-password="mustChangePassword"

@@ -163,9 +163,12 @@ these steps don't use one, so there's nothing to remove.
 
 ## 7. Sign in
 
-Open your address in a browser and sign in. You should see **Account**,
-**Household profile** and **Administration**. Use **Administration** to create accounts for
-other people.
+Open your address in a browser and sign in. The household profile opens by itself the first
+time each person signs in. You don't have to fill it in. After that, signing in opens
+**Account**.
+
+The menu above the profile has **Account**, **Household profile** and **Administration**.
+**Administration** is only for administrators. Use it to create accounts for other people.
 
 ## Stop, start and update
 

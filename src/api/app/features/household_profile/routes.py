@@ -1,7 +1,8 @@
-"""Read and save the household's profile.
+"""Read and save the household's profile, and open it once for each account.
 
 The profile belongs to the household, not to the account that filled it in. The
-household always comes from the signed-in session, never from the request.
+household and the account always come from the signed-in session, never from the
+request.
 """
 
 from datetime import date
@@ -20,6 +21,9 @@ SAVE = """INSERT INTO household_profile (household_id, name, birth_date)
     ON CONFLICT (household_id) DO UPDATE
     SET name = excluded.name, birth_date = excluded.birth_date
     RETURNING name, birth_date"""
+CLAIM_FIRST_OPEN = """INSERT INTO profile_opened (user_id) VALUES (%s)
+    ON CONFLICT DO NOTHING
+    RETURNING user_id"""
 
 router = APIRouter(prefix="/api/household-profile")
 
@@ -52,3 +56,10 @@ def save_profile(
     name, birth_date = read_details(body)
     [saved] = run_query(SAVE, (household_id(request), name, birth_date))
     return with_age(**saved)
+
+
+@router.post("/first-open")
+def claim_first_open(request: Request) -> dict[str, bool]:
+    """Answer true to an account's first request, and false to every later one."""
+    rows = run_query(CLAIM_FIRST_OPEN, (request.state.session["id"],))
+    return {"open": bool(rows)}
