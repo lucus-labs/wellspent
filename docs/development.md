@@ -54,6 +54,10 @@ run the web tests.
 make test
 ```
 
+The tests run in four processes at once. If one fails with "Different tests were
+collected", a test's name changes from run to run, for example because it includes the
+current time. Give that test a fixed `id`.
+
 The tests that need PostgreSQL are skipped unless you set `TEST_DATABASE_URL`. They cover
 sign-in, migrations, shared database access and the household profile. GitHub runs them for
 each pull request. To run them yourself, start Docker, then run these commands in the main
@@ -76,7 +80,17 @@ Desktop has its own version number, so run `docker version` and look for the Eng
 version under Server.
 
 You can use another PostgreSQL database instead. Choose one you don't mind losing, with a
-user that can create schemas.
+user that can create databases. The tests make their own, named `wellspent_test_` and a
+random code, and delete them at the end. If the tests are killed, some can be left behind.
+
+### Add a test that uses the database
+
+Use the `database_url` fixture in `src/api/conftest.py`. It gives each test its own
+database with every migration already applied, by copying one that was migrated at the
+start. That takes a fraction of the time that running the migrations does.
+
+To test a migration, use `empty_database_url` and run the migrations in the test. Don't
+connect to `TEST_DATABASE_URL` itself, because every test would share it.
 
 ## Web app
 

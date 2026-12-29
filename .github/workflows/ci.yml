@@ -61,7 +61,7 @@ jobs:
         run: ruff format --check . --exclude .venv,.agents
 
       - name: Type check Python
-        run: mypy factory scripts src/engine src/api/app src/taxdata deploy/tests src/api/tests
+        run: mypy factory scripts src/engine src/api/app src/taxdata deploy/tests src/api/tests src/api/conftest.py
 
       - name: Check engine boundary
         run: python scripts/check_engine_boundary.py
@@ -116,20 +116,10 @@ jobs:
       - name: Run tests
         env:
           TEST_DATABASE_URL: postgresql://wellspent_test:test-only@localhost:5432/wellspent_test
-        run: python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
+        run: python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q -n 4 --durations=10
 
       - name: Validate Compose
-        run: docker compose -f deploy/docker-compose.yml config
-
-      - name: Start the stack
-        run: docker compose -f deploy/docker-compose.yml up --build -d --wait --wait-timeout 240
-
-      - name: Check network isolation
-        run: ./scripts/check_network_isolation.sh -f deploy/docker-compose.yml
-
-      - name: Show stack logs on failure
-        if: failure()
-        run: docker compose -f deploy/docker-compose.yml logs --no-color
+        run: docker compose -f deploy/docker-compose.yml config --quiet
 
   images:
     name: Build container images
@@ -142,6 +132,17 @@ jobs:
 
       - name: Build API image
         run: docker build -f src/api/Dockerfile -t wellspent-api:${{ github.sha }} .
+
+      # Reuses the images built above.
+      - name: Start the stack
+        run: docker compose -f deploy/docker-compose.yml up --build -d --wait --wait-timeout 240
+
+      - name: Check network isolation
+        run: ./scripts/check_network_isolation.sh -f deploy/docker-compose.yml
+
+      - name: Show stack logs on failure
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml logs --no-color
 
   dependencies:
     name: Dependency scan
