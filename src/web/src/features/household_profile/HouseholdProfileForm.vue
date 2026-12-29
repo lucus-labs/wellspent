@@ -42,10 +42,12 @@ function describedBy(name, error) {
 }
 
 // Someone who saves from the end of the form may not have the top of it on screen.
-function showError() {
+function showError({ focus = false } = {}) {
   const refused = form.value.querySelector('[aria-invalid="true"]')
   if (!refused) {
-    formAlert.value?.$el.scrollIntoView({ block: 'nearest' })
+    const message = formAlert.value?.$el
+    if (focus) message?.focus({ preventScroll: true })
+    message?.scrollIntoView({ block: 'nearest' })
     return
   }
   refused.focus()
@@ -60,7 +62,7 @@ defineExpose({ showError })
   <!-- The fields have no name attribute, so the browser can't put them in the address. -->
   <form ref="form" :aria-labelledby="idFor('title')" autocomplete="off" novalidate @submit.prevent="emit('save', { ...entered })">
     <div :class="{ 'mb-5': errors.error || someoneElseAdded }">
-      <Alert v-if="errors.error" ref="formAlert" variant="destructive" class="scroll-my-4">
+      <Alert v-if="errors.error" ref="formAlert" tabindex="-1" variant="destructive" class="scroll-my-4 outline-none">
         <AlertDescription>{{ errors.error }}</AlertDescription>
       </Alert>
       <!-- Always here, because a screen reader may miss a status area that's just been added. -->
@@ -100,6 +102,7 @@ defineExpose({ showError })
       <div class="flex flex-wrap gap-2">
         <Button class="aria-disabled:opacity-50" type="submit" :aria-disabled="dimmed">{{ adding ? 'Add' : 'Save' }} {{ adult }} adult</Button>
         <Button v-if="adding" class="aria-disabled:opacity-50" variant="outline" type="button" :aria-disabled="dimmed" @click="emit('cancel')">Cancel adding second adult</Button>
+        <slot />
       </div>
     </FieldGroup>
   </form>
