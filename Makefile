@@ -19,7 +19,7 @@ taxdata-build:
 	.venv/bin/python -m pip install --disable-pip-version-check -e ./src/taxdata
 
 deploy-check:
-	docker compose -f deploy/docker-compose.yml config
+	docker compose -f deploy/docker-compose.yml config --quiet
 
 ci-check:
 	ruff check . --exclude .venv,.agents

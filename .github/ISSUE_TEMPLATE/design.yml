@@ -76,14 +76,14 @@ body:
     id: risks
     attributes:
       label: Risks
-      description: What could go wrong, who would notice, and how will you prevent it?
+      description: What could go wrong, who would notice, and how will you prevent it? Include how someone could misuse it.
     validations:
       required: true
   - type: textarea
     id: tests
     attributes:
       label: Tests
-      description: How will each criterion be checked? If part of one needs a person, say which part, why no tool can check it, and in which story.
+      description: How will each criterion, and each way to misuse it, be checked? If part of one needs a person, say which part, why no tool can check it, and in which story.
     validations:
       required: true
   - type: textarea

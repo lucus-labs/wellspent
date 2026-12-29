@@ -27,7 +27,7 @@ you undo it? The owner decides from this. Otherwise, write "None" or "See the de
 <!--
 For guarded files with no design, answer each one that applies. Otherwise, write "None" or
 "See the design".
-- Sign-in: which case changes, which test covers it, and what the security reviewer agent said.
+- Sign-in: which case changes, which test covers it, and what the security reviewer agent said. Leave out anything about a weakness that's already on main.
 - Migrations: the sample rows added to the migration test.
 - Calculations and tax data: the official source, the date it was checked, and the hand-calculated case it matches.
 - New packages: why each one is needed, and its license.
@@ -38,7 +38,7 @@ For guarded files with no design, answer each one that applies. Otherwise, write
 
 ## What you can try
 
-<!-- After this merges, what can someone do that they couldn't before, and how do they try it? If nothing, say why. -->
+<!-- After this merges, what can someone do that they couldn't before, and how do they try it? If nothing, say why. If a bug that was already there stops part of it working, say which part, then write Known bug: and the number of its [Fix]. If it's a weakness that someone could use, write nothing about it here, and report it privately as SECURITY.md says. -->
 
 ## UX review
 

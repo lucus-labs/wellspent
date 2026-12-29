@@ -80,6 +80,14 @@ def test_agents_that_shape_work_use_the_skill(name: str) -> None:
     assert "../skills/designs-and-stories/SKILL.md" in parts(name)[1]
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["wellspent-implementer", "wellspent-security-reviewer", "wellspent-tech-lead"],
+)
+def test_security_rules_are_used_before_during_and_after_the_build(name: str) -> None:
+    assert "../skills/secure-changes/SKILL.md" in parts(name)[1]
+
+
 def test_the_shared_rules_forbid_every_approval() -> None:
     rules = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
     refused = rules[rules.index("Never push to `main`, merge, add") :].split(". ")[0]
