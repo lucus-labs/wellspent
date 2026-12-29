@@ -195,7 +195,7 @@ itself. The owner never has to say that they approved or merged something.
 | The approach was wrong, but the requirement is right | Stop. The tech lead updates the design, and the owner approves it again. |
 | A story has two results | The tech lead splits it, if both are already in the approved design. |
 | A story needs a guarded folder the design doesn't list | Stop. The design needs updating and approving again. |
-| Work with no design needs a guarded file | Carry on, and explain it in the pull request. If the work turns out to be a feature, stop and send it to the product owner agent. |
+| Work with no design needs a guarded file | Carry on, and explain it in the pull request, even though the factory guide still says to stop and ask. If the work turns out to be a feature, stop and send it to the product owner agent. |
 | A feature needs more than four stories | It's too big. The product owner agent splits it into smaller features. |
 
 Renaming a feature or design is treated like editing its text. Either one cancels its
