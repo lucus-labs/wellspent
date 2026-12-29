@@ -108,6 +108,12 @@ def built_by(compose: dict[str, Any], folder: str) -> set[str]:
     return built
 
 
+def starts_every_service(command: str) -> bool:
+    # Naming a service would build only that one, so only options can follow.
+    options = r"( -\S+| \d+)*\s*"
+    return re.fullmatch(re.escape(BUILD_AND_START) + options, command) is not None
+
+
 def test_every_dockerfile_in_the_repository_is_built() -> None:
     names = [":(glob)**/Dockerfile*", ":(glob)**/*.Dockerfile"]
     listed = subprocess.run(
@@ -122,11 +128,8 @@ def test_every_dockerfile_in_the_repository_is_built() -> None:
     assert dockerfiles
     compose = load(ROOT / "deploy" / "docker-compose.yml")
     assert dockerfiles <= built_by(compose, "deploy")
-    # Naming a service would build only that one, so only options can follow.
     steps = jobs()["Build container images"]["steps"]
-    commands = [step.get("run", "").strip() for step in steps]
-    options = r"( -\S+| \d+)*"
-    assert any(re.fullmatch(re.escape(BUILD_AND_START) + options, c) for c in commands)
+    assert any(starts_every_service(step.get("run", "")) for step in steps)
 
 
 def test_only_a_dockerfile_that_compose_builds_counts() -> None:
@@ -147,6 +150,11 @@ def can_publish(access: Any) -> bool:
     return access == "write-all" or (
         isinstance(access, dict) and access.get("packages") == "write"
     )
+
+
+def test_a_command_that_starts_only_some_services_does_not_count() -> None:
+    assert starts_every_service(f"{BUILD_AND_START} -d --wait-timeout 240\n")
+    assert not starts_every_service(f"{BUILD_AND_START} -d --wait db")
 
 
 def publishing_problems(workflow: dict[Any, Any]) -> list[str]:
@@ -262,6 +270,7 @@ JOB = "      contents: read\n      packages: write"
             "  check:\n    uses: someone/else/.github/workflows/x.yml@v1",
             "action",
         ),
+        ("  publish:", "  publish:\n    uses: ./.github/workflows/x.yml", "action"),
         ('"$TAG"', "${{ github.event.release.tag_name }}", "command"),
     ],
 )

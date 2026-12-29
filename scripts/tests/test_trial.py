@@ -157,6 +157,7 @@ def test_removing_a_trial_takes_only_what_the_script_labelled(docker: Docker) ->
     assert result.returncode == 0, result.stderr
     looked, removed = docker.calls[:4], docker.calls[4:]
     assert all(LABEL in call for call in looked)
+    assert "image ls --all" in looked[3]
     assert removed == [
         "rm --force --volumes ps-found",
         "network rm network-found",

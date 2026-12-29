@@ -107,7 +107,8 @@ function inDocker(label) {
     container: lines(docker(['ps', '--all', '--quiet', ...filter])),
     network: lines(docker(['network', 'ls', '--quiet', ...filter])),
     volume: lines(docker(['volume', 'ls', '--quiet', ...filter])),
-    image: lines(docker(['image', 'ls', '--quiet', ...filter])),
+    // An update leaves the image it replaced without a name, and only --all lists those.
+    image: lines(docker(['image', 'ls', '--all', '--quiet', ...filter])),
   }
 }
 
