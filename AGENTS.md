@@ -244,9 +244,9 @@ the design is wasted. That's the accepted cost of not waiting.
 ### Keep work moving
 
 Each Project watches GitHub for its own issues and pull requests, and starts the next step
-itself. After an approval, the Wellspent implementation Project [starts the next
-step](#start-approved-work), whoever filed the issue. The owner never has to say that they
-approved or merged something.
+itself. One exception: after the owner approves a feature or its design, the Wellspent
+implementation Project [starts the next step](#start-approved-work), whoever filed it. The
+owner never has to say that they approved or merged something.
 
 - **After an approval,** check it before acting on it. The issue must be open, the owner
   must have filed it and added the label, and its title and text can't have changed since

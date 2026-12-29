@@ -1245,9 +1245,9 @@ class Issues:
                     f"Its first story, #{item['number']}, is assigned but has no pull "
                     "request yet. Check that a session is working on it."
                 )
-        if problem := self.start_problem(story) or self.story_problem(
-            story, design, stories
-        ):
+        # start_problem() needs a Waits for that story_problem() has checked.
+        problem = self.story_problem(story, design, stories)
+        if problem := problem or self.start_problem(story):
             raise Stop(f"Its first story, #{story['number']}, can't start. {problem}")
         return f"#{story['number']}, its first story"
 

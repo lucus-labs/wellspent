@@ -1238,15 +1238,16 @@ def test_a_feature_needs_one_design_and_only_one(
     assert waiting(github, capsys) == "Start: #12, design it.\n"
 
     design["user"] = user(OWNER)
-    github.add_draft(20, "design", DESIGN.replace("] ", "] Then ", 1))
-    assert waiting(github, capsys) == (
-        "Look: #12. Feature #12 has more than one open design: #13, #20.\n"
-    )
-    # Approving either one doesn't settle which to build.
+    another = DESIGN.replace("] ", "] Then ", 1)
+    github.add_draft(20, "design", another, DESIGN_YES)
+    says = "Look: #12. Feature #12 has more than one open design: #13, #20.\n"
+    assert waiting(github, capsys).startswith(says)
+    # Approving both doesn't settle which to build.
     design["labels"] = [{"name": DESIGN_YES}]
-    github.sub_issues[12] = [design]
+    github.sub_issues[12] = [design, github.issues[20]]
     shown = waiting(github, capsys)
-    assert "Look: #13. Feature #12 has more than one" in shown
+    for number in (12, 13, 20):
+        assert f"Look: #{number}. Feature #12 has more than one open" in shown
     assert "Start" not in shown
 
 
@@ -1306,6 +1307,10 @@ def test_a_design_needs_its_stories_filed_as_the_earlier_ones_finish(
         ("stranger", "Look: #13. Its first story, #14, can't start. It isn't a locked"),
         ("blocked", "Look: #13. Its first story, #14, can't start. It waits for #12."),
         ("reworded", "Look: #13. Its first story, #14, can't start. It doesn't match"),
+        (
+            "unreadable",
+            "Look: #13. Its first story, #14, can't start. It doesn't match",
+        ),
     ],
 )
 def test_a_filed_first_story_starts_once_and_only_if_it_can(
@@ -1329,8 +1334,12 @@ def test_a_filed_first_story_starts_once_and_only_if_it_can(
         first["user"] = user("stranger")
     elif change == "blocked":
         github.blocked_by[14] = [github.issues[12]]
-    else:
+    elif change == "reworded":
         first["body"] = first["body"].replace("newest first", "oldest first")
+    else:
+        waits = "### Waits for\n\n"
+        assert waits + "Nothing" in first["body"]
+        first["body"] = first["body"].replace(waits + "Nothing", waits + "The first")
     shown = waiting(github, capsys)
     assert shown.startswith(says) and shown.count("\n") == 1
 
