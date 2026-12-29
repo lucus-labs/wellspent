@@ -45,6 +45,8 @@ async function refuse(field, reason) {
   errors[field] = reason
   await nextTick()
   form.value?.querySelector('[aria-invalid="true"]')?.focus()
+  // The focus brings the field on screen, but not always the reason under it.
+  form.value?.querySelector('#profile-name-error, #profile-birth-date-error')?.scrollIntoView({ block: 'nearest' })
 }
 
 async function showFailure(error) {
@@ -109,7 +111,7 @@ async function save() {
           <Field :data-invalid="Boolean(errors.name)">
             <FieldLabel for="profile-name">Name</FieldLabel>
             <Input id="profile-name" v-model="entered.name" autocomplete="off" :aria-invalid="Boolean(errors.name)" :aria-describedby="nameDescribedBy" />
-            <FieldError v-if="errors.name" id="profile-name-error">{{ errors.name }}</FieldError>
+            <FieldError v-if="errors.name" id="profile-name-error" class="scroll-my-4">{{ errors.name }}</FieldError>
             <FieldDescription id="profile-name-reason">We ask for this to show who the plan is for.</FieldDescription>
           </Field>
           <FieldSet>
@@ -131,7 +133,7 @@ async function save() {
                 <Input id="profile-year" v-model="entered.year" inputmode="numeric" autocomplete="off" :aria-invalid="Boolean(errors.birthDate)" :aria-describedby="birthDateDescribedBy" />
               </Field>
             </div>
-            <FieldError v-if="errors.birthDate" id="profile-birth-date-error">{{ errors.birthDate }}</FieldError>
+            <FieldError v-if="errors.birthDate" id="profile-birth-date-error" class="scroll-my-4">{{ errors.birthDate }}</FieldError>
             <FieldDescription id="profile-birth-date-reason">We ask for this only to work out the person's age.</FieldDescription>
           </FieldSet>
           <Button class="self-start" type="submit">{{ saving ? 'Saving…' : 'Save' }}</Button>

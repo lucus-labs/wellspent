@@ -225,16 +225,31 @@ describe('saving', () => {
     expect(status()).toBe('Saved.')
   })
 
-  it('F13 F14: brings the result of a save on screen, except a refused detail or an expired sign-in', async () => {
+  it('F12 F13 F14: brings the result of a save on screen, except an expired sign-in', async () => {
     const scrolled = []
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (options) {
-      scrolled.push([this.getAttribute('role'), this.textContent, options])
+      scrolled.push([this.id || this.getAttribute('role'), this.textContent, options, document.activeElement.id])
     })
     try {
       await open()
-      await save(refusal('name_too_long'))
       await save(() => json({}, 401))
       expect(scrolled).toEqual([])
+
+      // A refused detail: the reason, once the focus is on the field.
+      field('Year').element.focus()
+      await save(refusal('name_too_long'))
+      expect(scrolled.splice(0)).toEqual([
+        ['profile-name-error', 'Use 100 characters or fewer.', { block: 'nearest' }, 'profile-name'],
+      ])
+      expect(document.activeElement).toBe(field('Name').element)
+      await type({ Month: '02' })
+      await save()
+      expect(scrolled.splice(0)).toEqual([
+        ['profile-birth-date-error', 'Enter the day, month and year, or leave all three blank.', { block: 'nearest' }, 'profile-day'],
+      ])
+      expect(document.activeElement).toBe(field('Day').element)
+      await type({ Month: '' })
+
       field('Year').element.focus()
       for (const [answer, message] of [
         [() => json({}, 403), "Your changes weren't saved. Copy anything you want to keep, refresh the page and try again."],
@@ -244,10 +259,10 @@ describe('saving', () => {
         [() => { throw new TypeError('Failed to fetch') }, CANNOT_TELL],
       ]) {
         await save(answer)
-        expect(scrolled.splice(0)).toEqual([['alert', message, { block: 'nearest' }]])
+        expect(scrolled.splice(0)).toEqual([['alert', message, { block: 'nearest' }, 'profile-year']])
       }
       await save(() => json(alex))
-      expect(scrolled).toEqual([['status', 'Saved.', { block: 'nearest' }]])
+      expect(scrolled).toEqual([['status', 'Saved.', { block: 'nearest' }, 'profile-year']])
       expect(document.activeElement).toBe(field('Year').element)
     } finally {
       scroll.mockRestore()
