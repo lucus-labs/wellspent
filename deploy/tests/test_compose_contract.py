@@ -90,9 +90,9 @@ def test_documented_proxy_addresses_match_the_frontend_range() -> None:
     gateway = str(next(subnet.hosts()))
     known = {str(subnet), gateway, network_range("gateway")[1]}
 
-    def addresses(name: str) -> set[str]:
+    def addresses(name: str, before: str = "") -> set[str]:
         text = (ROOT / name).read_text()
-        return set(re.findall(r"172\.30\.\d+\.\d+(?:/\d+)?", text))
+        return set(re.findall(before + r"(172\.30\.\d+\.\d+(?:/\d+)?)", text))
 
     assert addresses(".env.example") == known
     # The guide also shows how to choose another range.
@@ -100,4 +100,9 @@ def test_documented_proxy_addresses_match_the_frontend_range() -> None:
 
     fixed = addresses("deploy/README.md") - known
     assert len(fixed) == 1, "the proxy container's address differs between steps"
-    assert ip_address(fixed.pop()) in subnet
+    assert ip_address(*fixed) in subnet
+
+    # Only the proxy's own address may be trusted, never the whole range.
+    trusted = r"FORWARDED_ALLOW_IPS\W+(?:to\W+)?"
+    assert addresses("docs/install.md", trusted) == {gateway}
+    assert addresses("deploy/README.md", trusted) == fixed
