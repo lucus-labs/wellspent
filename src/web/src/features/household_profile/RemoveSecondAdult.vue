@@ -47,7 +47,8 @@ defineExpose({ focus, showError })
     <p id="second-adult-removal-question" class="min-w-0 font-medium break-words">Remove the second adult, {{ name === null ? 'who has no saved name' : name }}?</p>
     <p id="second-adult-removal-warning">Their name and birth date will be deleted, with anything you've typed for them. This can't be undone.</p>
     <div class="flex flex-wrap gap-2">
-      <Button class="aria-disabled:opacity-50" variant="destructive" type="button" :aria-disabled="dimmed" @click="emit('remove')">Yes, remove second adult</Button>
+      <!-- The variant's red text and focus ring are too faint to see easily. -->
+      <Button class="text-foreground focus-visible:border-ring focus-visible:ring-ring/50 dark:focus-visible:ring-ring/50 aria-disabled:opacity-50" variant="destructive" type="button" :aria-disabled="dimmed" @click="emit('remove')">Yes, remove second adult</Button>
       <Button class="aria-disabled:opacity-50" variant="outline" type="button" :aria-disabled="dimmed" @click="emit('cancel')">Cancel, keep second adult</Button>
     </div>
   </div>
