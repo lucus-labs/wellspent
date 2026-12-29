@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import HouseholdProfileForm from './HouseholdProfileForm.vue'
+import RemoveSecondAdult from './RemoveSecondAdult.vue'
 import SavedProfile from './SavedProfile.vue'
 import { useHouseholdProfile } from './useHouseholdProfile.js'
 
@@ -13,8 +14,8 @@ const props = defineProps({
 const emit = defineEmits(['session-error'])
 
 const {
-  profile, loadFailed, running, firstForm, secondForm, results, someoneElseAdded,
-  load, save, startAdding, cancelAdding,
+  profile, loadFailed, running, firstForm, secondForm, askingToRemove, results, someoneElseAdded,
+  load, save, startAdding, cancelAdding, askToRemove, cancelRemoving, remove,
 } = useHouseholdProfile({
   csrfToken: () => props.session.csrf_token,
   sessionEnded: (error) => emit('session-error', error),
@@ -25,23 +26,34 @@ const heading = useTemplateRef('heading')
 const secondPart = useTemplateRef('secondPart')
 const secondHeading = useTemplateRef('secondHeading')
 const forms = { first: useTemplateRef('firstAdultForm'), second: useTemplateRef('secondAdultForm') }
+const removal = useTemplateRef('removal')
 const statusAreas = { first: useTemplateRef('firstStatus'), second: useTemplateRef('secondStatus') }
 const dimmed = computed(() => (running.value ? 'true' : undefined))
 
 // Someone who saves from a field near the top may not have the message on screen.
-async function showMessage(adult) {
+// The focus moves only if it's told where: to the second adult's 'heading' or 'message'.
+async function showMessage(adult, focusOn) {
   await nextTick()
+  if (focusOn === 'heading') secondHeading.value?.focus()
   if (results[adult].status) statusAreas[adult].value?.scrollIntoView({ block: 'nearest' })
-  else forms[adult].value?.showError()
+  else if (results[adult].removal) removal.value?.showError()
+  else forms[adult].value?.showError({ focus: focusOn === 'message' })
 }
 
-// An answer can take away the button that has the focus, such as Cancel once the second
-// adult is added. This runs before the page changes, so it can see where the focus was.
-watch([profile, secondForm], async () => {
+// An answer can take away what has the focus, such as Cancel once the second adult is added.
+// So can clearing a message. This runs before the page changes, so it can see where the
+// focus was.
+watch([profile, secondForm, () => results.second.error], async () => {
   const focused = document.activeElement
   const inSecondPart = secondPart.value?.contains(focused)
   await nextTick()
-  if (focused.isConnected) return
+  // Something else may have moved the focus already.
+  if (focused.isConnected || document.activeElement !== document.body) return
+  // An add form with an error here is for an adult who has just gone.
+  if (inSecondPart && secondForm.value?.adding && results.second.error) {
+    forms.second.value?.showError({ focus: true })
+    return
+  }
   const nearest = inSecondPart ? secondHeading : heading
   nearest.value?.focus({ preventScroll: true })
 })
@@ -53,11 +65,13 @@ function tryAgain() {
   load()
 }
 
-async function openOrClose(change) {
+async function openOrClose(change, place = secondHeading) {
   if (!change()) return
   await nextTick()
-  secondHeading.value?.focus()
+  place.value?.focus()
 }
+
+const openOrCloseQuestion = (change) => openOrClose(change, removal)
 
 onMounted(load)
 </script>
@@ -103,7 +117,7 @@ onMounted(load)
             <p>Adding someone here doesn't give them an account to sign in with.</p>
             <HouseholdProfileForm
               v-if="secondForm"
-              :key="secondForm.id"
+              :key="secondForm.key"
               ref="secondAdultForm"
               adult="second"
               :details="secondForm.details"
@@ -113,7 +127,19 @@ onMounted(load)
               :someone-else-added="someoneElseAdded"
               @save="save('second', $event)"
               @cancel="openOrClose(cancelAdding)"
-            />
+            >
+              <RemoveSecondAdult
+                v-if="!secondForm.adding"
+                ref="removal"
+                :asking="askingToRemove"
+                :name="secondForm.savedName"
+                :error="results.second.removal"
+                :running="Boolean(running)"
+                @ask="openOrCloseQuestion(askToRemove)"
+                @cancel="openOrCloseQuestion(cancelRemoving)"
+                @remove="remove"
+              />
+            </HouseholdProfileForm>
             <!-- Nobody can be added while the page can't tell if someone already was. -->
             <template v-else-if="profile">
               <p>If you're planning with someone, you can add them here.</p>
