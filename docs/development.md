@@ -107,7 +107,8 @@ The tool also adds two lines near the top of `src/web/src/styles/style.css`. Rem
   dark setting, and a web test fails if this line is there.
 
 Some components also add a package to `package.json` and `package-lock.json`. Those files
-are guarded, so that change needs an approved design.
+are guarded, so say in the pull request why the package is needed, its license and its
+risks. If the component is part of a story, its approved design must list both files too.
 
 If the new component is missing styles, `src/web/src/styles/shadcn-vue.css` may need
 updating from a newer version of shadcn-vue. When you're done, run the web tests and build

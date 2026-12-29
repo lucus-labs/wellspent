@@ -457,6 +457,12 @@ def design_problems(policy: Policy, body: str) -> list[str]:
     ]
 
 
+def is_small(design: str, feature: str) -> bool:
+    """Return whether the owner can approve both in one sitting."""
+    decisions = sections(tidy(feature)).get("Open decisions", "")
+    return len(stories_in(design)[0]) == 2 and decisions.rstrip(".") == "None"
+
+
 def draft_problems(policy: Policy, kind: str, body: str) -> list[str]:
     """Return what's wrong with a draft, without looking at any other issue."""
     if kind == "design":
@@ -697,24 +703,32 @@ class Issues:
             raise Stop(f"Design #{number} {error}.") from error
         return feature, folders
 
-    def check_parent(self, kind: str, number: int) -> Issue:
-        """Return the parent. Stop unless something can be filed under it."""
+    def check_parent(self, kind: str, number: int, body: str) -> Issue:
+        """Return the parent. Stop unless this can be filed under it."""
         parent = self.github.get(f"/issues/{number}")
-        if kind == "design":
-            self.approved_feature(parent)
-        elif kind == "story":
+        if kind == "story":
             if self.approved_design(parent)[0] is None:
                 raise Stop(
                     f"Design #{number} has no feature, so it has no stories. Build it "
                     "in one pull request."
                 )
-        elif (
+            return parent
+        above = PARENTS[kind].lower()
+        if (
             "pull_request" in parent
             or parent["state"] != "open"
-            or not parent["title"].startswith(prefix("epic"))
+            or not parent["title"].startswith(prefix(above))
             or not same_login(parent["user"], self.policy.owner)
         ):
-            raise Stop(f"#{number} isn't an open epic the owner filed.")
+            raise Stop(f"#{number} isn't an open {above} the owner filed.")
+        if kind == "design" and not is_small(body, parent["body"]):
+            try:
+                self.approved_feature(parent)
+            except Stop as error:
+                raise Stop(
+                    f"{error} Only a small feature's design can be filed before that: "
+                    "one with two stories, and `None` under Open decisions."
+                ) from error
         return parent
 
     # Filing
@@ -728,7 +742,7 @@ class Issues:
         # An epic only sets direction. The others wait for the owner's approval.
         new = Filing(kind, title, body, set() if kind == "epic" else {NEEDS_OWNER})
         if kind in PARENTS and (parent := parent_of(kind, body)):
-            above = self.check_parent(kind, parent)
+            above = self.check_parent(kind, parent, body)
             if kind == "design":
                 stop_on(feature_mismatches(body, above["body"]))
             new.parent = parent
@@ -741,7 +755,7 @@ class Issues:
 
     def story_filing(self, title: str, body: str, *, ask: bool) -> Filing:
         parent, number, part = story_ref(body)
-        design = self.check_parent("story", parent)
+        design = self.check_parent("story", parent, body)
         paths, text = folders_in(body), tidy(design["body"])
         stop_on(design_problems(self.policy, text))
         stop_on(self.feature_problems(text))
@@ -879,7 +893,7 @@ class Issues:
                 raise Stop("The gate reads a different feature or folders from this.")
         if new.parent:
             # Linking to the parent must not have cancelled its approval.
-            self.check_parent(new.kind, new.parent)
+            self.check_parent(new.kind, new.parent, new.body)
         print(f"#{number}: read back, and it all matches")
 
     # Labels
@@ -949,13 +963,13 @@ class Issues:
             for number in closes.findall(pull["body"] or "")
         }
 
-    def survey(self) -> tuple[list[tuple[Issue, bool]], dict[int, str | None]]:
-        """Return the open features and designs, and whether each waits for the owner.
+    def survey(self) -> tuple[list[tuple[Issue, str | None]], dict[int, str | None]]:
+        """Return the open features and designs, and why any approval doesn't stand.
 
         Also return each open story, and why its design doesn't cover it. Titles find a
         design even after it loses its approval label.
         """
-        waiting: list[tuple[Issue, bool]] = []
+        approvals: list[tuple[Issue, str | None]] = []
         issues = {
             issue["id"]: issue
             for issue in self.github.get_all("/issues?state=all")
@@ -970,7 +984,7 @@ class Issues:
         for issue in issues.values():
             if not same_login(issue["user"], self.policy.owner):
                 continue
-            problem = None
+            problem = lapsed = None
             try:
                 if issue["title"].startswith(prefix("design")) or approved in names(
                     issue
@@ -981,11 +995,10 @@ class Issues:
                     self.approved_feature(issue)
                 else:
                     continue
-                unapproved = False
             except Stop as error:
-                problem, unapproved = str(error), True
+                problem = lapsed = str(error)
             if issue["state"] == "open":
-                waiting.append((issue, unapproved))
+                approvals.append((issue, lapsed))
             if not issue["title"].startswith(prefix("feature")):
                 linked = [
                     item
@@ -996,7 +1009,7 @@ class Issues:
                     stories[item["id"]] = problem or self.story_problem(
                         item, issue, linked
                     )
-        return waiting, {
+        return approvals, {
             issues[id]["number"]: problem
             for id, problem in stories.items()
             if issues[id]["state"] == "open"
@@ -1011,7 +1024,7 @@ class Issues:
             print("The factory is paused, so this only removes.")
             remove_only = True
         started = self.started()
-        waiting, stories = self.survey()
+        approvals, stories = self.survey()
         ready: list[Issue] = []
         for number, approval in stories.items():
             item = self.github.get(f"/issues/{number}")
@@ -1024,8 +1037,12 @@ class Issues:
                 ready.append(item)
         if remove_only:
             return
-        for issue, unapproved in waiting:
-            self.set_label(issue, NEEDS_OWNER, unapproved)
+        for issue, lapsed in approvals:
+            print(
+                f"#{issue['number']}: "
+                + (f"approval doesn't stand. {lapsed}" if lapsed else "approval stands")
+            )
+            self.set_label(issue, NEEDS_OWNER, lapsed is not None)
         for item in ready:
             self.set_label(item, READY, True)
         if ready and self.apply:

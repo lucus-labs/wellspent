@@ -623,12 +623,31 @@ def test_a_third_unfinished_story_is_refused(github: Fake) -> None:
     session(github).file_draft("story", SECOND)
 
 
-@pytest.mark.parametrize(("kind", "parent"), [("design", 12), ("story", 13)])
+THREE_STORIES = DESIGN.replace(
+    "### Technical design\n",
+    """#### 3. See when each one ends
+
+After this merges, you can see when each sign-in ends.
+
+- **Criteria:** F1, N1
+- **Folders:** src/web/src/features/sign_ins
+- **Waits for:** story 1
+- **Technical design:** Each row shows the end time.
+
+### Technical design
+""",
+    1,
+)
+
+
+@pytest.mark.parametrize(
+    ("kind", "parent", "draft"), [("design", 12, THREE_STORIES), ("story", 13, STORY)]
+)
 @pytest.mark.parametrize(
     "lapse", ["unlabelled", "edited", "renamed", "someone else", "closed"]
 )
 def test_the_parents_approval_must_stand(
-    github: Fake, kind: str, parent: int, lapse: str
+    github: Fake, kind: str, parent: int, draft: str, lapse: str
 ) -> None:
     if lapse == "unlabelled":
         github.issues[parent]["labels"] = []
@@ -641,7 +660,50 @@ def test_the_parents_approval_must_stand(
     else:
         github.issues[parent]["state"] = "closed"
     with pytest.raises(issues.Stop, match=f"#{parent}"):
-        session(github).file_draft(kind, EXAMPLES[kind])
+        session(github).file_draft(kind, draft)
+    assert github.changes == []
+
+
+def test_a_larger_design_is_filed_once_its_feature_is_approved(github: Fake) -> None:
+    session(github).file_draft("design", THREE_STORIES.replace("] Sign", "] Then sign"))
+    assert github.issues[14] in github.sub_issues[12]
+
+
+def test_a_small_features_design_doesnt_wait_for_approval(github: Fake) -> None:
+    draft = DESIGN.replace("] Sign", "] Then sign")
+    feature = github.issues[12]
+    feature["labels"] = []
+    decided = feature["body"]
+    feature["body"] = decided.removesuffix("None") + "Show where each device is?"
+    with pytest.raises(issues.Stop, match="Only a small feature's design"):
+        session(github).file_draft("design", draft)
+    feature["body"] = decided
+    with pytest.raises(issues.Stop, match="Only a small feature's design"):
+        session(github).file_draft("design", THREE_STORIES)
+    assert github.changes == []
+
+    session(github).file_draft("design", draft)
+    assert github.labels(14) == {"factory:needs-owner"}
+    assert github.issues[14] in github.sub_issues[12]
+    with pytest.raises(issues.Stop, match="#14 doesn't have"):
+        session(github).file_draft("story", STORY.replace("#13", "#14"))
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"user": user("someone")},
+        {"state": "closed"},
+        {"title": "X"},
+        {"pull_request": {}},
+    ],
+)
+def test_a_design_goes_under_an_open_feature_the_owner_filed(
+    github: Fake, changes: dict[str, Any]
+) -> None:
+    github.issues[12] |= changes
+    with pytest.raises(issues.Stop, match="#12 isn't an open feature"):
+        session(github).file_draft("design", DESIGN)
     assert github.changes == []
 
 
@@ -1037,12 +1099,50 @@ def test_sync_covers_stories_without_a_design_but_no_other_issues(
     assert open_github.changes == ["DELETE /issues/14/labels/factory:ready"]
 
 
-def test_sync_shows_which_issues_wait_for_the_owner(open_github: Fake) -> None:
+def test_sync_shows_which_issues_wait_for_the_owner(
+    open_github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
     open_github.issues[12]["labels"].append({"name": "factory:needs-owner"})
     open_github.edited[13] = LATER
     session(open_github).sync()
     assert open_github.labels(12) == {FEATURE_YES}
     assert open_github.labels(13) == {DESIGN_YES, "factory:needs-owner"}
+    shown = capsys.readouterr().out
+    assert "#12: approval stands\n" in shown
+    assert "#13: approval doesn't stand. Design #13 was edited after" in shown
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ("order", "Feature #12 wasn't approved before design #13."),
+        ("link", "Design #13 names feature #12, but isn't a sub-issue of it."),
+        ("feature", "Feature #12 was edited after it was approved."),
+    ],
+)
+def test_sync_says_why_a_labelled_design_isnt_approved(
+    open_github: Fake, capsys: pytest.CaptureFixture[str], change: str, reason: str
+) -> None:
+    if change == "order":
+        open_github.events[12][0]["created_at"] = LATER
+    elif change == "link":
+        open_github.sub_issues[12] = []
+    else:
+        open_github.edited[12] = LATER
+    session(open_github, apply=False).sync()
+    assert f"#13: approval doesn't stand. {reason}" in capsys.readouterr().out
+
+
+def test_sync_vouches_for_no_approval_it_cant_check(
+    open_github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    open_github.issues[12]["user"] = user("stranger")
+    open_github.issues[13]["state"] = "closed"
+    session(open_github, apply=False).sync()
+    open_github.issues[12]["user"] = user(OWNER)
+    open_github.add_issue(30, "factory:paused")
+    session(open_github, apply=False).sync()
+    assert "approval" not in capsys.readouterr().out
 
 
 def test_other_approved_designs_dont_get_in_the_way(open_github: Fake) -> None:
