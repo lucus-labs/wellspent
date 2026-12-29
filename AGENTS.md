@@ -144,25 +144,29 @@ story](#start-approved-work) and any story built early, itself. Nothing else sta
 
 Whoever starts the implementer also runs step 7:
 
-1. **One full round.** Start QA and the reviewer together, on the same commit.
-2. **Fix what they found.** Only the one who found a problem checks its fix. A point about
-   wording alone needs no second check. If code changes for any other reason, such as a
-   request from the owner, the reviewer reads only that change, and QA tests what it could
-   affect. If the description says something new about the change or its risks, QA checks
-   that it's true.
+1. **One full round.** Start QA and the reviewer together, on the same commit. Give QA only
+   the criteria and up to three main risks, not a list of extra tests. QA tries the change,
+   and CI does the full check. QA stops at its [time
+   limit](.github/agents/wellspent-qa.agent.md#time-limits), which you can extend once. Ask
+   the owner about anything still unchecked only if they have something to decide.
+2. **Fix what they found.** Whoever fixes a problem finds its cause. Only the one who found
+   it checks the fix. A point about wording alone needs no second check. If code changes for
+   any other reason, such as a request from the owner, the reviewer reads only that change,
+   and QA tries any criterion or serious risk it could affect. If the description says
+   something new about the change or its risks, the reviewer checks it.
 3. **Take in `main` once,** if it has moved. QA covers this update in the next step. If there
    was a conflict, the reviewer reads only how it was resolved.
 4. **Last checks, together.** The security review, if the change needs one, covers the whole
-   change as it is now. QA looks at what changed since the commit it tested, and tests again
-   whatever that could affect. A security problem's fix gets another full security review.
-   The security reviewer also checks any other code change made after its review, but only
-   that change. If a late change is the first to need a security review, it gets a full one.
-   QA looks again after any of these. All of this still applies once the draft is marked
-   ready.
+   change as it is now. QA looks at what changed since the commit it tested, and tries again
+   any criterion or serious risk those changes could affect. A security problem's fix gets
+   another full security review. The security reviewer also checks any other code change made
+   after its review, but only that change. If a late change is the first to need a security
+   review, it gets a full one. QA looks again after any of these. All of this still applies
+   once the draft is marked ready.
 5. **Report.** If `main` has moved again, [update as you would once it's
    ready](#keep-work-moving). Give QA the reviews, so it can post its report on the newest
-   commit. Then mark the draft ready. If `main` moved while QA was reporting, update it now,
-   like any other that's ready.
+   commit. If anything is still unchecked, say so in the description. Then mark the draft
+   ready. If `main` moved while QA was reporting, update it now, like any other that's ready.
 
 ### A bug that was already there
 
@@ -202,14 +206,29 @@ those steps after an approval, and never while the daily picker is running.
 3. **For a design,** start step 5 for the stories it lists. If it says to start one, do that
    straight away, even if it uses only open folders. Assign it [as you would a story built
    early](#build-the-next-story-early), and do that before you run `sync`. If work that's
-   ready or underway uses its folders, leave it unassigned and try again at the next check.
-   This design's own stories that haven't started don't count.
+   ready or underway uses its folders, and it isn't a [small overlap](#small-overlaps), leave
+   it unassigned and try again at the next check. This design's own stories that haven't
+   started don't count.
 4. **Message the owner only** when a design is ready to approve, or there's a question or a
    problem. The same line comes back until it's dealt with, so don't repeat yourself.
 
 It doesn't list a [small feature](#small-features) before the owner approves it, a design with
 no feature, or a later story that's filed but hasn't started. [After a
 merge](#keep-work-moving) covers later stories.
+
+### Small overlaps
+
+A story that the Project starts itself doesn't have to wait for other work that changes some of
+the same files, if all of these are true:
+
+- The other work has an open pull request that has passed its first [full
+  round](#check-a-draft), and whoever found each problem has confirmed that it's fixed.
+- They change different parts of the files they share. Compare the pull request with the
+  story's technical design.
+- They don't both change the database structure.
+
+If you can't tell, wait. The cost is an occasional small conflict to fix. The daily picker
+doesn't use this rule.
 
 ### Build the next story early
 
@@ -218,8 +237,9 @@ approved design, on a branch from that one. The cost is some rework if the first
 changes.
 
 - Go only one story ahead, and only if no issue with `factory:ready`, apart from these two
-  stories, uses its folders. Check that when you start. The picker can't see that this story
-  uses them until it has a pull request, so an issue labelled later can still overlap.
+  stories, uses its folders, unless it's a [small overlap](#small-overlaps). Check that when
+  you start. The picker can't see that this story uses them until it has a pull request, so
+  an issue labelled later can still overlap.
 - Assign the issue to the owner's account when you start, so the daily picker doesn't start
   it too.
 - Don't copy over each change to the first story. When it merges, take in `main`, which has
@@ -256,6 +276,8 @@ owner never has to say that they approved or merged something.
   waiting, or finish the story you built early. The daily picker starts the rest. Then
   update your pull requests that are already marked ready, because each branch has to
   contain the latest `main` before it can merge.
+- **After a first full round passes,** start any guarded story that was waiting for that work,
+  if it's now a [small overlap](#small-overlaps).
 - **Leave other branches alone** while they're being built or checked, and don't tell their
   sessions that `main` moved. Each takes in `main` once, in [step 7](#check-a-draft). Do it
   sooner only if there's a real conflict, or it needs something that merged.
