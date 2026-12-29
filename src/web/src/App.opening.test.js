@@ -115,6 +115,8 @@ it('second adult N6: a long username can break onto another line', async () => {
   await signIn('alexander.montgomery@example.com')
   expect(wrapper.get('h1').text()).toContain('alexander.montgomery@example.com')
   expect(wrapper.get('h1').classes()).toContain('break-words')
+  // Beside the menu, the heading's part of the page can't get narrower without this.
+  expect(wrapper.get('h1').element.parentElement.classList.contains('min-w-0')).toBe(true)
   const notice = wrapper.findAll('[data-slot="alert-description"]').find((item) => item.text().startsWith('Signed in as'))
   expect(notice.classes()).toEqual(expect.arrayContaining(['min-w-0', 'break-words']))
 })

@@ -520,9 +520,10 @@ changes it. That agent then:
 
 ## 6. Try a finished story
 
-Tests don't show whether someone can use it. Try the story's outcome in the running app. For
-anything visible, use three sizes: desktop (1280×800), phone (390×844) and small phone
-(360×640). At each one, check that messages appear on the screen without scrolling.
+Tests don't show whether someone can use it. Try the story's criteria in the running app, then
+its serious risks. Skip any step below that the change can't affect. For anything visible, use
+three sizes: desktop (1280×800), phone (390×844) and small phone (360×640). At each one,
+check that messages appear on the screen without scrolling.
 
 1. From a checkout of the commit you're trying, start a copy of the app with a name of its
    own. It gets made-up secrets, a certificate, and ports and network ranges that nothing
@@ -570,9 +571,10 @@ anything visible, use three sizes: desktop (1280×800), phone (390×844) and sma
    30 sign-ins in 15 minutes, and a new person takes up to three, so reuse a page where you
    can.
 3. Do what the outcome says. Reload and sign in again to check that it was saved.
-4. Try each criterion, including bad input, using only the keyboard, and a second person
-   who shouldn't see the first one's information.
-5. Search the logs for the made-up names and amounts you entered, with
+4. Try each criterion, including any bad input or keyboard use it covers. If the change
+   involves saved personal data, sign in as a second person, who shouldn't see the first
+   one's.
+5. Search the logs for any made-up names and amounts you entered, with
    `docker compose -p wellspent-try-story-79 logs`. They shouldn't be there.
 6. Remove the copy and its data, with the same script: `trial.mjs remove story-79`. It takes
    only what `start` made.
