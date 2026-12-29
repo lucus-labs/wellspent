@@ -15,7 +15,11 @@
       "src/web/src/styles/**",
       "tests/**"
     ],
-    "3": ["factory/**", ".github/workflows/factory-gate.yml"]
+    "3": [
+      "factory/**",
+      ".github/workflows/factory-gate.yml",
+      ".github/workflows/factory-merge.yml"
+    ]
   },
   "new_test_files": [
     "**/tests/**/test_*.py",
@@ -194,5 +198,46 @@
     "max_open_agent_prs": 1,
     "agent_logins": ["Copilot", "copilot-swe-agent", "copilot-swe-agent[bot]"],
     "agent_branch_prefix": "copilot/"
+  },
+  "merge": {
+    "mode": "report",
+    "tier_3": false,
+    "stories": false,
+    "allowed": [
+      "docs/**",
+      "README.md",
+      "src/web/src/features/**/*.vue",
+      "src/web/src/features/**/*.js",
+      "src/web/src/features/**/*.css",
+      "src/web/src/styles/**/*.css",
+      "src/web/src/styles/**/*.test.js",
+      "tests/**/test_*.py"
+    ],
+    "styling_only": [
+      "src/web/src/components/**/*.vue",
+      "src/web/src/features/shell/*.vue"
+    ],
+    "wait": [
+      "src/web/src/features/index.js",
+      "src/web/src/features/*/index.js",
+      "src/web/src/features/shell/AppNavigation.vue"
+    ],
+    "new_folders_wait": ["src/web/src/features/*"],
+    "words": {
+      "money": [
+        "amount", "asset", "balance", "benefit", "bill", "budget", "capital gain", "cash",
+        "contribution", "cost", "CPP", "credit", "currency", "debt", "deduction",
+        "dividend", "dollar", "earning", "equity", "expense", "fee", "FHSA", "finance",
+        "financial", "fund", "GIS", "income", "interest", "invest", "investment", "loan",
+        "money", "mortgage", "net worth", "OAS", "owe", "paid", "pay", "payment",
+        "pension", "portfolio", "price", "refund", "rent", "RESP", "retire", "retirement",
+        "RRIF", "RRSP", "salary", "saving", "spend", "spending", "spent", "tax",
+        "taxable", "taxation", "TFSA", "wage", "withdraw", "withdrawal", "withdrawn"
+      ],
+      "deleting": [
+        "archive", "clear", "delete", "deletion", "destroy", "discard", "erase",
+        "permanently", "remove", "removal", "reset", "undo", "undone", "wipe"
+      ]
+    }
   }
 }

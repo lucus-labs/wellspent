@@ -77,6 +77,7 @@ class FakeGitHub(GitHub):
         pull = {
             "number": number,
             "state": "open",
+            "draft": False,
             "title": "Do the work",
             "body": "",
             "user": user(OWNER),
