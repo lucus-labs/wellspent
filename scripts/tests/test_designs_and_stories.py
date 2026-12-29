@@ -365,6 +365,8 @@ def test_a_criterion_cant_hide_under_none(line: str) -> None:
         ("src/taxdata/2027", True),
         ("src/api\n- src/web/src/features/debts/debts.test.js", True),
         ("src/api\n- src/web/package.json", True),
+        ("src/api/Dockerfile\n- src/api/app", True),
+        ("src/api/Dockerfile", False),
         ("src/web/src/features/debts", False),
         ("src/api/app/features/debts\n- src/web/src/features/debts", False),
         ("docs", False),
