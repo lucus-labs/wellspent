@@ -131,7 +131,9 @@ For a design:
       the ones without an answer.
 - [ ] Does each guarded path come from a file you opened, and is any missing? Opened means
       you read it, not only found it in a search.
-- [ ] How will each criterion be tested, and in which story?
+- [ ] How will each criterion be tested, and in which story? If part of one [needs a
+      person](../../../AGENTS.md#acceptance-criteria), does **Tests** say which part, why no
+      tool can check it, and in which story?
 - [ ] Which docs does each story make out of date?
 
 ## Worked example
@@ -471,27 +473,58 @@ changes it. That agent then:
 
 ## 6. Try a finished story
 
-Tests don't show whether someone can use it. Try the story's outcome in the running app,
-at phone and desktop widths.
+Tests don't show whether someone can use it. Try the story's outcome in the running app. For
+anything visible, use three sizes: desktop (1280×800), phone (390×844) and small phone
+(360×640). At each one, check that messages appear on the screen without scrolling.
 
-Sign-in needs HTTPS, so plain `http://localhost:8000` won't do. The [deployment
-guide](../../../deploy/README.md#authentication-configuration) has the commands: find
-`docker-compose.local-https.yml` there to make a certificate, start the stack and create
-the first account. Then:
+1. From a checkout of the commit you're trying, start a copy of the app with a name of its
+   own. It gets made-up secrets, a certificate, and ports and network ranges that nothing
+   else uses:
 
-1. Use a separate Compose project, such as `-p wellspent-try`, in **every** command, so
-   you never touch the owner's own data. If a port or subnet is taken, set `APP_PORT`,
-   `GATEWAY_SUBNET` or the variables that section names.
-2. Open `https://localhost:8443/` and accept the certificate warning. Use the
-   browser tools if you have them.
-3. Sign in with made-up details, then do what the outcome says. Reload and sign in again
-   to check that it was saved.
+   ```sh
+   node .github/skills/designs-and-stories/trial.mjs start story-79
+   ```
+
+   To see whether an update keeps existing data, first start it from a checkout of
+   `origin/main` and add some. Then run the same command from the story's checkout. That
+   replaces the containers, so save their logs first.
+2. Sign in with [`sign-in.mjs`](sign-in.mjs), which works only with a copy started that way.
+   Save your steps in a folder outside the repository:
+
+   ```js
+   import { openTrial, SIZES } from '/path/to/checkout/.github/skills/designs-and-stories/sign-in.mjs'
+
+   const trial = await openTrial('story-79')
+   try {
+     const page = await trial.signIn('sam')
+     for (const [name, size] of Object.entries(SIZES)) {
+       await page.setViewportSize(size)
+       await page.goto('/')
+       await page.screenshot({ path: `${name}.png` })
+     }
+   } finally {
+     await trial.close()
+   }
+   ```
+
+   Then run them from that folder. The first command is needed only once:
+
+   ```sh
+   npx -y playwright@1.62.1 install chromium
+   npx -y -p playwright@1.62.1 node steps.mjs
+   ```
+
+   `signIn` creates each made-up person the first time. `signIn('admin')` is the
+   administrator, and everyone else is a member. To try a first sign-in, use `addPerson`,
+   `newPage`, and `fillSignIn` with `FIRST_PASSWORD`. The app allows 30 sign-ins in 15
+   minutes, and a new person takes up to three, so reuse a page where you can.
+3. Do what the outcome says. Reload and sign in again to check that it was saved.
 4. Try each criterion, including bad input, using only the keyboard, and a second person
    who shouldn't see the first one's information.
-5. Search the container logs for the made-up names and amounts you entered. They shouldn't
-   be there.
-6. Remove only that project afterwards, with the same `-p` and `-f` options:
-   `down --volumes`.
+5. Search the logs for the made-up names and amounts you entered, with
+   `docker compose -p wellspent-try-story-79 logs`. They shouldn't be there.
+6. Remove the copy and its data, with the same script: `trial.mjs remove story-79`. It takes
+   only what `start` made.
 
 Report each criterion by number with what you did and saw. If you couldn't start the app
 or try something, say so. That isn't a pass.
