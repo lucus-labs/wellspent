@@ -16,13 +16,17 @@ function lookOf(name) {
   return name.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(/\s+/gu, ' ').trim().toLowerCase()
 }
 
+// A name that nobody can see counts as no name, just like one that isn't saved.
+export function isBlank(name) {
+  return !lookOf(name ?? '')
+}
+
 // Says what to call one adult in a profile. "label" goes inside a sentence, and "start" begins one.
 export function describeAdult(adult, profile) {
   const name = nameOf(adult, profile)
-  const look = lookOf(name)
-  const same = look === lookOf(nameOf(adult === 'first' ? 'second' : 'first', profile))
+  const same = lookOf(name) === lookOf(nameOf(adult === 'first' ? 'second' : 'first', profile))
   const title = TITLES[adult]
-  if (!look) return { name: '', title, label: ROLES[adult], start: startSentence(ROLES[adult]) }
+  if (isBlank(name)) return { name: '', title, label: ROLES[adult], start: startSentence(ROLES[adult]) }
   const label = same ? `${name} (${title.toLowerCase()})` : name
   return { name, title: same || adult === 'first' ? title : '', label, start: label }
 }
@@ -31,7 +35,7 @@ export function describeAdult(adult, profile) {
 export function missingDetails(profile) {
   return ['first', ...(profile.second_adult ? ['second'] : [])].flatMap((adult) => {
     const { name, birth_date: birthDate } = adult === 'first' ? profile : profile.second_adult
-    const missing = [...(name === null ? ['a name'] : []), ...(birthDate === null ? ['a birth date'] : [])]
+    const missing = [...(isBlank(name) ? ['a name'] : []), ...(birthDate === null ? ['a birth date'] : [])]
     return missing.length ? [`${describeAdult(adult, profile).start} is missing ${missing.join(' and ')}.`] : []
   })
 }

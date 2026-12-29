@@ -371,6 +371,26 @@ describe('F15: a removal that fails', () => {
     },
   )
 
+  it('F16: the question does not say there is no name while what is saved is not known', async () => {
+    const noName = { ...alex, second_adult: { ...sam, name: null } }
+    await openAsking(noName)
+    expect(question().text()).toContain(NO_NAME_QUESTION)
+    // Saving the first adult loses the profile too, while the question about the second is open.
+    for (const [kind, act] of [['remove', () => press('Yes, remove the other adult')], ['first', () => submit('first')]]) {
+      await type('first', { Day: '4', Month: '06', Year: '1985' })
+      answers[kind] = fails
+      answers.load = fails
+      await act()
+      expect(wrapper.get('#removal-question').text()).toBe('Remove the other adult?')
+      expect(title('second')).toBe('Other adult')
+      expect(wrapper.text()).not.toMatch(/no name|no saved name/i)
+      answers.load = () => json(noName)
+      await press('Try again')
+      expect(wrapper.get('#removal-question').text()).toBe(NO_NAME_QUESTION)
+      expect(title('second')).toBe('No name yet Other adult')
+    }
+  })
+
   it('canceling the question with nothing loaded hides their card until the profile loads', async () => {
     await openAsking()
     answers.remove = fails
@@ -762,6 +782,23 @@ describe('F16: saving the first adult finds that someone removed the second', ()
     expect(messages().second).toEqual([SOMEONE_REMOVED])
     await press(OPEN_ADD)
     expect(messages()).toEqual(QUIET)
+  })
+
+  it('F16: someone whose save had an unknown result has gone, so it no longer says to compare', async () => {
+    for (const [find, first] of [[() => submit('first'), FIRST_SAVED], [() => press('Try again')]]) {
+      await openForms(both)
+      answers.change = fails
+      if (!first) answers.load = fails
+      await submit('second')
+      expect(messages().second[0]).toContain("we can't tell")
+      answers.first = () => json(alex)
+      answers.load = () => json(alex)
+      await find()
+      expect(messages()).toEqual({ first: first ? [first] : [], second: [HAS_GONE], line: '' })
+      expect(title('second')).toBe('Add another adult')
+      wrapper.unmount()
+    }
+    await open()
   })
 
   it.each([

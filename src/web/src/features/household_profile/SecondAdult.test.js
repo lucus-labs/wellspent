@@ -407,7 +407,8 @@ describe.each(KINDS)('F15: the messages after "%s"', (kind) => {
     await press('Try again')
     expect(wrapper.text()).not.toContain(COULD_NOT_LOAD)
     expect(completeness()).toEqual(['This profile is complete.'])
-    expect(messages()).toEqual(only(adult, unknown))
+    // "Saved now" is there again, so it says to compare. Someone being added has nothing there.
+    expect(messages()).toEqual(only(adult, kind === 'add' ? unknown : checked))
     expect(typed(adult)).toEqual(entered)
   })
 
@@ -529,6 +530,77 @@ describe('after an unknown add', () => {
     expect(sent().map(({ kind }) => kind)).toEqual(['add', 'change'])
     expect(sent('change')[0].id).toBe(sent('add')[0].body.id)
     expect(messages()).toEqual(only('second', CHANGES.change.done))
+  })
+
+  // The add got through after the page had checked, so only a later answer has them.
+  const { failed, refused, unknown } = CHANGES.change
+  const late = [
+    ['an unknown result', [() => json({}, 500)], [`${unknown} ${COMPARE}`], true],
+    ['then a definite failure', [() => json({}, 500), () => json({}, 400)], [failed], false],
+    ['then a 403', [() => json({}, 500), () => json({}, 403)], [`${failed} Copy anything you want to keep, refresh the page and try again.`], false],
+    ['then a refused detail', [() => json({}, 500), refusal('name_too_long')], [refused, 'Use 100 characters or fewer.'], false],
+  ]
+  const added = () => json({ ...alex, second_adult: { ...sam, id: sent('add')[0].body.id } })
+
+  it.each(late)('F16: %s, when saving the owner finds them, says what is true of an edit', async (_, results, shown, compares) => {
+    await openAdding(alex, SAM_TYPED, true)
+    for (const answer of results) {
+      answers.add = answer
+      await submit('second')
+    }
+    if (compares) expect(messages().second).toEqual([`${CHANGES.add.unknown} ${NOT_THERE}`])
+    answers.first = added
+    await submit('first')
+    expect(messages()).toEqual({ first: [CHANGES.first.done], second: shown, line: '' })
+    expect(Boolean(savedNow('second'))).toBe(compares)
+    expect(title('second')).toBe('Sam Sample')
+    expect(typed('second')).toEqual(SAM_TYPED)
+    expect(button('Save details for Sam Sample')).toBeDefined()
+  })
+
+  it.each(late)('F16: %s, when only a later Try again finds them, says the same', async (_, results, shown, compares) => {
+    await openAdding(alex, SAM_TYPED, true)
+    for (const answer of results) {
+      answers.add = answer
+      await submit('second')
+    }
+    answers.first = () => json({}, 500)
+    answers.load = () => json({}, 500)
+    await submit('first')
+    answers.load = added
+    await press('Try again')
+    expect(messages().second).toEqual(shown)
+    expect(Boolean(savedNow('second'))).toBe(compares)
+  })
+
+  it('F16: with the profile not loaded either, a Try again that finds them says to compare', async () => {
+    await openAdding()
+    answers.add = () => json({}, 500)
+    answers.load = () => json({}, 500)
+    await submit('second')
+    expect(messages()).toEqual(only('second', CHANGES.add.unknown))
+    answers.load = added
+    await press('Try again')
+    expect(messages()).toEqual(only('second', `${unknown} ${COMPARE}`))
+    expect(savedNow('second')).toEqual({ Name: 'Sam Sample', 'Birth date': 'November 3, 1992' })
+  })
+
+  it('F16: adds no error when a form without one starts to change them', async () => {
+    await openAdding(alex, SAM_TYPED, true)
+    answers.add = () => json({}, 500)
+    await submit('second')
+    // Sending again clears the error, and typing meanwhile keeps the form open.
+    const answer = later()
+    answers.add = () => answer.promise
+    await submit('second')
+    await type('second', { Name: 'Jordan Sample' })
+    answer.resolve(added())
+    await flushPromises()
+    answers.first = added
+    await submit('first')
+    expect(button('Save details for Sam Sample')).toBeDefined()
+    expect(part('second').find('[role="alert"]').exists()).toBe(false)
+    expect(savedNow('second')).toBeUndefined()
   })
 
   it('F15: canceling with nothing loaded offers no Add button until the profile loads', async () => {

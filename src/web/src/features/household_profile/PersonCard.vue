@@ -34,6 +34,8 @@ const question = useTemplateRef('question')
 const titleId = computed(() => `${props.adult}-adult-title`)
 const adding = computed(() => Boolean(props.form?.adding))
 const canChange = computed(() => !props.form && !props.asking)
+// Only true when it's known. While it isn't, a name may have been saved.
+const hasNoName = computed(() => Boolean(props.details) && !props.who.name)
 const dimmed = computed(() => (props.running ? 'true' : undefined))
 
 // Focuses 'name' or 'remove', or else the part of the card that matters most right now.
@@ -58,7 +60,7 @@ defineExpose({ focus, showError })
         <h3 :id="titleId" ref="heading" tabindex="-1" class="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 outline-none">
           <template v-if="adding">Add another adult</template>
           <template v-else>
-            <span class="min-w-0 break-words" :class="{ 'text-muted-foreground': !who.name }">{{ who.name || 'No name yet' }}</span>
+            <span v-if="who.name || hasNoName" class="min-w-0 break-words" :class="{ 'text-muted-foreground': hasNoName }">{{ who.name || 'No name yet' }}</span>
             {{ ' ' }}
             <Badge v-if="who.title" as="span" :variant="adult === 'first' ? 'secondary' : 'outline'">
               <UserRoundIcon v-if="adult === 'first'" data-icon="inline-start" aria-hidden="true" />{{ who.title }}
@@ -97,7 +99,7 @@ defineExpose({ focus, showError })
           <!-- The owner can't be removed. -->
           <Button v-if="adult === 'second' && canChange" ref="removeButton" class="-mb-1 ml-auto text-muted-foreground aria-disabled:opacity-50" variant="ghost" size="sm" type="button" :aria-label="`Remove ${who.label}`" :aria-disabled="dimmed" @click="emit('ask')">Remove</Button>
         </div>
-        <RemovalQuestion v-if="asking" ref="question" :who="who" :error="results.removal" :running="running" @cancel="emit('keep')" @remove="emit('remove')" />
+        <RemovalQuestion v-if="asking" ref="question" :who="who" :has-no-name="hasNoName" :error="results.removal" :running="running" @cancel="emit('keep')" @remove="emit('remove')" />
       </template>
     </CardContent>
   </Card>

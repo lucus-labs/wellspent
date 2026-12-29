@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { isBlank } from './naming.js'
 import { MONTHS, formatDate } from './profile.js'
 
 const props = defineProps({
@@ -70,14 +71,14 @@ defineExpose({ showError, focusName: () => nameField.value.$el.focus() })
   <form ref="form" :aria-labelledby="titleId" autocomplete="off" novalidate @submit.prevent="emit('save')">
     <div :class="{ 'mb-5': errors.error || someoneElseAdded }">
       <Alert v-if="errors.error" ref="formAlert" tabindex="-1" variant="destructive" class="scroll-my-4 outline-none">
-        <AlertDescription>{{ errors.error }}</AlertDescription>
+        <AlertDescription>{{ errors.error }}{{ compareWith ? " Compare them with what's saved now before you try again." : '' }}</AlertDescription>
       </Alert>
       <!-- Outside the alert, because an error never repeats a name. -->
       <div v-if="compareWith" role="group" :aria-labelledby="idFor('saved-now')" class="mt-3 rounded-lg bg-muted/50 px-3 py-2.5">
         <p :id="idFor('saved-now')" class="font-medium">Saved now</p>
         <dl class="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
           <dt class="text-muted-foreground">Name</dt>
-          <dd class="break-words">{{ compareWith.name ?? 'Not saved yet' }}</dd>
+          <dd class="break-words">{{ isBlank(compareWith.name) ? 'Not saved yet' : compareWith.name }}</dd>
           <dt class="text-muted-foreground">Birth date</dt>
           <dd>{{ compareWith.birth_date === null ? 'Not saved yet' : formatDate(compareWith.birth_date) }}</dd>
         </dl>

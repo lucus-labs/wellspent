@@ -17,7 +17,8 @@ const ADDED_SINCE = 'Someone has since added another adult.'
 const TYPED_SINCE = "What you've typed since then hasn't been saved."
 
 // "error" shows at the top of the form, and "removal" in the question about removing them.
-// "compare" shows what's saved in the form, because the page can't tell if a save worked.
+// "compare" is for when the page can't tell if a save worked. While what's saved is known,
+// the form then shows it, and says to compare.
 const noErrors = () => ({ error: '', name: '', birthDate: '', removal: '', compare: false })
 
 // What's typed is kept here, so it can be compared with what was sent.
@@ -32,19 +33,16 @@ function newForm(adult) {
 
 // What the page says when a save didn't work, then when it can't tell. "found" is what it saw
 // when it loaded the profile again. An error never has a name in it.
-const COMPARE = "Compare them with what's saved now before you try again."
 const SAVING = {
   first: {
     refused: "Fix the owner's detail marked below.",
     failed: "The owner's details weren't saved this time.",
     unknown: "we can't tell if the owner's details were saved.",
-    found: COMPARE,
   },
   second: {
     refused: "Fix the other adult's detail marked below.",
     failed: "The other adult's details weren't saved this time.",
     unknown: "we can't tell if the other adult's details were saved.",
-    found: COMPARE,
   },
   adding: {
     refused: "Fix the detail marked below for the adult you're adding.",
@@ -71,7 +69,7 @@ function failure({ failed, unknown, found }, error, loaded) {
   if (error.status === 403) return `${failed} Copy anything you want to keep, refresh the page and try again.`
   if (wasRefused(error)) return failed
   const cannotTell = `Something went wrong, and ${unknown}`
-  return loaded?.answer ? `${cannotTell} ${found}` : cannotTell
+  return found && loaded?.answer ? `${cannotTell} ${found}` : cannotTell
 }
 
 // Loads and changes both adults, one request at a time, so an older answer can't replace a
@@ -167,6 +165,16 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     Object.assign(results.second, { ...noErrors(), error })
   }
 
+  // They were added after all, so the form changes them now. An error from before still says
+  // what happened, but not that they're being added, or weren't there.
+  function turnIntoEditForm() {
+    forms.second.adding = false
+    const { adding, second } = SAVING
+    let { error } = results.second
+    for (const kind of ['refused', 'failed', 'unknown']) error = error.replace(adding[kind], second[kind])
+    results.second.error = error.replace(` ${adding.found}`, '')
+  }
+
   // Shows an answer. If the second adult has gone, and you didn't remove them, it returns
   // "gone" if their form was open, or else a "notice" to show.
   function show(answer, doing = 'changing') {
@@ -177,8 +185,9 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     const form = forms.second
     const now = answer.second_adult
     if (form) {
-      if (form.id === now?.id) form.adding = false
-      else if (!form.adding) {
+      if (form.id === now?.id) {
+        if (form.adding) turnIntoEditForm()
+      } else if (!form.adding) {
         turnIntoAddForm(doing)
         return { gone: true }
       }

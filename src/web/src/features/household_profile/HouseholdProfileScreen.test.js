@@ -150,6 +150,25 @@ describe('F10 N5: what each adult is called', () => {
     }
   })
 
+  it.each([
+    ['zero-width characters', '\u200b\u2060\ufeff'], ['spaces and a joiner', ' \u200d '], ['a filler letter', '\u3164'],
+  ])('F10: a name of only %s is no name anywhere', async (_, unseen) => {
+    await open(named(unseen, unseen))
+    expect([title('first'), title('second')]).toEqual(['No name yet Owner', 'No name yet Other adult'])
+    expect(completeness()).toEqual([
+      'This profile is incomplete.', 'The owner is missing a name.', 'The other adult is missing a name.',
+    ])
+    await press('Remove the other adult')
+    expect(wrapper.get('#removal-question').text()).toBe('Remove the other adult, who has no saved name?')
+    await press('Cancel, keep the other adult')
+    for (const adult of ADULTS) {
+      await edit(adult)
+      answers[adult === 'first' ? 'first' : 'change'] = () => json({}, 500)
+      await submit(adult)
+      expect(savedNow(adult).Name).toBe('Not saved yet')
+    }
+  })
+
   it('the Owner badge is on the adult stored first, whoever has signed in', async () => {
     for (const username of ['alex', 'sam', 'Sam Sample']) {
       await open(both, username)
@@ -499,6 +518,52 @@ describe.each(ADULTS)('the %s adult', (adult) => {
     answers[kind] = () => json({}, 400)
     await submit(adult)
     expect(savedNow(adult)).toBeUndefined()
+  })
+
+  it('F16: does not say there is no name while what is saved is not known', async () => {
+    const badge = { first: 'Owner', second: 'Other adult' }[adult]
+    const noNames = { ...both, name: null, second_adult: { ...sam, name: null } }
+    await open(noNames)
+    await edit(adult)
+    expect(title(adult)).toBe(`No name yet ${badge}`)
+    await type(adult, { Name: 'Jordan Sample' })
+    answers[kind] = () => json({}, 500)
+    answers.load = () => json({}, 500)
+    await submit(adult)
+    expect(messages()).toEqual(only(`Something went wrong, and we can't tell if the ${role}'s details were saved.`))
+    // The badge alone still names the card and the form.
+    expect(title(adult)).toBe(badge)
+    expect(part(adult).get('form').attributes('aria-labelledby')).toBe(heading(adult).attributes('id'))
+    expect(wrapper.text()).not.toMatch(/no name|no saved name|not saved yet/i)
+    expect(buttons()).toEqual(['Try again', `Save details for the ${role}`, `Cancel changes for the ${role}`])
+    // Once it's known, the page says which it was.
+    answers.load = () => json(noNames)
+    await press('Try again')
+    expect(title(adult)).toBe(`No name yet ${badge}`)
+    answers.load = () => json({}, 500)
+    await submit(adult)
+    answers.load = () => changed({ name: 'Jordan Sample' })
+    await press('Try again')
+    expect(title(adult)).toContain('Jordan Sample')
+  })
+
+  it('F15: only says to compare while what is saved now is there to compare with', async () => {
+    const COMPARE = "Compare them with what's saved now before you try again."
+    await openForms(both)
+    answers[kind] = () => json({}, 500)
+    await submit(adult)
+    const [unknown] = messages()[adult]
+    expect(unknown).toContain(COMPARE)
+    // The other adult's save loses the profile, and "Saved now" with it.
+    answers[other === 'first' ? 'first' : 'change'] = () => json({}, 500)
+    answers.load = () => json({}, 500)
+    await submit(other)
+    expect(savedNow(adult)).toBeUndefined()
+    expect(messages()[adult]).toEqual([unknown.replace(` ${COMPARE}`, '')])
+    answers.load = () => json(both)
+    await press('Try again')
+    expect(savedNow(adult)).toBeDefined()
+    expect(messages()[adult]).toEqual([unknown])
   })
 
   it('keeps an open form when the profile can\'t be loaded, and canceling hides the card until it is', async () => {

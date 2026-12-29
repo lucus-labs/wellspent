@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 const props = defineProps({
   // Who will be removed, from describeAdult.
   who: { type: Object, required: true },
+  // Only true when it's known that no name is saved.
+  hasNoName: Boolean,
   error: { type: String, required: true },
   running: Boolean,
 })
@@ -34,7 +36,7 @@ defineExpose({
       <AlertDescription>{{ error }}</AlertDescription>
     </Alert>
     <div class="flex min-w-0 flex-col gap-1">
-      <p id="removal-question" class="min-w-0 font-medium break-words">Remove {{ who.label }}{{ who.name ? '' : ', who has no saved name' }}?</p>
+      <p id="removal-question" class="min-w-0 font-medium break-words">Remove {{ who.label }}{{ hasNoName ? ', who has no saved name' : '' }}?</p>
       <p id="removal-warning">Their name and birth date will be deleted. This can't be undone.</p>
     </div>
     <div class="flex flex-wrap gap-2">
