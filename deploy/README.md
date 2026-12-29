@@ -292,8 +292,9 @@ This works with Traefik, Caddy, Nginx, or another HTTP reverse proxy:
    container. It defaults to loopback only, which matches neither proxy below.
    - **On the same server, not in a container:** the first address in
      `FRONTEND_SUBNET`, which is `172.30.58.1` by default. Docker uses it as the
-     network's gateway. Keep `APP_BIND_ADDRESS` on loopback, because connections
-     from other computers can also appear to come from this address.
+     network's gateway. This trusts every program on the server, not only the
+     proxy. Keep `APP_BIND_ADDRESS` on loopback, because connections from other
+     computers can also appear to come from this address.
    - **In a container:** the [fixed address you give it](#a-proxy-in-a-container).
 
    For more than one proxy, separate the addresses with commas. Trust only

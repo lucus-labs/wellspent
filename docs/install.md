@@ -192,9 +192,9 @@ to undo an update that changed the database.
    git pull
    ```
 
-2. Compare `.env` with `.env.example`, and add any new settings you need. If `.env` has no
-   `FRONTEND_SUBNET` line, [fix the proxy's address](#fix-the-proxys-address) first.
-3. Build and start the new version. This also updates the database:
+2. If `.env` has no `FRONTEND_SUBNET` line, [fix the proxy's address](#fix-the-proxys-address).
+3. Compare `.env` with `.env.example`, and add any other new settings you need.
+4. Build and start the new version. This also updates the database:
 
    ```sh
    docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait
@@ -216,8 +216,13 @@ For a proxy on the same server:
    ```
 
 2. Change `FORWARDED_ALLOW_IPS` to `172.30.58.1`.
-3. Go on with the update. It replaces the app's containers and one of its networks, and
-   keeps your data.
+3. Remove the app's containers and networks. This keeps your data:
+
+   ```sh
+   docker compose --env-file .env -f deploy/docker-compose.yml down
+   ```
+
+4. Go on with the update.
 
 If something else already uses that range, choose another one, as in
 [step 2](#2-choose-your-settings).
@@ -247,3 +252,4 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs migrate api web
 | "HTTPS required" and "Sign-in is unavailable" in the browser | The app doesn't trust your proxy | Do step 5's check. If this started after an update, [fix the proxy's address](#fix-the-proxys-address). |
 | "Invalid request origin" when you sign in | `PUBLIC_BASE_URL` isn't the address in your browser | Correct it, then run step 3's command. |
 | `Pool overlaps with other one on this address space` when you start the app | Another Docker network already uses the range of the network named in the message | Change `FRONTEND_SUBNET` for `deploy_frontend`, or `GATEWAY_SUBNET` for `deploy_gateway`, as in step 2. Run [`down`](#stop-start-and-update), then step 3's command. |
+| `has active endpoints` when you update | Your proxy's container is still attached to the app's network | Follow [Update an older installation](../deploy/README.md#update-an-older-installation). |

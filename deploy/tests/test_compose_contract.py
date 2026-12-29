@@ -88,19 +88,16 @@ def test_only_loopback_is_trusted_by_default() -> None:
 def test_documented_proxy_addresses_match_the_frontend_range() -> None:
     subnet = ip_network(network_range("frontend")[1])
     gateway = str(next(subnet.hosts()))
+    known = {str(subnet), gateway, network_range("gateway")[1]}
 
-    guide = (ROOT / "docs" / "install.md").read_text()
-    assert re.findall(
-        r"^\| `FORWARDED_ALLOW_IPS` \| `([^`]+)`", guide, re.MULTILINE
-    ) == [gateway]
-    assert f"Change `FORWARDED_ALLOW_IPS` to `{gateway}`" in guide
-    assert f"FRONTEND_SUBNET={subnet}\n" in guide
-    assert f"FRONTEND_SUBNET: {gateway}\n" in (ROOT / ".env.example").read_text()
+    def addresses(name: str) -> set[str]:
+        text = (ROOT / name).read_text()
+        return set(re.findall(r"172\.30\.\d+\.\d+(?:/\d+)?", text))
 
-    reference = (ROOT / "deploy" / "README.md").read_text()
-    assert f"`FRONTEND_SUBNET`, which is `{gateway}` by default" in reference
-    fixed = set(
-        re.findall(r"(?:FORWARDED_ALLOW_IPS=|ipv4_address: |--ip )([\d.]+)", reference)
-    )
+    assert addresses(".env.example") == known
+    # The guide also shows how to choose another range.
+    assert addresses("docs/install.md") == known | {"172.30.60.0/24", "172.30.60.1"}
+
+    fixed = addresses("deploy/README.md") - known
     assert len(fixed) == 1, "the proxy container's address differs between steps"
-    assert ip_address(fixed.pop()) in set(subnet.hosts()) - {ip_address(gateway)}
+    assert ip_address(fixed.pop()) in subnet
