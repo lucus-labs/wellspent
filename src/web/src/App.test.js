@@ -35,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   screens.length = 0
   vi.clearAllMocks()
+  vi.restoreAllMocks()
 })
 
 it('navigates to administration and resets a user password with CSRF protection', async () => {
@@ -58,18 +59,60 @@ it('navigates to administration and resets a user password with CSRF protection'
   wrapper.unmount()
 })
 
-it('returns to sign-in if an administrator request finds an expired session', async () => {
+it('returns to sign-in and scrolls to the message if an administrator request finds an expired session', async () => {
+  let user = null
   getJson.mockImplementation(async (path) => {
     if (path === 'api/auth/config') return { local: true, oidc: false }
-    if (path === 'api/auth/session') return { user: administrator, csrf_token: 'csrf-token' }
+    if (path === 'api/auth/session') return { user, csrf_token: 'csrf-token' }
     throw Object.assign(new Error('Unauthorized'), { status: 401 })
+  })
+  let textWhenScrolled
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function () {
+    textWhenScrolled = this.textContent
   })
   const wrapper = mount(App)
   await flushPromises()
+  expect(wrapper.get('input[name="username"]').element.autofocus).toBe(true)
+  user = administrator
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Signed in as admin.')
   await button(wrapper, 'Administration').trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('Your session has expired.')
-  expect(wrapper.get('input[name="username"]').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain('Signed in as')
+  expect(wrapper.get('input[name="username"]').element.autofocus).toBe(false)
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+  expect(textWhenScrolled).toContain('Your session has expired.')
+  wrapper.unmount()
+})
+
+it('scrolls to the notice after a password change signs the person out', async () => {
+  let textWhenScrolled
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function () {
+    textWhenScrolled = this.textContent
+  })
+  const wrapper = mount(App)
+  await flushPromises()
+  await wrapper.get('#new-password').setValue('a-secure-password')
+  await wrapper.get('#confirm-password').setValue('a-secure-password')
+  await wrapper.get('form[aria-labelledby="password-title"]').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('input[name="username"]').element.autofocus).toBe(false)
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+  expect(textWhenScrolled).toContain('Your password was changed.')
+  wrapper.unmount()
+})
+
+it('does not scroll to an error on a screen the person is still using', async () => {
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  const wrapper = mount(App)
+  await flushPromises()
+  await wrapper.get('#new-password').setValue('a-secure-password')
+  await wrapper.get('form[aria-labelledby="password-title"]').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('The new passwords do not match.')
+  expect(scroll).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 
