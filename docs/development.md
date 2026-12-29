@@ -142,6 +142,11 @@ To add a feature, create its folder and add it to a list. Screens go in the list
 `src/web/src/features/index.js`, and API routes go in the one in
 `src/api/app/features/__init__.py`. A feature's API routes need a signed-in session.
 
+A screen can open by itself when someone signs in. Its entry in the screen list needs a
+`claimFirstOpen` function, which asks the API whether to open it. The household profile uses
+this to open once for each account. The comment in `src/web/src/features/index.js` explains
+how it works.
+
 A feature reaches the database only through `run_query` from `app.modules.database`. Write
 each value as `%s` in the statement, and pass the values separately. If a query fails, the
 error doesn't include them.

@@ -140,6 +140,7 @@ SAMPLES: dict[str, list[tuple[str, Row]]] = {
             },
         ),
     ],
+    "006_profile_opened": [("profile_opened", {"user_id": ADMIN})],
 }
 
 INTENDED_CHANGES = {

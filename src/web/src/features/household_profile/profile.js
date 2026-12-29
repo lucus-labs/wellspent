@@ -23,6 +23,11 @@ export async function saveProfile(details, csrfToken) {
   return readable(await apiRequest(PATH, { method: 'PUT', body: details, csrfToken }))
 }
 
+export async function claimFirstOpen(csrfToken) {
+  const answer = await apiRequest(`${PATH}/first-open`, { method: 'POST', csrfToken })
+  return answer?.open === true
+}
+
 // Dates stay as text, because a browser's Date can move a birth date by a day.
 export function splitDate(date) {
   const [year = '', month = '', day = ''] = date?.split('-') ?? []
