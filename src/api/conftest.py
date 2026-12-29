@@ -24,20 +24,28 @@ ALEMBIC = Path(__file__).resolve().parent / "alembic.ini"
 def temporary_database(server: str, template: str) -> Iterator[str]:
     """Copy a database, yield the copy's name, then delete it."""
     name = f"wellspent_test_{uuid4().hex}"
-    with psycopg.connect(server, autocommit=True) as connection:
-        connection.execute(
-            sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
-                sql.Identifier(name), sql.Identifier(template)
-            )
-        )
+    create = sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+        sql.Identifier(name), sql.Identifier(template)
+    )
+    # FORCE closes any connection that a failed test left open.
+    drop = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(
+        sql.Identifier(name)
+    )
     try:
+        run(server, create)
         yield name
     finally:
-        with psycopg.connect(server, autocommit=True) as connection:
-            # FORCE closes any connection that a failed test left open.
-            connection.execute(
-                sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name))
-            )
+        try:
+            run(server, drop)
+        except KeyboardInterrupt:
+            # Ctrl-C cancels the command, so delete it before stopping.
+            run(server, drop)
+            raise
+
+
+def run(server: str, statement: sql.Composed) -> None:
+    with psycopg.connect(server, autocommit=True) as connection:
+        connection.execute(statement)
 
 
 def url_for(server: str, name: str) -> str:
