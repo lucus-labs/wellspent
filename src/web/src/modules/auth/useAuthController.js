@@ -135,6 +135,7 @@ export function useAuthController() {
   }
 
   async function signOut() {
+    const current = session.value
     clearMessages()
     busy.value = true
     try {
@@ -145,7 +146,8 @@ export function useAuthController() {
       clearMessages()
       pageNotice.value = 'You are signed out.'
     } catch (error) {
-      handleRequestError(error)
+      // If another request already ended this session, the page already says why.
+      if (session.value === current) handleRequestError(error)
     } finally {
       busy.value = false
     }
