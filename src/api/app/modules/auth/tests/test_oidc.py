@@ -230,9 +230,10 @@ def test_endpoint_query_cannot_duplicate_flow_parameters(provider, endpoint, que
         ("aud", ["wellspent", "other"]),
         ("azp", "different-client"),
         ("nonce", "wrong"),
-        ("iat", int(time.time()) + 600),
+        # Without an id, the time is in the test name and parallel workers disagree on it.
+        pytest.param("iat", int(time.time()) + 600, id="iat-future"),
         ("iat", True),
-        ("exp", int(time.time()) - 1),
+        pytest.param("exp", int(time.time()) - 1, id="exp-past"),
         ("exp", True),
         ("sub", ""),
     ],

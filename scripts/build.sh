@@ -37,7 +37,7 @@ echo "Linting Python..."
 .venv/bin/ruff format --check . --exclude .venv,.agents
 
 echo "Type checking Python..."
-.venv/bin/mypy factory scripts src/engine src/api/app src/taxdata deploy/tests src/api/tests
+.venv/bin/mypy factory scripts src/engine src/api/app src/taxdata deploy/tests src/api/tests src/api/conftest.py
 
 echo "Checking engine boundary..."
 .venv/bin/python scripts/check_engine_boundary.py
@@ -46,7 +46,7 @@ echo "Checking feature boundary..."
 .venv/bin/python scripts/check_feature_boundary.py
 
 echo "Running tests..."
-.venv/bin/python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
+.venv/bin/python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q -n 4
 
 echo "Checking deployment configuration..."
 docker compose -f deploy/docker-compose.yml config >/dev/null

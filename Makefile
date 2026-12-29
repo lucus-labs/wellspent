@@ -4,7 +4,7 @@ build:
 	./scripts/build.sh
 
 test:
-	.venv/bin/python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
+	.venv/bin/python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q -n 4
 
 web-build:
 	cd src/web && npm ci && npm run build
@@ -24,7 +24,7 @@ deploy-check:
 ci-check:
 	ruff check . --exclude .venv,.agents
 	ruff format --check . --exclude .venv,.agents
-	mypy factory scripts src/engine src/api/app src/taxdata deploy/tests src/api/tests
+	mypy factory scripts src/engine src/api/app src/taxdata deploy/tests src/api/tests src/api/conftest.py
 	.venv/bin/python scripts/check_engine_boundary.py
 	.venv/bin/python scripts/check_feature_boundary.py
-	.venv/bin/python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
+	.venv/bin/python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q -n 4

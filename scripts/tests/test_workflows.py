@@ -39,10 +39,14 @@ MUST_RUN = {
     ],
     "Tests and Compose": [
         PYTEST,
+        "docker compose -f deploy/docker-compose.yml config",
+    ],
+    "Build container images": [
+        "src/web/Dockerfile",
+        "src/api/Dockerfile",
         "docker compose -f deploy/docker-compose.yml up",
         "scripts/check_network_isolation.sh",
     ],
-    "Build container images": ["src/web/Dockerfile", "src/api/Dockerfile"],
     "Dependency scan": ["pip-audit", "npm audit"],
     "Dependency review": ["actions/dependency-review-action@"],
     "Secret scan": ["sha256sum --check", "scripts/scan_secrets.py"],
