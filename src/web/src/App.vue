@@ -79,7 +79,7 @@ async function selectView(id) {
         <Button v-if="!config" variant="link" type="button" @click="auth.initialize">Try again</Button>
       </Alert>
       <Alert v-if="pageNotice" class="mt-4" role="status">
-        <AlertDescription>{{ pageNotice }}</AlertDescription>
+        <AlertDescription class="min-w-0 break-words">{{ pageNotice }}</AlertDescription>
       </Alert>
     </div>
 
@@ -104,7 +104,7 @@ async function selectView(id) {
       <div class="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p class="text-xs font-bold tracking-widest text-muted-foreground uppercase">Your account</p>
-          <h1 id="account-title" class="mt-3 text-3xl font-semibold tracking-tight sm:text-5xl">Hello, {{ session.user.username }}<span class="text-primary">.</span></h1>
+          <h1 id="account-title" class="mt-3 text-3xl font-semibold tracking-tight break-words sm:text-5xl">Hello, {{ session.user.username }}<span class="text-primary">.</span></h1>
         </div>
         <AppNavigation
           v-if="navigation.length > 1 && !mustChangePassword && !waitingToOpen"

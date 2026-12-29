@@ -52,7 +52,7 @@ Initial administrator bootstrap is one-time and transactional. Local deployment 
 
 ## Data model
 
-**Background, not approved requirements.** Only a basic household table and a household profile, with one adult's name and birth date, exist so far. The database grows one story at a time: each story adds only the tables and columns it uses, and its design decides their shape. Use this list for ideas, not as a schema to build first.
+**Background, not approved requirements.** Only a basic household table and a household profile, with the names and birth dates of one or two adults, exist so far. The database grows one story at a time: each story adds only the tables and columns it uses, and its design decides their shape. Use this list for ideas, not as a schema to build first.
 
 Store facts about the household separately from scenario assumptions, so one change never rewrites history.
 
@@ -111,7 +111,7 @@ These are the answer key for Phase 1. Use made-up figures, so no real financial 
 - [ ] Stack starts with one command behind your proxy — Missing: startup with the deployment's reverse proxy has not been demonstrated.
 - [ ] Configured local, OIDC, or both sign-in works and unlisted users are refused — Missing: OIDC tests use a test provider; interoperability with an actual authentik deployment has not been demonstrated.
 - [x] Verified-email matching and explicit administrator linking work only under the required rules ([matching and linking tests](../src/api/app/modules/auth/tests/test_auth.py#L287), [identity rules](../src/api/app/modules/auth/auth.py#L264))
-- [ ] One household authorizes every data route and session expiry/revocation is enforced — Missing: session expiry/revocation tests pass, and a test with two households covers the household profile ([two-household test](../src/api/app/features/household_profile/tests/test_routes.py#L143)), but no test like it covers the household and account routes.
+- [ ] One household authorizes every data route and session expiry/revocation is enforced — Missing: session expiry/revocation tests pass, and a test with two households covers the household profile ([two-household test](../src/api/app/features/household_profile/tests/test_routes.py#L178)), but no test like it covers the household and account routes.
 - [x] Database isolation passes; encrypted backup/restore remains separately unimplemented ([network isolation check](../scripts/check_network_isolation.sh#L27), [backup status](encrypted-backup-restore.md#L3))
 - [ ] 2026 and 2027 parameter files verified — Missing: both years' files are empty placeholders without sources or checked dates.
 - [ ] Five reference cases signed off — Missing: there are no hand-checked reference cases, and owner sign-off is outstanding.

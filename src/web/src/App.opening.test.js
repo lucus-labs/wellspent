@@ -4,8 +4,8 @@ import App from './App.vue'
 
 // The profile opens by itself, and people sign in and out. A test for a criterion starts with its number.
 const CLAIM = 'POST /api/household-profile/first-open'
-const incomplete = { name: null, birth_date: null, age: null }
-const alex = { name: 'Alex Example', birth_date: '1985-06-04', age: 42 }
+const incomplete = { name: null, birth_date: null, age: null, second_adult: null }
+const alex = { name: 'Alex Example', birth_date: '1985-06-04', age: 42, second_adult: null }
 let answers
 let requests
 let wrapper
@@ -108,6 +108,15 @@ it('F1: the profile opens after signing in with a password', async () => {
   expect(claims()).toHaveLength(1)
   expect(claims()[0].headers['X-CSRF-Token']).toBe('alex-token')
   expect(claims()[0].body).toBeUndefined()
+})
+
+it('second adult N6: a long username can break onto another line', async () => {
+  await open()
+  await signIn('alexander.montgomery@example.com')
+  expect(wrapper.get('h1').text()).toContain('alexander.montgomery@example.com')
+  expect(wrapper.get('h1').classes()).toContain('break-words')
+  const notice = wrapper.findAll('[data-slot="alert-description"]').find((item) => item.text().startsWith('Signed in as'))
+  expect(notice.classes()).toEqual(expect.arrayContaining(['min-w-0', 'break-words']))
 })
 
 it('F1: the profile opens on a page load with a session, as after an identity provider', async () => {

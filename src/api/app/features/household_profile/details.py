@@ -9,6 +9,7 @@ import re
 import unicodedata
 from datetime import UTC, date, datetime
 from typing import Any
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -16,6 +17,7 @@ from fastapi import HTTPException
 # Wellspent covers Alberta only for now, so "today" is Alberta's date.
 ALBERTA = ZoneInfo("America/Edmonton")
 MAX_NAME_LENGTH = 100
+UUID_FORM = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
 
 def refusal(code: str) -> HTTPException:
@@ -32,12 +34,34 @@ def today() -> date:
 
 def read_details(body: bytes) -> tuple[str | None, date | None]:
     """Return the name and birth date to save, or refuse the request."""
+    return check_details(read_fields(body, {"name", "birth_date"}))
+
+
+def read_new_adult(body: bytes) -> tuple[UUID, str | None, date | None]:
+    """Return the id, name and birth date to add, or refuse the request."""
+    sent = read_fields(body, {"id", "name", "birth_date"})
+    return check_id(sent["id"]), *check_details(sent)
+
+
+def read_fields(body: bytes, fields: set[str]) -> dict[str, Any]:
+    """Return what was sent if it has exactly these fields."""
     sent = parse_json(body)
-    if not isinstance(sent, dict) or sent.keys() != {"name", "birth_date"}:
+    if not isinstance(sent, dict) or sent.keys() != fields:
         raise refusal("invalid_request")
+    return sent
+
+
+def check_details(sent: dict[str, Any]) -> tuple[str | None, date | None]:
     # The birth date goes first, because its code is the answer when both are wrong.
     birth_date = check_birth_date(sent["birth_date"])
     return check_name(sent["name"]), birth_date
+
+
+def check_id(value: Any) -> UUID:
+    # Python also reads other ways of writing a UUID, such as with braces.
+    if not isinstance(value, str) or not re.fullmatch(UUID_FORM, value):
+        raise refusal("invalid_request")
+    return UUID(value)
 
 
 def parse_json(body: bytes) -> Any:

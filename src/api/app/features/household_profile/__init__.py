@@ -1,4 +1,4 @@
-"""The household profile: one adult's name and birth date."""
+"""The household profile: the name and birth date of one or two adults."""
 
 from app.features.household_profile.routes import router
 

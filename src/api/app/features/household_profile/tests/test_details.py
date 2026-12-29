@@ -3,11 +3,14 @@
 import json
 from datetime import UTC, date, datetime
 from typing import Any
+from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
 
 from app.features.household_profile import details
+
+ADULT_ID = "0b9f1c52-6d3e-4a87-9c14-2f5e8d7a6b30"
 
 
 @pytest.fixture(autouse=True)
@@ -22,12 +25,21 @@ def read(name: Any = None, birth_date: Any = None) -> tuple[str | None, date | N
 
 
 def refused_code(body: bytes) -> str:
-    with pytest.raises(HTTPException) as refused:
-        details.read_details(body)
-    assert refused.value.status_code == 422
-    # Nothing is attached that could carry the details into a log.
-    assert refused.value.__context__ is None
-    return refused.value.detail
+    """Return the code for a body, which is the same when adding a second adult."""
+    codes = []
+    adding = body.replace(b"{", b'{"id": "%s", ' % ADULT_ID.encode(), 1)
+    for read_body, sent in (
+        (details.read_details, body),
+        (details.read_new_adult, adding),
+    ):
+        with pytest.raises(HTTPException) as refused:
+            read_body(sent)
+        assert refused.value.status_code == 422
+        # Nothing is attached that could carry the details into a log.
+        assert refused.value.__context__ is None
+        codes.append(refused.value.detail)
+    assert codes[0] == codes[1]
+    return codes[0]
 
 
 @pytest.mark.parametrize(
@@ -143,6 +155,15 @@ def test_birth_date_code_comes_first_when_both_are_wrong(name: Any) -> None:
 )
 def test_n4_body_with_the_wrong_shape_is_refused(body: bytes) -> None:
     assert refused_code(body) == "invalid_request"
+
+
+def test_f6_new_adult_is_read_with_the_same_rules() -> None:
+    body = {"id": ADULT_ID, "name": "  Sam  Sample\t", "birth_date": "1992-11-03"}
+    assert details.read_new_adult(json.dumps(body).encode()) == (
+        UUID(ADULT_ID),
+        "Sam  Sample",
+        date(1992, 11, 3),
+    )
 
 
 def test_last_of_two_identical_keys_is_used() -> None:
