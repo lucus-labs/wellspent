@@ -158,15 +158,15 @@ Whoever starts the implementer also runs step 7:
    was a conflict, the reviewer reads only how it was resolved.
 4. **Last checks, together.** The security review, if the change needs one, covers the whole
    change as it is now. QA looks at what changed since the commit it tested, and tries again
-   any criterion or serious risk that could affect. A security problem's fix gets another
-   full security review. The security reviewer also checks any other code change made after
-   its review, but only that change. If a late change is the first to need a security
+   any criterion or serious risk those changes could affect. A security problem's fix gets
+   another full security review. The security reviewer also checks any other code change made
+   after its review, but only that change. If a late change is the first to need a security
    review, it gets a full one. QA looks again after any of these. All of this still applies
    once the draft is marked ready.
 5. **Report.** If `main` has moved again, [update as you would once it's
    ready](#keep-work-moving). Give QA the reviews, so it can post its report on the newest
-   commit. Then mark the draft ready. If `main` moved while QA was reporting, update it now,
-   like any other that's ready.
+   commit. If anything is still unchecked, say so in the description. Then mark the draft
+   ready. If `main` moved while QA was reporting, update it now, like any other that's ready.
 
 ### A bug that was already there
 
@@ -222,7 +222,7 @@ A story that the Project starts itself doesn't have to wait for other work that 
 the same files, if all of these are true:
 
 - The other work has an open pull request that has passed its first [full
-  round](#check-a-draft), with any problems fixed.
+  round](#check-a-draft), and whoever found each problem has confirmed that it's fixed.
 - They change different parts of the files they share. Compare the pull request with the
   story's technical design.
 - They don't both change the database structure.
@@ -276,6 +276,8 @@ owner never has to say that they approved or merged something.
   waiting, or finish the story you built early. The daily picker starts the rest. Then
   update your pull requests that are already marked ready, because each branch has to
   contain the latest `main` before it can merge.
+- **After a first full round passes,** start any guarded story that was waiting for that work,
+  if it's now a [small overlap](#small-overlaps).
 - **Leave other branches alone** while they're being built or checked, and don't tell their
   sessions that `main` moved. Each takes in `main` once, in [step 7](#check-a-draft). Do it
   sooner only if there's a real conflict, or it needs something that merged.

@@ -62,10 +62,10 @@ the text of any story, design, feature or **[Fix]** as files in a new folder fro
 folder, which reviews it needs, and up to three main risks for QA to try, so that QA and the
 reviewer can start together.
 
-When a check finds a problem, find its cause and fix only that. Add an automated test if one
-could catch it. Then save the files again, with an extra diff of just the fix. Save them
-again after any other code change, after you take in `main`, or if you change what the
-description says about the change or its risks. If there was a conflict, add
+When a check finds a problem, find the cause, and fix only that problem. Add an automated
+test if one could catch it. Then save the files again, with an extra diff of just the fix.
+Save them again after any other code change, after you take in `main`, or if you change what
+the description says about the change or its risks. If there was a conflict, add
 the output of `git show --remerge-diff --format= <merge commit>` for the reviewer. AGENTS.md
 says [who checks it](../../AGENTS.md#check-a-draft). For a security problem, also [look for
 the same mistake

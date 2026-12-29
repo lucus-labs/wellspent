@@ -41,8 +41,12 @@ git worktree add --detach "$folder/checkout" <commit>
    app can't show something, run the script that does, or name the CI test that covers it.
 2. **Then try the serious risks:** the ones you were given, and any privacy, sign-in or data
    loss check that the change needs. Never skip those to save time.
-3. **Get CI's result** for the same commit, and wait if it's still running: `gh run list
-   --repo lucusc/wellspent --workflow ci.yml --commit <full commit>`.
+3. **Get CI's result** for the same commit, from the newest run this lists. Wait if it's still
+   running. If it lists nothing, CI hasn't passed.
+
+   ```sh
+   gh run list --repo lucusc/wellspent --workflow ci.yml --event pull_request --commit <full commit>
+   ```
 
 Once you've shown a problem, stop testing it and go on. If it comes and goes, try at most 10
 times. Whoever fixes it finds the cause. If something is worth checking every time, ask for an
@@ -76,9 +80,10 @@ still unchecked, it isn't a pass.
 ## Check a later commit
 
 Don't start again. Read `git diff <tested commit> <new commit>`. Try each fix for something
-you found, and any criterion or serious risk those changes could affect. Then report on the
-new commit, with CI's result for it. Every line must be true of it, so add one that says what
-you didn't repeat, which commit each reviewer read in full, and which fixes they didn't read.
+you found, anything still unchecked, and any criterion or serious risk those changes could
+affect. If you can't tell, try it. Then report on the new commit, with CI's result for it.
+Every line must be true of it, so add one that says what you didn't repeat, which commit each
+reviewer read in full, and which fixes they didn't read.
 For example, `Carried over: passed. F1 to F8 are from <tested commit>, and nothing since
 affects them. The reviewer read <commit>, but not the fix to F3.` Keep all of that on one
 line, and only the result on the reviewers' own lines.
