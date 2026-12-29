@@ -43,19 +43,22 @@ export function saveFirstAdult(details, csrfToken) {
 }
 
 export function addSecondAdult(id, details, csrfToken) {
-  return askAbout(id, apiRequest(SECOND_ADULT, { method: 'POST', body: { id, ...details }, csrfToken }))
+  return ask(apiRequest(SECOND_ADULT, { method: 'POST', body: { id, ...details }, csrfToken }))
 }
 
 export function saveSecondAdult(id, details, csrfToken) {
-  const path = `${SECOND_ADULT}/${encodeURIComponent(id)}`
-  return askAbout(id, apiRequest(path, { method: 'PUT', body: details, csrfToken }))
+  return ask(apiRequest(pathFor(id), { method: 'PUT', body: details, csrfToken }))
 }
 
-// The change worked only if the answer has that adult.
-async function askAbout(id, request) {
-  const profile = await ask(request)
-  if (profile.second_adult?.id !== id) throw new Error('Unexpected answer')
+export async function removeSecondAdult(id, csrfToken) {
+  const profile = await ask(apiRequest(pathFor(id), { method: 'DELETE', csrfToken }))
+  // The removal can't have worked if they're still there.
+  if (profile.second_adult?.id === id) throw new Error('Unexpected answer')
   return profile
+}
+
+function pathFor(id) {
+  return `${SECOND_ADULT}/${encodeURIComponent(id)}`
 }
 
 export async function claimFirstOpen(csrfToken) {

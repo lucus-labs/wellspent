@@ -1,6 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, reactive, shallowRef } from 'vue'
 import {
-  addSecondAdult, loadProfile, saveFirstAdult, saveSecondAdult, toDetails,
+  addSecondAdult, loadProfile, removeSecondAdult, saveFirstAdult, saveSecondAdult, toDetails,
 } from './profile.js'
 
 // The API sends one of these codes when it refuses a detail.
@@ -13,9 +13,18 @@ const REFUSALS = {
 const PARTLY_FILLED = ['birthDate', 'Enter the day, month and year, or leave all three blank.']
 const STILL_WORKING = 'Wellspent is still working on something else. Try again in a moment.'
 
-const noErrors = () => ({ error: '', name: '', birthDate: '' })
-const emptyForm = () => ({ id: crypto.randomUUID(), adding: true, details: { name: null, birth_date: null } })
-const formFor = (adult) => adult && { id: adult.id, adding: false, details: adult }
+const SOMEONE_REMOVED_THEM = "The second adult you had open has been removed. The details below won't be saved unless you add them."
+
+// "error" shows at the top of the form, and "removal" in the question about removing them.
+const noErrors = () => ({ error: '', name: '', birthDate: '', removal: '' })
+// The key stays the same when the id changes, so what's typed stays too.
+const newForm = (form) => ({ key: Symbol('form'), ...form })
+const emptyForm = () => newForm({ id: crypto.randomUUID(), adding: true, details: { name: null, birth_date: null } })
+const formFor = (adult) => adult && newForm({ id: adult.id, adding: false, savedName: adult.name, details: adult })
+
+// What the page says when a change didn't work, then when it can't tell.
+const savingFailed = (adult) => [`The ${adult} adult's details weren't saved this time.`, `the ${adult} adult's details were saved`]
+const REMOVING_FAILED = ["The second adult wasn't removed this time.", 'the second adult was removed']
 
 function refusal(adult, [field, reason]) {
   return {
@@ -25,27 +34,30 @@ function refusal(adult, [field, reason]) {
 }
 
 const wasRefused = (error) => error.status >= 400 && error.status < 500
+// Another 404 can come from an API that's being updated.
+const saysTheyHaveGone = (error) => error.status === 404 && error.serverMessage === 'second_adult_not_found'
 
-function failure(adult, error, loaded) {
-  const notSaved = `The ${adult} adult's details weren't saved this time.`
-  if (error.status === 403) return `${notSaved} Copy anything you want to keep, refresh the page and try again.`
-  if (wasRefused(error)) return notSaved
-  const cannotTell = `Something went wrong, and we can't tell if the ${adult} adult's details were saved.`
-  return loaded ? `${cannotTell} Check What's saved before you try again.` : cannotTell
+function failure([notDone, done], error, loaded) {
+  if (error.status === 403) return `${notDone} Copy anything you want to keep, refresh the page and try again.`
+  if (wasRefused(error)) return notDone
+  const cannotTell = `Something went wrong, and we can't tell if ${done}.`
+  return loaded?.answer ? `${cannotTell} Check What's saved before you try again.` : cannotTell
 }
 
-// Loads and saves both adults, one request at a time, so an older answer can't replace a
+// Loads and changes both adults, one request at a time, so an older answer can't replace a
 // newer one. An adult is 'first' or 'second'. It calls showMessage with one of them when
-// there's something new to read in their part of the page.
+// there's something new to read in their part of the page, and with 'heading' or 'message'
+// if the focus moves there.
 export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
   // The latest answer, or null when what's saved isn't known.
   const profile = shallowRef(null)
   const loadFailed = shallowRef(false)
-  // 'profile' while loading it, or the adult being saved.
+  // 'profile' while loading it, or the adult being changed.
   const running = shallowRef('')
   // What each form starts with. Answers never replace it, so nothing typed is lost.
   const firstForm = shallowRef(null)
   const secondForm = shallowRef(null)
+  const askingToRemove = shallowRef(false)
   const results = reactive({
     first: { status: '', ...noErrors() },
     second: { status: '', ...noErrors() },
@@ -78,11 +90,11 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     return true
   }
 
-  function finish(adult, result) {
+  function finish(adult, result, focusOn) {
     running.value = ''
     clearStatuses()
     Object.assign(results[adult], result)
-    showMessage(adult)
+    showMessage(adult, focusOn)
   }
 
   // Returns the answer or the error, or null if it no longer matters.
@@ -101,25 +113,49 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     return null
   }
 
+  // Sends a change, and returns its answer, or its error with the profile loaded after it.
+  // Returns null if it no longer matters.
+  async function sendChange(request) {
+    const changed = await outcome(request)
+    if (!changed?.error) return changed
+    const { error } = changed
+    if (wasRefused(error) && error.status !== 404 && error.status !== 409) return changed
+    // The profile may not be what the page shows. Loading it is part of the same change, so
+    // the buttons stay dimmed until that ends too.
+    const loaded = await outcome(loadProfile())
+    return loaded && { error, loaded }
+  }
+
+  // The form keeps what's typed, but with a new id, so it can't bring that adult back.
+  function turnIntoAddForm() {
+    secondForm.value = { ...secondForm.value, id: crypto.randomUUID(), adding: true }
+    askingToRemove.value = false
+    Object.assign(results.second, { ...noErrors(), error: SOMEONE_REMOVED_THEM })
+  }
+
+  // Returns true if the adult that the second form is for has gone.
   function show(answer) {
     profile.value = answer
     loadFailed.value = false
     firstForm.value ??= answer
+    const form = secondForm.value
     const adult = answer.second_adult
-    if (!secondForm.value) {
+    if (!form) {
       secondForm.value = formFor(adult)
-    } else if (secondForm.value.adding && secondForm.value.id === adult?.id) {
-      secondForm.value = { ...secondForm.value, adding: false }
+    } else if (form.id === adult?.id) {
+      secondForm.value = { ...form, adding: false, savedName: adult.name }
+    } else if (!form.adding) {
+      turnIntoAddForm()
+      return true
     }
+    return false
   }
 
   function showLoaded({ answer }) {
-    if (answer) {
-      show(answer)
-    } else {
-      profile.value = null
-      loadFailed.value = true
-    }
+    if (answer) return show(answer)
+    profile.value = null
+    loadFailed.value = true
+    return false
   }
 
   async function load() {
@@ -128,9 +164,10 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     loadFailed.value = false
     const loaded = await outcome(loadProfile())
     if (!loaded) return
-    showLoaded(loaded)
+    const gone = showLoaded(loaded)
     running.value = ''
     clearStatuses()
+    if (gone) showMessage('second')
   }
 
   function send(adult, details) {
@@ -153,31 +190,64 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     }
 
     results[adult].status = `${adding ? 'Adding' : 'Saving'} the ${adult} adult…`
-    const saved = await outcome(send(adult, details))
-    if (!saved) return
-    const { answer, error } = saved
-    if (answer) {
-      show(answer)
-      finish(adult, { status: adding ? 'The second adult was added.' : `The ${adult} adult's details were saved.` })
-      return
-    }
-    if (error.status === 422 && Object.hasOwn(REFUSALS, error.serverMessage)) {
+    const changed = await sendChange(send(adult, details))
+    if (!changed) return
+    const { answer, error, loaded } = changed
+    if (error?.status === 422 && Object.hasOwn(REFUSALS, error.serverMessage)) {
       finish(adult, refusal(adult, REFUSALS[error.serverMessage]))
       return
     }
 
-    // The profile may not be what the page shows. Loading it is part of the same change, so
-    // the buttons stay dimmed until that ends too.
-    let loaded = null
-    if (!wasRefused(error) || error.status === 404 || error.status === 409) {
-      loaded = await outcome(loadProfile())
-      if (!loaded) return
-      showLoaded(loaded)
+    let gone = false
+    if (answer) {
+      // They were added, so if the answer doesn't have them, they've gone since.
+      if (adding) secondForm.value = { ...secondForm.value, adding: false }
+      gone = show(answer)
+    } else if (loaded) {
+      gone = showLoaded(loaded)
+      if (!loaded.answer && adult === 'second' && !adding && saysTheyHaveGone(error)) {
+        turnIntoAddForm()
+        gone = true
+      }
     }
-    finish(adult, { error: failure(adult, error, Boolean(loaded?.answer)) })
+    if (gone && adult === 'second') {
+      // The focus leaves the form, so holding Enter can't add them again.
+      finish('second', {}, 'message')
+    } else if (answer) {
+      finish(adult, { status: adding ? 'The second adult was added.' : `The ${adult} adult's details were saved.` })
+    } else {
+      finish(adult, { error: failure(savingFailed(adult), error, loaded) })
+    }
   }
 
-  // These two return true if they opened or closed the form.
+  async function remove() {
+    if (!start('second')) return
+    running.value = 'second'
+    const { id } = secondForm.value
+    await nextTick()
+    if (over) return
+
+    results.second.status = 'Removing the second adult…'
+    const changed = await sendChange(removeSecondAdult(id, csrfToken()))
+    if (!changed) return
+    const { answer, error, loaded } = changed
+    const latest = answer ?? loaded?.answer
+    if (!latest || latest.second_adult?.id === id) {
+      if (loaded) showLoaded(loaded)
+      finish('second', { removal: failure(REMOVING_FAILED, error, loaded) })
+      return
+    }
+    askingToRemove.value = false
+    secondForm.value = null
+    show(latest)
+    finish('second', {
+      status: latest.second_adult
+        ? 'The second adult you chose was removed. Someone has since added a second adult.'
+        : 'The second adult was removed.',
+    }, 'heading')
+  }
+
+  // These return true if they opened or closed the form, or the question.
   function startAdding() {
     if (!start('second')) return false
     secondForm.value = emptyForm()
@@ -190,8 +260,20 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     return true
   }
 
+  function askToRemove() {
+    if (!start('second')) return false
+    askingToRemove.value = true
+    return true
+  }
+
+  function cancelRemoving() {
+    if (!start('second')) return false
+    askingToRemove.value = false
+    return true
+  }
+
   return {
-    profile, loadFailed, running, firstForm, secondForm, results, someoneElseAdded,
-    load, save, startAdding, cancelAdding,
+    profile, loadFailed, running, firstForm, secondForm, askingToRemove, results, someoneElseAdded,
+    load, save, startAdding, cancelAdding, askToRemove, cancelRemoving, remove,
   }
 }

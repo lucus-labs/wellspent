@@ -100,8 +100,6 @@ describe('adding', () => {
     expect(part('second').text()).toContain(NO_ACCOUNT)
     expect(part('second').text()).not.toContain(OFFER)
     expect(button('Add a second adult')).toBeUndefined()
-    // Nobody can be removed yet.
-    expect(wrapper.text()).not.toMatch(/remove/i)
   })
 
   it('N4: moves the focus to the heading when the form opens or is canceled', async () => {
@@ -180,7 +178,7 @@ describe('telling the two adults apart', () => {
     expect(texts('label')).toEqual([
       "First adult's name", 'Day', 'Month', 'Year', "Second adult's name", 'Day', 'Month', 'Year',
     ])
-    expect(texts('button')).toEqual(['Save first adult', 'Save second adult'])
+    expect(texts('button')).toEqual(['Save first adult', 'Save second adult', 'Remove second adult'])
     const names = wrapper.findAll('form').map((form) => document.getElementById(form.attributes('aria-labelledby')).textContent)
     expect(names).toEqual(['First adult', 'Second adult'])
   })
@@ -309,14 +307,6 @@ describe('someone else was added first', () => {
     expect(messages()).toEqual({ ...only('second', checkFirst('second')), line: ALREADY })
     expect(typed('second')).toEqual(SAM_TYPED)
     expect(button('Add second adult')).toBeDefined()
-  })
-
-  it('F15: an answer about someone else does not count as added', async () => {
-    await openAdding()
-    answers.add = () => json(withJordan)
-    answers.load = () => json(withJordan)
-    await submit('second')
-    expect(messages()).toEqual({ ...only('second', checkFirst('second')), line: ALREADY })
   })
 })
 

@@ -1,4 +1,4 @@
-"""Add a second adult to the household's profile, and keep both adults up to date.
+"""Add, change and remove the second adult in the household's profile.
 
 Test names start with the criteria they cover, from the second adult feature.
 """
@@ -17,7 +17,11 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
-from app.features.household_profile.routes import ADD_SECOND, CHANGE_SECOND
+from app.features.household_profile.routes import (
+    ADD_SECOND,
+    CHANGE_SECOND,
+    REMOVE_SECOND,
+)
 from app.features.household_profile.tests.test_routes import (
     ALEX,
     NOTHING,
@@ -80,6 +84,23 @@ def change(client: TestClient, body: Any, adult_id: str = SAM_ID) -> Any:
     )
 
 
+def remove(client: TestClient, adult_id: str = SAM_ID) -> Any:
+    return client.delete(f"{SECOND}/{adult_id}", headers=session_headers(client))
+
+
+def member_of_the_same_household(admin: TestClient) -> TestClient:
+    add_member(admin)
+    member = new_client(admin.app)
+    local_signin(member, "member")
+    change_password(member, "another long passphrase for tests")
+    local_signin(member, "member", "another long passphrase for tests")
+    return member
+
+
+def percent_encoded(text: str) -> str:
+    return "".join(f"%{byte:02X}" for byte in text.encode())
+
+
 def second_rows(database_url: str) -> list[dict[str, Any]]:
     return query(database_url, "SELECT id, name, birth_date FROM second_adult")
 
@@ -134,11 +155,7 @@ def test_f3_household_members_share_both_adults(
     admin: TestClient, database_url_in_use: str
 ) -> None:
     save(admin, ALEX)
-    add_member(admin)
-    member = new_client(admin.app)
-    local_signin(member, "member")
-    change_password(member, "another long passphrase for tests")
-    local_signin(member, "member", "another long passphrase for tests")
+    member = member_of_the_same_household(admin)
 
     assert member.get(PROFILE).json() == SAVED_ALEX
     assert add(member, SAM).status_code == 200
@@ -147,6 +164,12 @@ def test_f3_household_members_share_both_adults(
     assert changed.status_code == 200
     assert admin.get(PROFILE).json() == changed.json()
     assert second_rows(database_url_in_use) == [as_second_row(JORDAN)]
+
+    removed = remove(member)
+    assert removed.status_code == 200
+    assert removed.json() == SAVED_ALEX
+    assert admin.get(PROFILE).json() == SAVED_ALEX
+    assert second_rows(database_url_in_use) == []
 
 
 @pytest.mark.parametrize(
@@ -269,8 +292,19 @@ def test_n3_change_refuses_a_bad_id_with_only_a_code(
     admin: TestClient, database_url_in_use: str, bad_id: str
 ) -> None:
     add(admin, SAM)
-    encoded = "".join(f"%{byte:02X}" for byte in bad_id.encode())
-    refused = change(admin, JORDAN, encoded)
+    refused = change(admin, JORDAN, percent_encoded(bad_id))
+    assert refused.status_code == 422
+    assert refused.json() == {"detail": "invalid_request"}
+    assert refused.headers["Cache-Control"] == "no-store"
+    assert second_rows(database_url_in_use) == [as_second_row(SAM)]
+
+
+@pytest.mark.parametrize("bad_id", BAD_IDS)
+def test_n3_remove_refuses_a_bad_id_with_only_a_code(
+    admin: TestClient, database_url_in_use: str, bad_id: str
+) -> None:
+    add(admin, SAM)
+    refused = remove(admin, percent_encoded(bad_id))
     assert refused.status_code == 422
     assert refused.json() == {"detail": "invalid_request"}
     assert refused.headers["Cache-Control"] == "no-store"
@@ -390,6 +424,182 @@ def test_f12_two_adds_together_make_one_second_adult(
             ]
 
 
+# Removing
+
+
+@pytest.mark.parametrize("first", [None, ALEX], ids=["nobody-saved", "first-saved"])
+def test_f14_f15_removing_deletes_only_the_second_adult_and_can_be_repeated(
+    admin: TestClient, database_url_in_use: str, first: dict[str, Any] | None
+) -> None:
+    if first:
+        save(admin, first)
+    before = saved_rows(database_url_in_use)
+    add(admin, SAM)
+    for _ in range(2):
+        removed = remove(admin)
+        assert removed.status_code == 200
+        assert removed.json() == (SAVED_ALEX if first else NOTHING)
+        assert second_rows(database_url_in_use) == []
+        assert saved_rows(database_url_in_use) == before
+
+
+@pytest.mark.parametrize(
+    "sent", [JORDAN, {**ALEX, "name": None}, {**ALEX, "birth_date": None}, BLANK]
+)
+def test_f4_first_adult_can_be_changed_after_a_removal(
+    admin: TestClient, database_url_in_use: str, sent: dict[str, Any]
+) -> None:
+    save(admin, ALEX)
+    add(admin, SAM)
+    remove(admin)
+    assert saved_rows(database_url_in_use) == [as_row(ALEX)]
+    answer = save(admin, sent)
+    assert answer.status_code == 200
+    assert {key: answer.json()[key] for key in sent} == sent
+    assert answer.json()["second_adult"] is None
+
+
+def test_f16_changing_a_removed_adult_does_not_bring_them_back(
+    admin: TestClient, database_url_in_use: str
+) -> None:
+    add(admin, SAM)
+    remove(admin)
+    refused = change(admin, SAM)
+    assert refused.status_code == 404
+    assert refused.json() == {"detail": "second_adult_not_found"}
+    assert second_rows(database_url_in_use) == []
+
+
+def test_f16_an_old_id_leaves_someone_added_since_alone(
+    admin: TestClient, database_url_in_use: str
+) -> None:
+    add(admin, SAM)
+    remove(admin)
+    added = add(admin, JORDAN, JORDAN_ID).json()
+    assert change(admin, SAM, SAM_ID).status_code == 404
+    assert second_rows(database_url_in_use) == [as_second_row(JORDAN, JORDAN_ID)]
+    removed = remove(admin, SAM_ID)
+    assert removed.status_code == 200
+    assert removed.json() == added
+    assert second_rows(database_url_in_use) == [as_second_row(JORDAN, JORDAN_ID)]
+
+
+def test_f16_change_that_waits_for_a_removal_does_not_bring_them_back(
+    admin: TestClient, database_url_in_use: str
+) -> None:
+    add(admin, SAM)
+    [household] = query(database_url_in_use, "SELECT id FROM household")
+    with (
+        ThreadPoolExecutor(max_workers=1) as executor,
+        psycopg.connect(database_url_in_use) as first,
+    ):
+        first.execute(REMOVE_SECOND, (household["id"], UUID(SAM_ID)))
+        second = executor.submit(change, admin, JORDAN)
+        waiting_statement(database_url_in_use, first.info.backend_pid)
+        assert not second.done()
+        first.commit()
+        refused = second.result(timeout=30)
+    assert refused.status_code == 404
+    assert refused.json() == {"detail": "second_adult_not_found"}
+    assert second_rows(database_url_in_use) == []
+
+
+def test_an_add_tried_again_after_a_removal_adds_them_once(
+    admin: TestClient, database_url_in_use: str
+) -> None:
+    member = member_of_the_same_household(admin)
+    add(admin, SAM)
+    remove(member)
+    assert add(admin, SAM).status_code == 200
+    assert second_rows(database_url_in_use) == [as_second_row(SAM)]
+
+    remove(member)
+    add(member, JORDAN, JORDAN_ID)
+    refused = add(admin, SAM)
+    assert refused.status_code == 409
+    assert refused.json() == {"detail": "second_adult_exists"}
+    assert second_rows(database_url_in_use) == [as_second_row(JORDAN, JORDAN_ID)]
+
+
+@pytest.mark.parametrize("ending", ["continues", "is canceled"])
+def test_n3_waiting_removal_does_not_show_the_details(
+    admin: TestClient,
+    database_url_in_use: str,
+    capfd: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    ending: str,
+) -> None:
+    caplog.set_level("DEBUG")
+    save(admin, ALEX)
+    add(admin, SAM)
+    [household] = query(database_url_in_use, "SELECT id FROM household")
+    client = TestClient(admin.app, base_url=ORIGIN, raise_server_exceptions=False)
+    signin(client)
+    with (
+        ThreadPoolExecutor(max_workers=1) as executor,
+        psycopg.connect(database_url_in_use) as first,
+    ):
+        first.execute(CHANGE_SECOND, (*JORDAN.values(), household["id"], UUID(SAM_ID)))
+        second = executor.submit(remove, client)
+        statement = waiting_statement(database_url_in_use, first.info.backend_pid)
+        if ending == "is canceled":
+            query(
+                database_url_in_use,
+                """SELECT pg_cancel_backend(pid) FROM pg_stat_activity
+                   WHERE %s = ANY(pg_blocking_pids(pid))""",
+                first.info.backend_pid,
+            )
+            assert second.result(timeout=30).status_code == 500
+        first.commit()
+        answer = second.result(timeout=30)
+    assert statement.startswith("DELETE FROM second_adult")
+    captured = capfd.readouterr()
+    assert not holds_details(statement + captured.out + captured.err + caplog.text)
+    if ending == "is canceled":
+        assert not holds_details(answer.text)
+        assert second_rows(database_url_in_use) == [as_second_row(JORDAN)]
+    else:
+        assert (answer.status_code, answer.json()) == (200, SAVED_ALEX)
+        assert second_rows(database_url_in_use) == []
+
+
+def test_f15_n3_removal_the_database_fails_changes_nothing(
+    admin: TestClient,
+    database_url_in_use: str,
+    capfd: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("DEBUG")
+    save(admin, ALEX)
+    add(admin, SAM)
+    # Make PostgreSQL refuse to delete Sam, with an error that holds the details.
+    query(
+        database_url_in_use,
+        """CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN RAISE EXCEPTION 'Kept %%', OLD; END $$""",
+    )
+    query(
+        database_url_in_use,
+        """CREATE TRIGGER refuse BEFORE DELETE ON second_adult
+           FOR EACH ROW EXECUTE FUNCTION refuse()""",
+    )
+    # This client answers as the server does, instead of raising the error.
+    client = TestClient(admin.app, base_url=ORIGIN, raise_server_exceptions=False)
+    signin(client)
+    failed = remove(client)
+    assert failed.status_code == 500
+    assert not holds_details(failed.text)
+    # This one raises the same error that the server logs.
+    with pytest.raises(DatabaseError) as failure:
+        remove(admin)
+    logged = "".join(traceback.format_exception(failure.value))
+    assert "RaiseException (P0001)" in logged
+    captured = capfd.readouterr()
+    assert not holds_details(logged + captured.out + captured.err + caplog.text)
+    assert second_rows(database_url_in_use) == [as_second_row(SAM)]
+    assert saved_rows(database_url_in_use) == [as_row(ALEX)]
+
+
 # Failed changes
 
 
@@ -443,6 +653,14 @@ def test_n3_answers_hold_only_the_listed_fields_and_are_not_cached(
     second = admin.get(PROFILE).json()["second_adult"]
     assert set(second) == {"id", "name", "birth_date", "age"}
 
+    # One removal leaves Jordan there, and the next removes them.
+    for adult_id, left in ((JORDAN_ID, second), (SAM_ID, None)):
+        removed = remove(admin, adult_id)
+        assert removed.status_code == 200
+        assert removed.headers["Cache-Control"] == "no-store"
+        assert set(removed.json()) == {"name", "birth_date", "age", "second_adult"}
+        assert removed.json()["second_adult"] == left
+
 
 # Who can use it
 
@@ -457,6 +675,9 @@ CHANGES: dict[str, Call] = {
     ),
     "change": lambda client, headers: client.put(
         f"{SECOND}/{SAM_ID}", headers=headers, json=JORDAN
+    ),
+    "remove": lambda client, headers: client.delete(
+        f"{SECOND}/{SAM_ID}", headers=headers
     ),
 }
 ROUTES: dict[str, Call] = {
@@ -544,6 +765,29 @@ def test_n2_other_households_are_kept_apart(
     assert admin.get(PROFILE).json() == mine
     assert change(admin, ALEX).status_code == 200
     assert neighbour.get(PROFILE).json() == changed.json()
+
+
+def test_n2_a_removal_never_reaches_another_household(
+    admin: TestClient, database_url_in_use: str
+) -> None:
+    save(admin, ALEX)
+    mine = add(admin, SAM).json()
+    neighbour = neighbour_in_another_household(admin, database_url_in_use)
+
+    # Nobody is there to remove, then someone with another id, then with the same id.
+    removed = remove(neighbour, SAM_ID)
+    assert (removed.status_code, removed.json()) == (200, NOTHING)
+    theirs = add(neighbour, JORDAN, JORDAN_ID).json()
+    removed = remove(neighbour, SAM_ID)
+    assert (removed.status_code, removed.json()) == (200, theirs)
+    assert admin.get(PROFILE).json() == mine
+    remove(neighbour, JORDAN_ID)
+    add(neighbour, JORDAN, SAM_ID)
+    removed = remove(neighbour, SAM_ID)
+    assert (removed.status_code, removed.json()) == (200, NOTHING)
+    assert admin.get(PROFILE).json() == mine
+    assert second_rows(database_url_in_use) == [as_second_row(SAM)]
+    assert saved_rows(database_url_in_use) == [as_row(ALEX)]
 
 
 # Updating
