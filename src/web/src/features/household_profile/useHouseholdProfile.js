@@ -1,5 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, reactive, shallowRef } from 'vue'
-import { describeAdult } from './naming.js'
+import { describeAdult, startRemoved } from './naming.js'
 import {
   addSecondAdult, loadProfile, removeSecondAdult, saveFirstAdult, saveSecondAdult, splitDate, toDetails,
 } from './profile.js'
@@ -196,7 +196,7 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     if (!before?.second_adult || before.second_adult.id === now?.id) return {}
     askingToRemove.value = false
     Object.assign(results.second, noErrors())
-    const removed = `${describeAdult('second', before).start} has been removed from this profile.`
+    const removed = `${startRemoved(before)} has been removed from this profile.`
     return { notice: now ? `${removed} ${ADDED_SINCE}` : removed }
   }
 
@@ -290,11 +290,12 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     running.value = 'second'
     const { id } = known.value.second_adult
     // As in the question, even if someone changed it since.
-    const { label, start: subject } = describeAdult('second', known.value)
+    const { withRole } = describeAdult('second', known.value)
+    const subject = startRemoved(known.value)
     await nextTick()
     if (over) return
 
-    results.second.status = `Removing ${label}…`
+    results.second.status = `Removing ${withRole}…`
     const changed = await sendChange(removeSecondAdult(id, csrfToken()))
     if (!changed) return
     const { answer, error, loaded } = changed

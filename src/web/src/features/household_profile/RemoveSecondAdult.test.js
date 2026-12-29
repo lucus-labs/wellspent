@@ -8,21 +8,21 @@ import {
 
 // Tests of removing the second adult, and of finding that someone else removed them. Test
 // names start with the criteria they cover.
-const ASK = 'Remove Sam Sample'
-const YES = 'Yes, remove Sam Sample'
-const KEEP = 'Cancel, keep Sam Sample'
+const ASK = 'Remove the other adult, Sam Sample'
+const YES = 'Yes, remove the other adult, Sam Sample'
+const KEEP = 'Cancel, keep the other adult, Sam Sample'
 const OPEN_ADD = 'Add another adult'
 const CANCEL_ADD = 'Cancel adding another adult'
 const SAVE_ALEX = 'Save details for Alex Example'
 const SAVE_SAM = 'Save details for Sam Sample'
-const SAM_QUESTION = 'Remove Sam Sample?'
+const SAM_QUESTION = 'Remove the other adult, Sam Sample?'
 const NO_NAME_QUESTION = 'Remove the other adult, who has no saved name?'
 const WARNING = "Their name and birth date will be deleted. This can't be undone."
-const REMOVING = 'Removing Sam Sample…'
-const REMOVED = 'Sam Sample was removed.'
+const REMOVING = 'Removing the other adult, Sam Sample…'
+const REMOVED = 'The other adult, Sam Sample, was removed.'
 const ADDED_SINCE = 'Someone has since added another adult.'
 const REMOVED_THEN_ADDED = `${REMOVED} ${ADDED_SINCE}`
-const SOMEONE_REMOVED = 'Sam Sample has been removed from this profile.'
+const SOMEONE_REMOVED = 'The other adult, Sam Sample, has been removed from this profile.'
 const HAS_GONE = "The other adult you were changing has been removed. The details below won't be saved unless you add them."
 const ADDED_HAS_GONE = "The other adult you were adding has been removed. The details below won't be saved unless you add them."
 const ALREADY = "There's already another adult in this profile. Copy anything you want to keep, then cancel to see their details."
@@ -95,7 +95,7 @@ describe('F13: the question', () => {
   it.each([
     ['a saved name', both, SAM_QUESTION],
     ['no saved name', { ...alex, second_adult: { ...sam, name: null } }, NO_NAME_QUESTION],
-    ['the same name', { ...both, second_adult: { ...sam, name: alex.name } }, 'Remove Alex Example (other adult)?'],
+    ['the same name', { ...both, second_adult: { ...sam, name: alex.name } }, 'Remove the other adult, Alex Example?'],
   ])('F10 N5: with %s, says who will be removed and that it can\'t be undone', async (_, profile, asked) => {
     await openAsking(profile)
     const group = question()
@@ -147,7 +147,7 @@ describe('F13: the question', () => {
 
   it('has the newest saved name, after the first adult is saved', async () => {
     await openAsking()
-    for (const [name, asked] of [['Sam Newer', 'Remove Sam Newer?'], [null, NO_NAME_QUESTION]]) {
+    for (const [name, asked] of [['Sam Newer', 'Remove the other adult, Sam Newer?'], [null, NO_NAME_QUESTION]]) {
       answers.first = () => json({ ...both, second_adult: { ...sam, name } })
       if (!hasForm('first')) await edit('first')
       await submit('first')
@@ -241,9 +241,9 @@ describe('a removal that works', () => {
     expect(shown('second')).toEqual(JORDAN_SHOWN)
     expect(typed('first')).toEqual(FOR_FIRST)
     expect(question()).toBeUndefined()
-    await press('Remove Jordan Sample')
-    expect(question().text()).toContain('Remove Jordan Sample?')
-    await press('Yes, remove Jordan Sample')
+    await press('Remove the other adult, Jordan Sample')
+    expect(question().text()).toContain('Remove the other adult, Jordan Sample?')
+    await press('Yes, remove the other adult, Jordan Sample')
     expect(sent().at(-1)).toMatchObject({ kind: 'remove', id: jordan.id })
   })
 
@@ -273,7 +273,7 @@ describe('a removal that works', () => {
 
   it.each([
     ['no names', { ...nothing, second_adult: { ...sam, name: null } }, 'the other adult', 'The other adult'],
-    ['the same name', { ...both, second_adult: { ...sam, name: alex.name } }, 'Alex Example (other adult)', 'Alex Example (other adult)'],
+    ['the same name', { ...both, second_adult: { ...sam, name: alex.name } }, 'the other adult, Alex Example', 'The other adult, Alex Example,'],
   ])('F10: the messages say which adult, with %s', async (_, profile, label, subject) => {
     await open(profile)
     await press(`Remove ${label}`)
@@ -803,7 +803,7 @@ describe('F16: saving the first adult finds that someone removed the second', ()
 
   it.each([
     ['no name', { ...sam, name: null }, 'The other adult'],
-    ['the same name', { ...sam, name: alex.name }, 'Alex Example (other adult)'],
+    ['the same name', { ...sam, name: alex.name }, 'The other adult, Alex Example,'],
   ])('F10: with %s, says which adult has gone', async (_, second, subject) => {
     await openForms({ ...alex, second_adult: second }, ['first'])
     answers.first = () => json(alex)

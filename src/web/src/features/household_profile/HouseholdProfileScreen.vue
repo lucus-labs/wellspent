@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { describeAdult, missingDetails } from './naming.js'
+import NamedText from './NamedText.vue'
 import PersonCard from './PersonCard.vue'
 import { useHouseholdProfile } from './useHouseholdProfile.js'
 
@@ -123,7 +124,7 @@ onMounted(load)
     </Alert>
     <div v-if="profile" class="flex min-w-0 flex-col gap-1">
       <p class="font-medium">{{ missing.length ? 'This profile is incomplete.' : 'This profile is complete.' }}</p>
-      <p v-for="sentence in missing" :key="sentence" class="break-words">{{ sentence }}</p>
+      <p v-for="sentence in missing" :key="sentence" class="break-words"><NamedText :text="sentence" /></p>
     </div>
     <!-- Each status area is always here, for the same reason, whatever opens or closes above it.
          The negative margin takes back the gap around a part with nothing to show. -->
@@ -143,7 +144,7 @@ onMounted(load)
           @save="save('first')"
           @cancel="change('first', cancel('first'))"
         />
-        <p ref="firstStatus" class="scroll-my-4 break-words" :class="{ 'mt-3': results.first.status }" role="status">{{ results.first.status }}</p>
+        <p ref="firstStatus" class="scroll-my-4 break-words" :class="{ 'mt-3': results.first.status }" role="status"><NamedText :text="results.first.status" /></p>
       </div>
       <div ref="secondPart" :class="{ '-mt-5': !showsSecond && !profile && !results.second.status }">
         <PersonCard
@@ -170,7 +171,7 @@ onMounted(load)
           <p>If you're planning with someone, you can add them here. Adding someone here doesn't give them an account to sign in with.</p>
           <Button ref="addButton" class="aria-disabled:opacity-50" variant="outline" type="button" :aria-disabled="dimmed" @click="change('second', startAdding())">Add another adult</Button>
         </div>
-        <p ref="secondStatus" class="scroll-my-4 break-words" :class="{ 'mt-3': results.second.status }" role="status">{{ results.second.status }}</p>
+        <p ref="secondStatus" class="scroll-my-4 break-words" :class="{ 'mt-3': results.second.status }" role="status"><NamedText :text="results.second.status" /></p>
       </div>
     </template>
   </section>

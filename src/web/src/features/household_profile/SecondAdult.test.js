@@ -263,11 +263,11 @@ describe('keeping what is typed', () => {
 
     await openForms(both)
     await type('first', EDITED)
-    for (const name of ['Cancel changes for Sam Sample', 'Remove Sam Sample', 'Cancel, keep Sam Sample', 'Remove Sam Sample', 'Yes, remove Sam Sample']) {
+    for (const name of ['Cancel changes for Sam Sample', 'Remove the other adult, Sam Sample', 'Cancel, keep the other adult, Sam Sample', 'Remove the other adult, Sam Sample', 'Yes, remove the other adult, Sam Sample']) {
       await press(name)
       expect(typed('first')).toEqual(EDITED)
     }
-    expect(status('second')).toBe('Sam Sample was removed.')
+    expect(status('second')).toBe('The other adult, Sam Sample, was removed.')
   })
 
   it('F5: keeps the second adult\'s text when opening and canceling the first\'s form', async () => {

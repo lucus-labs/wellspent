@@ -95,6 +95,8 @@ function checkWording() {
   // Text, labels and descriptions. The ids have "first-adult" in them, which nobody sees.
   expect(wrapper.html()).not.toMatch(/(first|second) adult/i)
   expect(wrapper.html()).not.toContain("What's saved")
+  // A name can't change the order of the text around it, in the text or in a label.
+  expect(wrapper.html()).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/)
   // An error never has a saved or typed name in it (N3).
   for (const alert of wrapper.findAll('[role="alert"]')) {
     expect(alert.text()).not.toMatch(/\b(Alex|Sam|Samantha|Jordan|Robin|Example|Sample|Typed)\b/)

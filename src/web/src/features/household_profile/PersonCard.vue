@@ -4,7 +4,7 @@ import { computed, useTemplateRef } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ROLES } from './naming.js'
+import { ROLES, withoutControls } from './naming.js'
 import PersonDetails from './PersonDetails.vue'
 import PersonForm from './PersonForm.vue'
 import RemovalQuestion from './RemovalQuestion.vue'
@@ -60,7 +60,7 @@ defineExpose({ focus, showError })
         <h3 :id="titleId" ref="heading" tabindex="-1" class="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 outline-none">
           <template v-if="adding">Add another adult</template>
           <template v-else>
-            <span v-if="who.name || hasNoName" class="min-w-0 break-words" :class="{ 'text-muted-foreground': hasNoName }">{{ who.name || 'No name yet' }}</span>
+            <span v-if="who.name || hasNoName" class="min-w-0 break-words" :class="{ 'text-muted-foreground': hasNoName }"><bdi v-if="who.name">{{ who.name }}</bdi><template v-else>No name yet</template></span>
             {{ ' ' }}
             <Badge v-if="who.title" as="span" :variant="adult === 'first' ? 'secondary' : 'outline'">
               <UserRoundIcon v-if="adult === 'first'" data-icon="inline-start" aria-hidden="true" />{{ who.title }}
@@ -69,7 +69,7 @@ defineExpose({ focus, showError })
         </h3>
       </CardTitle>
       <CardAction v-if="canChange" class="row-span-1">
-        <Button ref="editButton" class="aria-disabled:opacity-50" variant="outline" size="sm" type="button" :aria-label="`Edit details for ${who.label}`" :aria-disabled="dimmed" @click="emit('edit')">
+        <Button ref="editButton" class="aria-disabled:opacity-50" variant="outline" size="sm" type="button" :aria-label="withoutControls(`Edit details for ${who.label}`)" :aria-disabled="dimmed" @click="emit('edit')">
           <PencilIcon data-icon="inline-start" aria-hidden="true" />Edit
         </Button>
       </CardAction>
@@ -97,7 +97,7 @@ defineExpose({ focus, showError })
         <div v-if="details" class="flex flex-wrap items-end justify-between gap-x-2 gap-y-3">
           <PersonDetails :details="details" />
           <!-- The owner can't be removed. -->
-          <Button v-if="adult === 'second' && canChange" ref="removeButton" class="-mb-1 ml-auto text-muted-foreground aria-disabled:opacity-50" variant="ghost" size="sm" type="button" :aria-label="`Remove ${who.label}`" :aria-disabled="dimmed" @click="emit('ask')">Remove</Button>
+          <Button v-if="adult === 'second' && canChange" ref="removeButton" class="-mb-1 ml-auto text-muted-foreground aria-disabled:opacity-50" variant="ghost" size="sm" type="button" :aria-label="withoutControls(`Remove ${who.withRole}`)" :aria-disabled="dimmed" @click="emit('ask')">Remove</Button>
         </div>
         <RemovalQuestion v-if="asking" ref="question" :who="who" :has-no-name="hasNoName" :error="results.removal" :running="running" @cancel="emit('keep')" @remove="emit('remove')" />
       </template>

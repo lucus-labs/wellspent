@@ -7,13 +7,14 @@ import {
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { isBlank } from './naming.js'
+import { isBlank, withoutControls } from './naming.js'
+import NamedText from './NamedText.vue'
 import { MONTHS, formatDate } from './profile.js'
 
 const props = defineProps({
   // 'first' or 'second'. It keeps the ids of the two forms apart.
   adult: { type: String, required: true },
-  // What to call them where only a screen reader says it.
+  // What to call them where only a screen reader says it, from describeAdult.
   label: { type: String, required: true },
   titleId: { type: String, required: true },
   // The birth date has three fields, because a browser's date field forgets a date that
@@ -38,7 +39,7 @@ const birthDateDescribedBy = computed(() => describedBy('birth-date', props.erro
 const dimmed = computed(() => (props.running ? 'true' : undefined))
 const actions = computed(() => (props.adding
   ? { save: 'Add', saveName: 'Add another adult', cancelName: 'Cancel adding another adult' }
-  : { save: 'Save', saveName: `Save details for ${props.label}`, cancelName: `Cancel changes for ${props.label}` }))
+  : { save: 'Save', saveName: withoutControls(`Save details for ${props.label}`), cancelName: withoutControls(`Cancel changes for ${props.label}`) }))
 
 function idFor(name) {
   return `${props.adult}-adult-${name}`
@@ -78,7 +79,7 @@ defineExpose({ showError, focusName: () => nameField.value.$el.focus() })
         <p :id="idFor('saved-now')" class="font-medium">Saved now</p>
         <dl class="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
           <dt class="text-muted-foreground">Name</dt>
-          <dd class="break-words">{{ isBlank(compareWith.name) ? 'Not saved yet' : compareWith.name }}</dd>
+          <dd class="break-words"><template v-if="isBlank(compareWith.name)">Not saved yet</template><bdi v-else>{{ withoutControls(compareWith.name) }}</bdi></dd>
           <dt class="text-muted-foreground">Birth date</dt>
           <dd>{{ compareWith.birth_date === null ? 'Not saved yet' : formatDate(compareWith.birth_date) }}</dd>
         </dl>
@@ -90,13 +91,13 @@ defineExpose({ showError, focusName: () => nameField.value.$el.focus() })
     </div>
     <FieldGroup>
       <Field :data-invalid="Boolean(errors.name)">
-        <FieldLabel :for="idFor('name')"><span>Name<span class="sr-only"> for {{ label }}</span></span></FieldLabel>
+        <FieldLabel :for="idFor('name')"><span>Name<span class="sr-only"> for <NamedText :text="label" /></span></span></FieldLabel>
         <Input :id="idFor('name')" ref="nameField" :model-value="entered.name" autocomplete="off" :aria-invalid="Boolean(errors.name)" :aria-describedby="nameDescribedBy" @update:model-value="emit('enter', { name: $event })" />
         <FieldError v-if="errors.name" :id="idFor('name-error')" class="scroll-my-4">{{ errors.name }}</FieldError>
         <FieldDescription :id="idFor('name-reason')">We ask for this to show who the plan is for.</FieldDescription>
       </Field>
       <FieldSet>
-        <FieldLegend variant="label">Birth date<span class="sr-only"> for {{ label }}</span></FieldLegend>
+        <FieldLegend variant="label">Birth date<span class="sr-only"> for <NamedText :text="label" /></span></FieldLegend>
         <div class="grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem] gap-2 sm:grid-cols-[4rem_minmax(0,1fr)_5rem] sm:gap-3">
           <Field :data-invalid="Boolean(errors.birthDate)">
             <FieldLabel :for="idFor('day')">Day</FieldLabel>

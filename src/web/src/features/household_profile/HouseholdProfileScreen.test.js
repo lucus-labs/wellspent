@@ -51,7 +51,7 @@ describe('what is saved', () => {
     await open(both)
     expect([shown('first'), shown('second')]).toEqual([ALEX_SHOWN, SAM_SHOWN])
     expect(wrapper.find('form, input, select').exists()).toBe(false)
-    expect(buttons()).toEqual(['Edit details for Alex Example', 'Edit details for Sam Sample', 'Remove Sam Sample'])
+    expect(buttons()).toEqual(['Edit details for Alex Example', 'Edit details for Sam Sample', 'Remove the other adult, Sam Sample'])
     for (const adult of ADULTS) {
       expect(editButton(adult).text()).toBe('Edit')
       expect(editButton(adult).get('svg').attributes('aria-hidden')).toBe('true')
@@ -104,24 +104,26 @@ describe('what is saved', () => {
 describe('F10 N5: what each adult is called', () => {
   const named = (first, second) => ({ ...both, name: first, second_adult: { ...sam, name: second } })
   it.each([
-    ['different names', named('Alex Example', 'Sam Sample'), ['Alex Example Owner', 'Sam Sample'], ['Alex Example', 'Sam Sample'], 'Sam Sample'],
+    ['different names', named('Alex Example', 'Sam Sample'), ['Alex Example Owner', 'Sam Sample'], ['Alex Example', 'Sam Sample'], 'the other adult, Sam Sample'],
     ['no names', named(null, null), ['No name yet Owner', 'No name yet Other adult'], ['the owner', 'the other adult'], 'the other adult, who has no saved name'],
-    ['no owner name', named(null, 'Sam Sample'), ['No name yet Owner', 'Sam Sample'], ['the owner', 'Sam Sample'], 'Sam Sample'],
+    ['no owner name', named(null, 'Sam Sample'), ['No name yet Owner', 'Sam Sample'], ['the owner', 'Sam Sample'], 'the other adult, Sam Sample'],
     ['no name for the other', named('Alex Example', null), ['Alex Example Owner', 'No name yet Other adult'], ['Alex Example', 'the other adult'], 'the other adult, who has no saved name'],
     ['the same name', named('Alex Example', 'Alex Example'), ['Alex Example Owner', 'Alex Example Other adult'],
-      ['Alex Example (owner)', 'Alex Example (other adult)'], 'Alex Example (other adult)'],
+      ['Alex Example (owner)', 'Alex Example (other adult)'], 'the other adult, Alex Example'],
     ['names that only look the same', named('Zoë Example', ' zoe\u0308  EXAMPLE '), ['Zoë Example Owner', 'zoe\u0308 EXAMPLE Other adult'],
-      ['Zoë Example (owner)', ' zoe\u0308  EXAMPLE  (other adult)'], ' zoe\u0308  EXAMPLE  (other adult)'],
+      ['Zoë Example (owner)', ' zoe\u0308  EXAMPLE  (other adult)'], 'the other adult,  zoe\u0308  EXAMPLE '],
   ])('with %s', async (_, profile, headings, [first, second], asked) => {
     await open(profile)
     const squeezed = (text) => text.replace(/\s+/g, ' ').trim()
     const shownHeadings = () => wrapper.findAll('h3').map((item) => squeezed(item.text()))
+    // The question and its buttons always say the role, and only once.
+    const removing = asked.replace(', who has no saved name', '')
     expect(shownHeadings()).toEqual(headings)
-    expect(buttons()).toEqual([`Edit details for ${first}`, `Edit details for ${second}`, `Remove ${second}`])
-    await press(`Remove ${second}`)
+    expect(buttons()).toEqual([`Edit details for ${first}`, `Edit details for ${second}`, `Remove ${removing}`])
+    await press(`Remove ${removing}`)
     expect(wrapper.get('#removal-question').element.textContent).toBe(`Remove ${asked}?`)
-    expect(buttons()).toEqual([`Edit details for ${first}`, `Yes, remove ${second}`, `Cancel, keep ${second}`])
-    await press(`Cancel, keep ${second}`)
+    expect(buttons()).toEqual([`Edit details for ${first}`, `Yes, remove ${removing}`, `Cancel, keep ${removing}`])
+    await press(`Cancel, keep ${removing}`)
 
     for (const adult of ADULTS) await edit(adult)
     expect(shownHeadings()).toEqual(headings)
@@ -152,6 +154,7 @@ describe('F10 N5: what each adult is called', () => {
 
   it.each([
     ['zero-width characters', '\u200b\u2060\ufeff'], ['spaces and a joiner', ' \u200d '], ['a filler letter', '\u3164'],
+    ['blank Braille', '\u2800\u2800'], ['direction controls', '\u202e\u202c'],
   ])('F10: a name of only %s is no name anywhere', async (_, unseen) => {
     await open(named(unseen, unseen))
     expect([title('first'), title('second')]).toEqual(['No name yet Owner', 'No name yet Other adult'])
@@ -167,6 +170,60 @@ describe('F10 N5: what each adult is called', () => {
       await submit(adult)
       expect(savedNow(adult).Name).toBe('Not saved yet')
     }
+  })
+
+  // What's saved, then what the page shows.
+  const TRICKY = [
+    ['turned around', '\u202eelpmaxE xelA\u202c', 'elpmaxE xelA'],
+    ['with unclosed direction controls', '\u2067\u202eSam\u2066 Sample\u202b', 'Sam Sample'],
+    ['with a lookalike letter', '\u0410lex Example', '\u0410lex Example'],
+    ['that says it is the owner', 'Alex Example (owner)', 'Alex Example (owner)'],
+    ['written right to left', '\u05d3\u05d5\u05d2\u05de\u05d4 \u05dc\u05de\u05e9\u05dc\u200f', '\u05d3\u05d5\u05d2\u05de\u05d4 \u05dc\u05de\u05e9\u05dc\u200f'],
+  ]
+  it.each(TRICKY)('F13: a name %s is cleaned, kept apart, and removed as the other adult', async (_, saved, name) => {
+    const profile = named('Alex Example', saved)
+    const who = `the other adult, ${name}`
+    // Every place that shows the name keeps it apart from the text around it.
+    const apart = (item) => expect(item.findAll('bdi').map((found) => found.element.textContent)).toEqual([name])
+    await open(profile)
+    expect(title('second')).toBe(name)
+    apart(heading('second'))
+    expect(buttons().slice(1)).toEqual([`Edit details for ${name}`, `Remove ${who}`])
+    await press(`Remove ${who}`)
+    const question = wrapper.get('#removal-question')
+    expect(question.element.textContent).toBe(`Remove ${who}?`)
+    apart(question)
+    expect(buttons().slice(1)).toEqual([`Yes, remove ${who}`, `Cancel, keep ${who}`])
+    await press(`Cancel, keep ${who}`)
+
+    // The field has exactly what's saved, and that's what is sent.
+    await edit('second')
+    expect(field('second', 'Name').element.value).toBe(saved)
+    apart(part('second').get('label'))
+    apart(part('second').get('legend'))
+    answers.change = () => json({}, 500)
+    await submit('second')
+    expect(sent('change')[0].body.name).toBe(saved)
+    expect(savedNow('second').Name).toBe(name)
+    apart(part('second').get('form dl'))
+    answers.change = () => json(profile)
+    await submit('second')
+    expect(status('second')).toBe(`The details for ${name} were saved.`)
+    apart(part('second').findAll('[role="status"]').at(-1))
+
+    await press(`Remove ${who}`)
+    await press(`Yes, remove ${who}`)
+    expect(status('second')).toBe(`The other adult, ${name}, was removed.`)
+    apart(part('second').findAll('[role="status"]').at(-1))
+  })
+
+  it('F10: matches the names as they show, without direction controls', async () => {
+    await open({ ...named('\u202aAlex\u2800Example', '\u2066Alex Example'), birth_date: null, age: null })
+    expect(title('first')).toBe('Alex\u2800Example Owner')
+    expect(title('second')).toBe('Alex Example Other adult')
+    const [, sentence] = wrapper.findAll('section p').filter((item) => item.find('bdi').exists() || item.text().startsWith('This profile'))
+    expect(sentence.text()).toBe('Alex\u2800Example (owner) is missing a birth date.')
+    expect(sentence.get('bdi').text()).toBe('Alex\u2800Example')
   })
 
   it('the Owner badge is on the adult stored first, whoever has signed in', async () => {
@@ -187,7 +244,7 @@ describe('F10 N5: what each adult is called', () => {
     }
     await open(both)
     check()
-    await press('Remove Sam Sample')
+    await press('Remove the other adult, Sam Sample')
     check()
     await edit('first')
     check()
@@ -605,11 +662,11 @@ describe('N4: pressing more than once', () => {
 
   it('ignores the second click of a double-click, whichever button is there by then', async () => {
     await open(both)
-    await press('Remove Sam Sample')
-    await button('Yes, remove Sam Sample').trigger('click', { detail: 2 })
+    await press('Remove the other adult, Sam Sample')
+    await button('Yes, remove the other adult, Sam Sample').trigger('click', { detail: 2 })
     await flushPromises()
     expect(sent()).toEqual([])
-    await button('Cancel, keep Sam Sample').trigger('click', { detail: 1 })
+    await button('Cancel, keep the other adult, Sam Sample').trigger('click', { detail: 1 })
     await edit('first')
     const second = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 })
     button('Save details for Alex Example').element.dispatchEvent(second)
