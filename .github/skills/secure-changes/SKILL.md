@@ -96,7 +96,8 @@ This skill and AGENTS.md win if they disagree with it.
 - **Resolve links and `..` before you compare paths.** *Test:* a link that points outside.
 - **Stop at the first failure,** and leave what's already there unharmed. *Test:* fail partway,
   then run it again.
-- **Never print a secret,** or leave one where other accounts can read it.
+- **Never print a secret,** or the whole environment, which can hold some. Don't leave one
+  where other accounts can read it. *Test:* set a made-up secret and search the output for it.
 
 ## Check your own change
 
