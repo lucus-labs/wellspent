@@ -119,7 +119,7 @@ jobs:
         run: python -m pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app src/engine/tests src/taxdata/tests tests -q
 
       - name: Validate Compose
-        run: docker compose -f deploy/docker-compose.yml config
+        run: docker compose -f deploy/docker-compose.yml config --quiet
 
       - name: Start the stack
         run: docker compose -f deploy/docker-compose.yml up --build -d --wait --wait-timeout 240
