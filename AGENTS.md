@@ -304,11 +304,15 @@ owner never has to say that they approved or merged something.
 5. Every story has both kinds. If no non-functional ones apply, it says why.
 6. QA, not the tech lead, checks that each one can be tested and has a story. It checks
    the same numbers on the finished code.
-7. A few need a person, such as how a screen reader sounds. Agents check all they can with
-   tools first, such as the browser's accessibility tree. The design names the part that's
-   left and the story it's checked in. That story's pull request asks the owner to check it,
-   then say that it works or that they accept it unchecked. Merging isn't an answer, so the
-   Project gets one before they merge, and records it in a comment on the design.
+7. A few need a person, such as signing in with the owner's own provider. Agents check all
+   they can with tools first. The design names the part that's left and the story it's
+   checked in. That story's pull request asks the owner to check it, then say that it works
+   or that they accept it unchecked. Merging isn't an answer, so the Project gets one before
+   they merge, and records it in a comment on the design.
+8. Nobody has to listen to a screen reader, even if an older design asks for it. A criterion
+   about one passes if the browser's accessibility tree has the right names, roles, groups
+   and error links, and results appear in an alert or status area. The report says what was
+   checked, and never that someone listened. Keyboard checks are still needed.
 
 ### When something changes
 

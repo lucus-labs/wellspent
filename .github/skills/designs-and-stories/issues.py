@@ -325,7 +325,9 @@ def story_folder_problem(paths: list[str], *, prepares: bool) -> str | None:
     ]
     if screens or prepares:
         return None
-    if any(covers(path, root) for path in paths for root in BACK_END):
+    # A Dockerfile packages the app, so it isn't back-end code even inside src/api.
+    code = [path for path in paths if path.split("/")[-1] != "Dockerfile"]
+    if any(covers(path, root) for path in code for root in BACK_END):
         return (
             "covers the API, database, calculations or tax data but no screen, so "
             "there's nothing to try after it merges. Add the screen, or combine it with "
