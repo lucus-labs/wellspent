@@ -360,6 +360,9 @@ add `factory:feature-approved`, `factory:design-approved` or `factory:ready`, or
 `designs-and-stories` skill's script may add `factory:ready`, but only where
 `factory/README.md` allows it.
 
+Only the owner creates or publishes a release. Agents never do, even when signed in as the
+owner.
+
 Never print the whole environment, because it can hold live secrets and session logs keep
 what you print. That includes `env`, `printenv`, `set`, and commands that show it as part of
 something else, such as a full `docker inspect` or `docker compose config`. Ask for one named
@@ -380,13 +383,15 @@ Tier 2 change, so its design must list it.
 Keep the approved BFF topology unless the user explicitly approves a
 topology change:
 
-- Run Vue and FastAPI in separate containers.
-- The reverse proxy or Compose-published web port sends `/` traffic to the
-  web container.
-- The web container forwards `/api/` traffic unchanged to FastAPI on the
-  private `gateway` network.
-- Postgres and the migration job remain private.
-- Do not publish the API container directly to an untrusted host network.
+- Vue and FastAPI run in separate containers until a story of #97 replaces them with one
+  app container. No other change may combine or split them.
+- The reverse proxy or the app's Compose-published port sends all traffic to the web
+  container, or to the app container that replaces it.
+- That container serves the browser app at `/` and passes `/api/` traffic to FastAPI
+  unchanged. While FastAPI has its own container, the traffic goes over the private
+  `gateway` network.
+- Postgres and its migrations remain private.
+- Do not publish the API directly to an untrusted network, whichever container runs it.
 - Use one public origin for browser assets and API requests.
 
 The default Compose port is `127.0.0.1:8000`. Public URL behavior is driven by
@@ -399,7 +404,7 @@ Preserve these requirements for Traefik, Caddy, Nginx, or any other reverse
 proxy:
 
 - Forward the entire request path unchanged. Do not strip a public path prefix
-  before proxying to the web container.
+  before proxying to Wellspent.
 - Preserve the public `Host` header, including non-default ports.
 - Forward `$scheme`/forwarded-protocol information only through peers that are
   explicitly trusted.
@@ -407,8 +412,8 @@ proxy:
   untrusted peers.
 - Set `FORWARDED_ALLOW_IPS` to actual trusted proxy source addresses or
   CIDRs, never `*`.
-- Do not attach an external or untrusted proxy container to the private
-  `gateway` or `data` networks.
+- Do not attach an external or untrusted proxy container to a private network: `data`,
+  and `gateway` while it exists.
 
 With a public prefix such as `/wellspent`, `/wellspent/api/health` must reach
 the FastAPI health endpoint unchanged, and redirects must retain the HTTPS

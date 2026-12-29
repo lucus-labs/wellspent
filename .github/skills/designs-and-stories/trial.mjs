@@ -33,18 +33,31 @@ function projectFor(name) {
   return `wellspent-try-${name}`
 }
 
-export function trialContainer(name, service, format = '{{.ID}}') {
-  const labels = [`${LABEL}=${projectFor(name)}`, `com.docker.compose.service=${service}`]
-  const filters = labels.flatMap((label) => ['--filter', `label=${label}`])
-  return docker(['ps', ...filters, '--format', format])
+function running(name, format) {
+  return docker(['ps', '--filter', `label=${LABEL}=${projectFor(name)}`, '--format', format])
 }
 
 export function trialAddress(name) {
-  const ports = trialContainer(name, 'local-https', '{{.Ports}}')
-  const published = ports.split(', ').filter((port) => port.includes('->'))
-  const local = published.length === 1 && published[0].match(/^127\.0\.0\.1:(\d+)->443\/tcp$/)
-  if (!local) throw new Error(`There's no trial called ${name} running on this computer only.`)
-  return `https://localhost:${local[1]}`
+  const ports = running(name, '{{.Ports}}').split(/, |\n/)
+  const published = ports.filter((port) => port.includes('->'))
+  const https = published.filter((port) => /^127\.0\.0\.1:\d+->443\/tcp$/.test(port))
+  if (https.length !== 1 || !published.every((port) => port.startsWith('127.0.0.1:'))) {
+    throw new Error(`There's no trial called ${name} running on this computer only.`)
+  }
+  return `https://localhost:${https[0].match(/:(\d+)/)[1]}`
+}
+
+// Services can be split or combined, so this looks for the setting that turns sign-in on, which
+// only the API uses. It reads the names of settings, never their values.
+export function apiContainer(name) {
+  const settings = '{{range .Config.Env}}{{println (index (split . "=") 0)}}{{end}}'
+  const found = lines(running(name, '{{.ID}}')).filter((id) =>
+    lines(docker(['inspect', id, '--format', settings])).includes('AUTH_MODE'),
+  )
+  if (found.length !== 1) {
+    throw new Error(`Expected one container in ${name} to run the API, but found ${found.length}.`)
+  }
+  return found[0]
 }
 
 // The networks an installed copy uses unless it's told otherwise. It may be stopped.
@@ -94,8 +107,14 @@ function inDocker(label) {
     container: lines(docker(['ps', '--all', '--quiet', ...filter])),
     network: lines(docker(['network', 'ls', '--quiet', ...filter])),
     volume: lines(docker(['volume', 'ls', '--quiet', ...filter])),
-    image: lines(docker(['image', 'ls', '--quiet', ...filter])),
+    // An update leaves the image it replaced without a name, and only --all lists those.
+    image: lines(docker(['image', 'ls', '--all', '--quiet', ...filter])),
   }
+}
+
+function removeContainers({ container, network }) {
+  if (container.length) docker(['rm', '--force', '--volumes', ...container])
+  if (network.length) docker(['network', 'rm', ...network])
 }
 
 function madeHere(project, folder) {
@@ -132,7 +151,7 @@ async function chooseSettings(project, folder) {
 }
 
 // Starts the code in the current checkout. If the trial exists, this updates it to that code
-// and keeps its data.
+// and keeps its data, even if the two have different services or networks.
 export async function startTrial(name) {
   const project = projectFor(name)
   const folder = join(tmpdir(), project)
@@ -159,18 +178,35 @@ export async function startTrial(name) {
     throw new Error('Not started. This checkout would let other computers reach the trial.')
   }
 
-  const labels = { [LABEL]: project }
-  const labelled = (items) => Object.fromEntries(Object.keys(items).map((key) => [key, { labels }]))
-  const services = labelled(plan.services)
-  for (const [service, { build }] of Object.entries(plan.services)) {
-    if (build) services[service].build = { labels }
+  if (!Object.values(plan.services).some((service) => service.build)) {
+    throw new Error("Not started. This checkout's Compose files don't build its own code.")
   }
-  const override = join(folder, 'labels.json')
-  const { networks, volumes } = plan
-  const extra = { services, networks: labelled(networks), volumes: labelled(volumes) }
-  writeFileSync(override, JSON.stringify(extra))
 
-  docker([...compose, '--file', override, 'up', '--build', '--detach', '--wait'], { env })
+  // The names are the trial's own even if the Compose files set one, so that it can't use an
+  // installed copy's data or replace its image.
+  const labels = { [LABEL]: project }
+  const own = (items = {}) =>
+    Object.fromEntries(
+      Object.keys(items).map((key) => [key, { name: `${project}_${key}`, external: false, labels }]),
+    )
+  const services = Object.fromEntries(
+    Object.entries(plan.services).map(([service, { build }]) => [
+      service,
+      build ? { labels, image: `${project}-${service}`, build: { labels } } : { labels },
+    ]),
+  )
+  const override = join(folder, 'labels.json')
+  const extra = { services, networks: own(plan.networks), volumes: own(plan.volumes) }
+  writeFileSync(override, JSON.stringify(extra))
+  compose.push('--file', override)
+
+  // Builds first, so a failed build leaves the old version running. Then it takes away every old
+  // container and network, because Compose leaves behind those that the new version doesn't have.
+  docker([...compose, 'build'], { env })
+  const old = inDocker(`${LABEL}=${project}`)
+  if (old.container.length) docker(['stop', ...old.container])
+  removeContainers(old)
+  docker([...compose, 'up', '--detach', '--wait'], { env })
   return trialAddress(name)
 }
 
@@ -182,9 +218,8 @@ export function removeTrial(name) {
   if (!Object.values(found).flat().length && !hasFolder) {
     throw new Error(`This script hasn't started a trial called ${name}.`)
   }
-  const { container, network, volume, image } = found
-  if (container.length) docker(['rm', '--force', '--volumes', ...container])
-  if (network.length) docker(['network', 'rm', ...network])
+  const { volume, image } = found
+  removeContainers(found)
   if (volume.length) docker(['volume', 'rm', ...volume])
   if (image.length) docker(['image', 'rm', '--force', ...image])
   if (hasFolder) rmSync(folder, { recursive: true })
