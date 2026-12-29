@@ -10,7 +10,7 @@ web-build:
 	cd src/web && npm ci && npm run build
 
 api-build:
-	.venv/bin/python -m pip install --disable-pip-version-check -e ./src/api
+	.venv/bin/python -m pip install --disable-pip-version-check -e ./src/taxdata -e ./src/engine -e ./src/api
 
 engine-build:
 	.venv/bin/python -m pip install --disable-pip-version-check -e ./src/taxdata -e ./src/engine

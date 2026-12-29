@@ -6,8 +6,9 @@ haven't seen this project.
 
 ## Before you start
 
-You can sign in, manage your account and, as an administrator, manage other people's
-accounts. There are no planning features yet.
+You can sign in, manage your account, save one adult's name and birth date in the household
+profile and, as an administrator, manage other people's accounts. There are no planning
+features yet.
 
 Know these limits first:
 
@@ -170,8 +171,9 @@ these steps don't use one, so there's nothing to remove.
 
 ## 7. Sign in
 
-Open your address in a browser and sign in. You should see **Account** and
-**Administration**. Use **Administration** to create accounts for other people.
+Open your address in a browser and sign in. You should see **Account**,
+**Household profile** and **Administration**. Use **Administration** to create accounts for
+other people.
 
 ## Stop, start and update
 
