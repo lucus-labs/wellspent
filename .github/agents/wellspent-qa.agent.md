@@ -54,12 +54,13 @@ For a story, or a pull request that the **Factory result** check calls Tier 0 or
 you found as a comment, in the format under [The QA
 report](../../factory/README.md#the-qa-report). For anything else, only report back.
 
-1. Wait for CI with `gh pr checks <number> --watch`.
+1. Wait for CI with `gh pr checks <number> --repo lucusc/wellspent --watch`.
 2. Write a line for each criterion, or each thing you checked if there are none. Include only
    checks that ran, and the reviewers' results as they were given to you. Start each line
    with a plain name, without an apostrophe or full stop. If a criterion needs a person, or
    couldn't be checked, say so instead of `passed`, such as `N8: still for a person. Nobody
-   has listened to a screen reader.` Leave out anything the change doesn't need checked.
+   has listened to a screen reader.` Leave out other checks that the change doesn't need, but
+   always keep the lines that the format requires, such as **Security reviewer**.
 3. Start with `/qa-passed` only if nothing failed. Otherwise, start with `/qa-failed` and say
    what went wrong.
 4. If something visible changed, add a screenshot at each size. This repository is public,
@@ -69,8 +70,8 @@ report](../../factory/README.md#the-qa-report). For anything else, only report b
    the report's folder:
 
    ```sh
-   gh pr comment <number> --body-file report.md --attach ./desktop.png \
-     --attach ./phone.png --attach ./small-phone.png
+   gh pr comment <number> --repo lucusc/wellspent --body-file report.md \
+     --attach ./desktop.png --attach ./phone.png --attach ./small-phone.png
    ```
 
 Never edit a comment. A new commit, or a mistake, needs a new one. Post only your own
@@ -93,7 +94,8 @@ starts again. Otherwise:
 1. Read what `main` brought in, with `git diff <passed commit> <new commit>`.
 2. If that touches anything the change uses, try the outcome again. If it affects how the
    change works, stop and say that step 7 starts again.
-3. Report on the new commit, as above. List what you didn't repeat on one line, such as
+3. Report on the new commit, as above, with every required line. Add one that lists what
+   you didn't repeat, such as
    `Carried over: passed. The reviews and F1 to F8 are from <passed commit>.`
 
 ## Limits

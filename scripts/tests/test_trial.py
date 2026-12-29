@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-TRIAL = ROOT / ".github" / "skills" / "designs-and-stories" / "trial.mjs"
+SKILL = ROOT / ".github" / "skills" / "designs-and-stories"
+TRIAL = SKILL / "trial.mjs"
+SIGN_IN = SKILL / "sign-in.mjs"
 LABEL = "label=wellspent.trial=wellspent-try-story-79"
 PROJECT = "label=com.docker.compose.project=wellspent-try-story-79"
 
@@ -24,7 +26,10 @@ case "$*" in
 esac
 """
 PLAN = {
-    "services": {"api": {"build": {}}, "db": {}},
+    "services": {
+        "api": {"build": {}},
+        "db": {"ports": [{"target": 5432, "host_ip": "127.0.0.1"}]},
+    },
     "networks": {"data": {}},
     "volumes": {"postgres-data": {}},
 }
@@ -90,11 +95,15 @@ def test_a_trial_on_this_computer_is_found(docker: Docker) -> None:
 )
 def test_a_trial_others_could_reach_is_refused(docker: Docker, ports: str) -> None:
     docker.answers(ports=ports)
+    code = (
+        f"import {{ openTrial }} from {SIGN_IN.as_uri()!r}\nawait openTrial('story-79')"
+    )
 
-    result = docker.script("trial.trialAddress('story-79')")
+    result = docker.node("--input-type=module", "--eval", code)
 
     assert result.returncode != 0
     assert "running on this computer only" in result.stderr
+    assert [call.split()[0] for call in docker.calls] == ["ps"]
 
 
 @pytest.mark.parametrize("action", ["start", "remove"])
@@ -127,8 +136,12 @@ def test_removing_a_trial_takes_only_what_the_script_labelled(docker: Docker) ->
     ]
 
 
-def test_a_trial_started_by_hand_is_left_alone(docker: Docker) -> None:
-    docker.answers(filter=PROJECT)
+@pytest.mark.parametrize("in_docker", [True, False])
+def test_a_trial_started_by_hand_is_left_alone(docker: Docker, in_docker: bool) -> None:
+    docker.answers(filter=PROJECT if in_docker else "nothing")
+    report = docker.folder / "wellspent-try-story-79" / "report.md"
+    report.parent.mkdir()
+    report.write_text("mine", encoding="utf-8")
 
     started = docker.node(str(TRIAL), "start", "story-79")
     removed = docker.node(str(TRIAL), "remove", "story-79")
@@ -137,6 +150,23 @@ def test_a_trial_started_by_hand_is_left_alone(docker: Docker) -> None:
     assert "hasn't started a trial" in removed.stderr
     assert started.returncode == removed.returncode == 1
     assert all(PROJECT in call or LABEL in call for call in docker.calls)
+    assert [path.name for path in report.parent.iterdir()] == ["report.md"]
+
+
+@pytest.mark.parametrize("port", [{"target": 80}, {"target": 80, "host_ip": "0.0.0.0"}])
+def test_a_checkout_that_others_could_reach_is_not_started(
+    docker: Docker, port: dict[str, object]
+) -> None:
+    plan = {**PLAN, "services": {"web": {"ports": [port]}}}
+    docker.answers(plan=json.dumps(plan))
+
+    started = docker.node(str(TRIAL), "start", "story-79")
+    removed = docker.node(str(TRIAL), "remove", "story-79")
+
+    assert "let other computers reach" in started.stderr
+    assert not any(" up " in call for call in docker.calls)
+    assert removed.returncode == 0, removed.stderr
+    assert not (docker.folder / "wellspent-try-story-79").exists()
 
 
 def test_starting_again_keeps_the_settings_and_labels_everything(
@@ -160,6 +190,11 @@ def test_starting_again_keeps_the_settings_and_labels_everything(
         "networks": {"data": labels},
         "volumes": {"postgres-data": labels},
     }
+    compose = [call for call in docker.calls if call.startswith("compose")]
+    assert all("--env-file /dev/null" in call for call in compose)
+    started = [call for call in compose if " up " in call]
+    assert len(started) == 2
+    assert all(f"--file {saved} up " in call for call in started)
 
 
 def test_a_trial_gets_network_ranges_nothing_else_uses(docker: Docker) -> None:
@@ -174,3 +209,12 @@ def test_a_trial_gets_network_ranges_nothing_else_uses(docker: Docker) -> None:
     result = docker.script(f"trial.freeNetworks({taken}).join()")
 
     assert result.stdout == "172.30.254,172.31.254\n", result.stderr
+
+
+def test_a_trial_never_takes_the_ranges_an_installed_copy_uses(docker: Docker) -> None:
+    taken = ["172.30.0.0/19", "172.30.32.0/20", "172.30.48.0/21", "172.30.56.0/24"]
+    taken += ["172.30.60.0/22", "172.30.64.0/18", "172.30.128.0/17"]
+
+    result = docker.script(f"trial.freeNetworks({taken}).join()")
+
+    assert result.stdout == "172.30.59,172.31.59\n", result.stderr

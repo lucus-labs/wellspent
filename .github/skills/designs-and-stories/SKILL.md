@@ -515,9 +515,11 @@ anything visible, use three sizes: desktop (1280×800), phone (390×844) and sma
    ```
 
    `signIn` creates each made-up person the first time. `signIn('admin')` is the
-   administrator, and everyone else is a member. To try a first sign-in, use `addPerson`,
-   `newPage`, and `fillSignIn` with `FIRST_PASSWORD`. The app allows 30 sign-ins in 15
-   minutes, and a new person takes up to three, so reuse a page where you can.
+   administrator, and everyone else is a member. To try a first sign-in, use a new
+   name with `addPerson`, then `newPage` and `fillSignIn(page, name, { first: true })`. The
+   script exports `FIRST_PASSWORD` and `PASSWORD` for the form that changes it. The app allows
+   30 sign-ins in 15 minutes, and a new person takes up to three, so reuse a page where you
+   can.
 3. Do what the outcome says. Reload and sign in again to check that it was saved.
 4. Try each criterion, including bad input, using only the keyboard, and a second person
    who shouldn't see the first one's information.

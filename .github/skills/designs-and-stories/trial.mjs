@@ -1,7 +1,7 @@
 // Starts, updates and removes a throwaway copy of Wellspent. Section 6 of SKILL.md says how.
 //
-// Everything it creates in Docker has its label, and it removes only what has that label. So
-// it can't remove an installed copy, or a trial that somebody started by hand.
+// Everything it creates in Docker has its label, and its folder has a marker file. It removes
+// only what has them, so it can't remove an installed copy, or a trial started by hand.
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const LABEL = 'wellspent.trial'
+const MARKER = 'made-by-trial.mjs'
 
 // Compose reads settings from the environment, so pass on only what Docker itself needs.
 const KEPT = ['PATH', 'HOME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG']
@@ -46,6 +47,9 @@ export function trialAddress(name) {
   return `https://localhost:${local[1]}`
 }
 
+// The networks an installed copy uses unless it's told otherwise. It may be stopped.
+const INSTALLED = ['172.30.57.0/24', '172.30.58.0/24']
+
 function range(subnet) {
   const [address, bits] = subnet.split('/')
   const first = address.split('.').reduce((total, part) => total * 256 + Number(part), 0)
@@ -53,7 +57,7 @@ function range(subnet) {
 }
 
 export function freeNetworks(taken) {
-  const used = taken.map(range)
+  const used = [...INSTALLED, ...taken].map(range)
   const isFree = (subnet) => {
     const [first, last] = range(subnet)
     return used.every(([start, end]) => last < start || first > end)
@@ -94,6 +98,11 @@ function inDocker(label) {
   }
 }
 
+function madeHere(project, folder) {
+  const marker = join(folder, MARKER)
+  return existsSync(marker) && readFileSync(marker, 'utf8') === project
+}
+
 async function chooseSettings(project, folder) {
   const [gateway, frontend] = freeNetworks(networksInUse())
   const [web, https] = await freePorts(2)
@@ -101,6 +110,7 @@ async function chooseSettings(project, folder) {
 
   // Making the folder fails if it exists, so two trials can't share one.
   mkdirSync(folder, { mode: 0o700 })
+  writeFileSync(file(MARKER), project)
   const certificate = ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '7']
   const subject = ['-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost']
   run('openssl', [...certificate, ...subject, '-keyout', file('tls.key'), '-out', file('tls.crt')])
@@ -129,10 +139,10 @@ export async function startTrial(name) {
   const saved = join(folder, 'settings.json')
   const checkout = run('git', ['rev-parse', '--show-toplevel'])
 
-  if (!existsSync(saved)) {
+  if (!madeHere(project, folder) || !existsSync(saved)) {
     const found = Object.values(inDocker(`com.docker.compose.project=${project}`)).flat()
     if (found.length || existsSync(folder)) {
-      throw new Error(`Something called ${project} already exists. Remove it, or use another name.`)
+      throw new Error(`Something called ${project} already exists. Use another name.`)
     }
     const settings = await chooseSettings(project, folder)
     writeFileSync(saved, JSON.stringify(settings), { mode: 0o600 })
@@ -144,6 +154,11 @@ export async function startTrial(name) {
   for (const file of files) compose.push('--file', join(checkout, 'deploy', file))
 
   const plan = JSON.parse(docker([...compose, 'config', '--format', 'json'], { env }))
+  const ports = Object.values(plan.services).flatMap((service) => service.ports ?? [])
+  if (ports.some((port) => port.host_ip !== '127.0.0.1')) {
+    throw new Error('Not started. This checkout would let other computers reach the trial.')
+  }
+
   const labels = { [LABEL]: project }
   const labelled = (items) => Object.fromEntries(Object.keys(items).map((key) => [key, { labels }]))
   const services = labelled(plan.services)
@@ -161,8 +176,10 @@ export async function startTrial(name) {
 
 export function removeTrial(name) {
   const project = projectFor(name)
+  const folder = join(tmpdir(), project)
   const found = inDocker(`${LABEL}=${project}`)
-  if (!Object.values(found).flat().length && !existsSync(join(tmpdir(), project))) {
+  const hasFolder = madeHere(project, folder)
+  if (!Object.values(found).flat().length && !hasFolder) {
     throw new Error(`This script hasn't started a trial called ${name}.`)
   }
   const { container, network, volume, image } = found
@@ -170,7 +187,7 @@ export function removeTrial(name) {
   if (network.length) docker(['network', 'rm', ...network])
   if (volume.length) docker(['volume', 'rm', ...volume])
   if (image.length) docker(['image', 'rm', '--force', ...image])
-  rmSync(join(tmpdir(), project), { recursive: true, force: true })
+  if (hasFolder) rmSync(folder, { recursive: true })
 }
 
 if (import.meta.main) {

@@ -1,7 +1,7 @@
 // Signs made-up people in to a trial that trial.mjs started. Section 6 of SKILL.md says how.
 //
 // It takes the trial's name, never an address or a password, so it can't be pointed at an
-// installed copy or given a real person's details.
+// installed copy or given a real person's password.
 import { existsSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { delimiter, join } from 'node:path'
@@ -96,7 +96,8 @@ export async function openTrial(name, browserName = 'chromium') {
     return page
   }
 
-  async function fillSignIn(page, person, password = PASSWORD) {
+  async function fillSignIn(page, person, { first = false } = {}) {
+    const password = first ? FIRST_PASSWORD : PASSWORD
     await page.getByLabel('Username', { exact: true }).fill(`try-${person}`)
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByLabel('Password', { exact: true }).press('Enter')
@@ -112,7 +113,13 @@ export async function openTrial(name, browserName = 'chromium') {
     }
     const page = await newPage(size)
     await fillSignIn(page, person)
-    await page.getByRole('navigation', { name: 'Main' }).waitFor()
+    try {
+      await page.getByRole('navigation', { name: 'Main' }).waitFor()
+    } catch {
+      throw new Error(
+        `try-${person} couldn't sign in. If they haven't chosen a password yet, use another name.`,
+      )
+    }
     return page
   }
 
