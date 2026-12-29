@@ -30,6 +30,8 @@ from factory.stories import closed_by_merging, numbers_after, planned_kind
 
 MENTION = re.compile(r"(?:#|\bGH-|/issues/)([0-9]{1,5})\b", re.IGNORECASE)
 MAX_MENTIONS = 50
+# The gate uses the same hourly allowance from GitHub, so a report leaves it this much.
+KEEP_FOR_THE_GATE = 500
 BASE_CHANGES = {"base_ref_changed", "automatic_base_change_succeeded"}
 
 
@@ -43,6 +45,14 @@ class ReadOnlyGitHub(GitHub):
         if method != "GET" and not asks:
             raise GitHubError(f"{method} {path} would write, and this only reads.")
         return super().request(method, path, body)
+
+    def requests_left(self) -> int:
+        """Return how many more requests GitHub allows this hour."""
+        try:
+            left = self.request("GET", "/rate_limit")["resources"]["core"]["remaining"]
+            return int(left)
+        except (LookupError, TypeError, ValueError) as error:
+            raise GitHubError("Couldn't read how many requests are left.") from error
 
     def text_of(self, blob: str) -> str:
         """Return a file's text from its content hash."""
@@ -264,7 +274,16 @@ def main() -> int:
     try:
         rules = policy.merge_rules()
         github = ReadOnlyGitHub.from_environment()
-        text = render(stop_reasons(github, policy), decide_all(github, policy, rules))
+        if (left := github.requests_left()) < KEEP_FOR_THE_GATE:
+            text = (
+                "## Factory merge: no new report\n\n"
+                f"GitHub allows {left} more requests this hour, and the gate may need "
+                "them. A later run will make the next report.\n"
+            )
+        else:
+            text = render(
+                stop_reasons(github, policy), decide_all(github, policy, rules)
+            )
     except (GitHubError, SettingsError) as error:
         failed = True
         text = f"## Factory merge: nothing can merge\n\n{safe(str(error))}\n"

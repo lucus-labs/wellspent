@@ -274,6 +274,57 @@ def check_feature(
         )
 
 
+def shared_paths(some: list[str], others: list[str]) -> list[str]:
+    """Return what two lists both cover.
+
+    When one folder is inside another, the inner one is what they share.
+    """
+    return sorted(
+        {a for a in some for b in others if is_under(a, b)}
+        | {b for a in some for b in others if is_under(b, a)}
+    )
+
+
+def story_notes(
+    github: GitHub, number: int, folders: list[str], story: int, guarded: list[str]
+) -> list[str]:
+    """Return notes that tell a story's guarded paths from the rest of its design's.
+
+    These only help the reader, so nothing here can fail the check.
+    """
+    try:
+        listed = folders_of(github.get(f"/issues/{story}"))
+    except (Unclear, GitHubError):
+        unread = (
+            f"This is for story #{story}. Couldn't read its Folders, so the next list "
+            "is for the whole design."
+        )
+        return [unread, f"Design #{number} covers: {quote_paths(folders)}"]
+    own = shared_paths(folders, listed)
+    rest = [
+        path for path in folders if not any(is_under(path, item) for item in listed)
+    ]
+    unlisted = [
+        path
+        for path in guarded
+        if any(is_under(path, item) for item in folders)
+        and not any(is_under(path, item) for item in listed)
+    ]
+    covers = quote_paths(own) if own else "nothing"
+    notes = [f"Story #{story} covers, from design #{number}: {covers}"]
+    if rest:
+        notes.append(
+            f"Design #{number} also covers these, which story #{story} doesn't list in "
+            f"full: {quote_paths(rest)}"
+        )
+    if unlisted:
+        notes.append(
+            f"This changes guarded files that story #{story} doesn't list: "
+            f"{quote_paths(unlisted)}. Check that they belong in this pull request."
+        )
+    return notes
+
+
 def overlap_notes(
     github: GitHub, policy: Policy, number: int, folders: list[str]
 ) -> list[str]:
@@ -299,13 +350,9 @@ def overlap_notes(
                 "it changes the same paths."
             )
             continue
-        # When one folder is inside another, the inner one is what they share.
-        shared = {a for a in folders for b in theirs if is_under(a, b)} | {
-            b for a in folders for b in theirs if is_under(b, a)
-        }
-        if shared:
+        if shared := shared_paths(folders, theirs):
             notes.append(
-                f"Open design #{other} also covers {quote_paths(sorted(shared))}. "
+                f"Open design #{other} also covers {quote_paths(shared)}. "
                 "Check that their changes work together."
             )
     return notes
@@ -344,25 +391,29 @@ def check_design(
         return
 
     report.checked_as = Outcome.DESIGN if feature is None else Outcome.STORY
-    report.notes.append(f"Design #{number} covers: {quote_paths(folders)}")
-    report.notes += overlap_notes(github, policy, number, folders)
-
-    commits = github.commit_texts(main_sha(github), pull["head"]["sha"])
-    if feature is not None:
-        report.problems += story_problems(github, policy, number, pull, commits, wait)
-    elif problem := closing_problem(
-        github, pull, number, commits, wait, must_close=False
-    ):
-        report.problems.append(problem)
-
-    outside = [
+    guarded = [
         path
         for tier, change in report.files
         if tier == 2
         for path in (change.path, change.old_path)
-        if path is not None
-        and not policy.is_open(path)
-        and not any(is_under(path, item) for item in folders)
+        if path is not None and not policy.is_open(path)
+    ]
+    covers = [f"Design #{number} covers: {quote_paths(folders)}"]
+    commits = github.commit_texts(main_sha(github), pull["head"]["sha"])
+    if feature is not None:
+        problems = story_problems(github, policy, number, pull, commits, wait)
+        report.problems += problems
+        if not problems:
+            story = min(numbers_after("closes", pull["body"]))
+            covers = story_notes(github, number, folders, story, guarded)
+    elif problem := closing_problem(
+        github, pull, number, commits, wait, must_close=False
+    ):
+        report.problems.append(problem)
+    report.notes += covers + overlap_notes(github, policy, number, folders)
+
+    outside = [
+        path for path in guarded if not any(is_under(path, item) for item in folders)
     ]
     if outside:
         report.problems.append(

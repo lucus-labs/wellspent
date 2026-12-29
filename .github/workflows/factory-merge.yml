@@ -1,0 +1,70 @@
+name: Factory merge report
+
+# This says which open pull requests could merge without the owner. It only reports, so
+# every permission is read-only and it has no key. It takes the rules from main, and never
+# checks out or runs pull request code.
+on:
+  workflow_run:
+    workflows: ["CI", "Factory gate"]
+    types: [completed]
+  issue_comment:
+    types: [created, edited, deleted]
+  issues:
+    types: [labeled, unlabeled]
+  push:
+    branches: ["main"]
+  schedule:
+    # This catches anything missed. GitHub is busiest at the start of each hour.
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  report:
+    name: Report what could merge
+    # Every event but a run started by hand uses main.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'issues' ||
+        github.event.label.name == 'factory:paused') &&
+      (github.event_name != 'issue_comment' || (
+        github.event.issue.pull_request &&
+        github.event.comment.user.login == github.repository_owner && (
+          contains(github.event.comment.body, '/qa-passed') ||
+          contains(github.event.comment.body, '/qa-failed') ||
+          contains(github.event.comment.body, '/factory-approve') ||
+          contains(github.event.changes.body.from, '/qa-passed') ||
+          contains(github.event.changes.body.from, '/qa-failed') ||
+          contains(github.event.changes.body.from, '/factory-approve')
+      )))
+    # One at a time. This is on the job, so an event that it skips can't replace a waiting
+    # run. A newer run can, because each one looks at every open pull request.
+    concurrency:
+      group: factory-merge
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Get the rules from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            factory
+            .python-version
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Write the report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m factory.merge
