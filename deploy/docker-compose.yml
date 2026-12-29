@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:18
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-wellspent}
       POSTGRES_USER: ${POSTGRES_USER:-wellspent}
@@ -21,6 +22,7 @@ services:
     build:
       context: ..
       dockerfile: src/api/Dockerfile
+    restart: "no"
     depends_on:
       db:
         condition: service_healthy
@@ -36,6 +38,7 @@ services:
     build:
       context: ..
       dockerfile: src/api/Dockerfile
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
@@ -78,6 +81,7 @@ services:
     build:
       context: ..
       dockerfile: src/web/Dockerfile
+    restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
@@ -98,6 +102,9 @@ services:
 
 networks:
   frontend:
+    ipam:
+      config:
+        - subnet: ${FRONTEND_SUBNET:-172.30.58.0/24}
   gateway:
     internal: true
     ipam:

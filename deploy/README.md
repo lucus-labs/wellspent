@@ -26,6 +26,10 @@ running stack with the same options used to start it:
 ./scripts/check_network_isolation.sh -f deploy/docker-compose.yml
 ```
 
+Docker restarts `db`, `api` and `web` if they fail, and starts them again when
+Docker itself starts, unless you stopped them. The migration job runs only when
+you start the stack with Compose.
+
 ## Start the stack
 
 **This creates the database with a public password, `wellspent`.** The database
@@ -199,9 +203,9 @@ of an installed copy.
 4. Open `https://localhost:8443/`, or the port you chose. Accept the browser's
    certificate warning, or trust `deploy/secrets/local-tls.crt`, then sign in.
 
-5. When you're done, remove the trial and its data. Clear its settings too,
-   because they would replace the ones in `.env` if you installed the app from
-   this terminal:
+5. When you're done, remove the trial and its data. Until you do, it starts again
+   whenever Docker does. Clear its settings too, because they would replace the
+   ones in `.env` if you installed the app from this terminal:
 
    ```sh
    docker compose -p wellspent-try -f deploy/docker-compose.yml \
@@ -262,9 +266,9 @@ recovery procedures before calling a deployment ready.
 
 The default published web port is `127.0.0.1:8000`. `APP_BIND_ADDRESS` and
 `APP_PORT` can change the host-side binding when needed. A containerized
-proxy can instead join the Compose `frontend` network and connect to `web:80`;
-attach it using your proxy's own network configuration. Do not publish the
-web port to untrusted networks. The API has no published host port.
+proxy can instead [join the `frontend` network](#a-proxy-in-a-container). Do
+not publish the web port to untrusted networks. The API has no published host
+port.
 
 ## Reverse proxy contract
 
@@ -284,19 +288,25 @@ This works with Traefik, Caddy, Nginx, or another HTTP reverse proxy:
 5. Set `X-Forwarded-Proto` to the original request scheme and sanitize
    `X-Forwarded-For` at the trusted proxy; do not pass through arbitrary
    client-provided forwarding headers.
-6. Set `FORWARDED_ALLOW_IPS` to a comma-separated list of the proxy's actual
-   source IP addresses or CIDRs as seen by the web container. It defaults to
-   loopback only. Docker networking may make a host-based proxy appear as a
-   bridge gateway rather than `127.0.0.1`; a containerized proxy appears as a
-   container address. Use a fixed address or a tightly isolated proxy network
-   and only trust peers you control. The gateway ignores forwarding headers
-   from other peers. Do not use `*`.
+6. Set `FORWARDED_ALLOW_IPS` to the proxy's address as seen by the web
+   container. It defaults to loopback only, which matches neither proxy below.
+   - **On the same server, not in a container:** the first address in
+     `FRONTEND_SUBNET`, which is `172.30.58.1` by default. Docker uses it as the
+     network's gateway. Keep `APP_BIND_ADDRESS` on loopback, because connections
+     from other computers can also appear to come from this address.
+   - **In a container:** the [fixed address you give it](#a-proxy-in-a-container).
+
+   For more than one proxy, separate the addresses with commas. Trust only
+   proxies you control, and never the whole range or `*`. The gateway ignores
+   forwarding headers from other peers.
 
 The web container forwards sanitized headers to the API over a private
 `gateway` network. The API trusts only that network, whose default subnet is
 `172.30.57.0/24`. Set `GATEWAY_SUBNET` if it overlaps another network; do not
 attach the external proxy or other untrusted containers to `gateway` or `data`.
-An external proxy container belongs on `frontend` instead.
+An external proxy container belongs on `frontend` instead. That network's
+default subnet is `172.30.58.0/24`. If you change it with `FRONTEND_SUBNET`,
+change the proxy's address to match.
 
 For example, route ``Host(`example.com`)`` and ``PathPrefix(`/wellspent`)`` in
 Traefik without a prefix-stripping middleware, or use Caddy `handle` with
@@ -314,6 +324,57 @@ connectivity. Both also exist under `/api/`; restrict health endpoints at the
 external proxy if they should not be public. The migration job applies the
 Alembic revisions in `src/api/app/modules/migrations/versions`, and the
 `postgres-data` volume persists the database across restarts.
+
+### A proxy in a container
+
+Attach the proxy to the `frontend` network, which Docker names
+`deploy_frontend`, and forward requests to `web:80`. Give it a fixed address, so
+the app can trust that one address:
+
+1. In `.env`, set `FORWARDED_ALLOW_IPS=172.30.58.254`. If you changed
+   `FRONTEND_SUBNET`, use an address near the end of your range, because Docker
+   gives out the first ones itself.
+2. Start the app with step 3 of the
+   [installation guide](../docs/install.md#3-start-the-app).
+3. Add the network and address to your proxy's own Compose file, next to any
+   networks it already uses, then run `docker compose up -d` there:
+
+   ```yaml
+   services:
+     your-proxy:
+       networks:
+         wellspent:
+           ipv4_address: 172.30.58.254
+
+   networks:
+     wellspent:
+       external: true
+       name: deploy_frontend
+   ```
+
+   If you don't run the proxy with Compose, use this instead:
+
+   ```sh
+   docker network connect --ip 172.30.58.254 deploy_frontend your-proxy
+   ```
+
+#### Update an older installation
+
+If `.env` has no `FRONTEND_SUBNET` line, the update has to replace the
+`frontend` network. Docker refuses while your proxy is attached, and says that
+the network `has active endpoints`. Do this once, after `git pull`. It keeps your
+data, and also works if an update has already failed that way.
+
+1. Detach the proxy, using its container's name, then remove the app's
+   containers and networks:
+
+   ```sh
+   docker network disconnect deploy_frontend your-proxy
+   docker compose --env-file .env -f deploy/docker-compose.yml down
+   ```
+
+2. Add `FRONTEND_SUBNET=172.30.58.0/24` to `.env`.
+3. Follow the steps in [A proxy in a container](#a-proxy-in-a-container).
 
 ## Request logging
 

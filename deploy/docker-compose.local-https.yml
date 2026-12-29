@@ -18,6 +18,7 @@ services:
 
   local-https:
     image: nginx:alpine
+    restart: unless-stopped
     depends_on:
       web:
         condition: service_healthy
