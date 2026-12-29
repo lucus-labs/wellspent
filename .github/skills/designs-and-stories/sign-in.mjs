@@ -5,7 +5,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { delimiter, join } from 'node:path'
-import { docker, trialAddress, trialContainer } from './trial.mjs'
+import { apiContainer, docker, trialAddress } from './trial.mjs'
 
 export const SIZES = {
   desktop: { width: 1280, height: 800 },
@@ -30,8 +30,9 @@ function loadPlaywright() {
 function createAdmin(name) {
   const command = ['python', '-m', 'app.modules.auth.bootstrap', 'local']
   const input = `${ADMIN}\n${PASSWORD}\n${PASSWORD}\n`
+  const container = apiContainer(name)
   try {
-    docker(['exec', '-i', trialContainer(name, 'api'), ...command], { input })
+    docker(['exec', '-i', container, ...command], { input })
   } catch (error) {
     if (!String(error.stderr).includes('already been completed')) throw error
   }
