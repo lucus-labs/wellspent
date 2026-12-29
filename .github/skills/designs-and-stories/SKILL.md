@@ -500,6 +500,8 @@ anything visible, use three sizes: desktop (1280×800), phone (390×844) and sma
      for (const [name, size] of Object.entries(SIZES)) {
        await page.setViewportSize(size)
        await page.goto('/')
+       // Wait for what you came to see, or the picture shows the page still loading.
+       await page.getByRole('navigation', { name: 'Main' }).waitFor()
        await page.screenshot({ path: `${name}.png` })
      }
    } finally {
