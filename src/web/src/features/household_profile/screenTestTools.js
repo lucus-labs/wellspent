@@ -10,6 +10,7 @@ export const sam = { id: '0b9f1c52-6d3e-4a87-9c14-2f5e8d7a6b30', name: 'Sam Samp
 export const jordan = { id: '7c2d4e18-95ab-4f60-8e31-d6b0a9c3f572', name: 'Jordan Sample', birth_date: '1990-04-20', age: 37 }
 export const both = { ...alex, second_adult: sam }
 export const LABELS = ['Name', 'Day', 'Month', 'Year']
+export const ADULTS = ['first', 'second']
 
 const PATH = '/api/household-profile'
 
@@ -62,18 +63,42 @@ export function startServer() {
 }
 
 export function stopServer() {
+  checkWording()
   wrapper.unmount()
   vi.unstubAllGlobals()
 }
 
-export async function open(profile = nothing) {
+export async function open(profile = nothing, username = 'member') {
   answers.load = typeof profile === 'function' ? profile : () => json(profile)
   second = profile.second_adult ?? null
   wrapper = mount(HouseholdProfileScreen, {
-    props: { session: { user: { username: 'member' }, csrf_token: 'csrf-token' } },
+    props: { session: { user: { username }, csrf_token: 'csrf-token' } },
     attachTo: document.body,
   })
+  await settle()
+}
+
+// Opens the page, then the form of each adult who's there.
+export async function openForms(profile = both, adults = profile.second_adult ? ADULTS : ['first']) {
+  await open(profile)
+  for (const adult of adults) await edit(adult)
+}
+
+// Waits, then checks the page. This runs after every step of every test, so it covers every
+// state that the tests reach.
+export async function settle() {
   await flushPromises()
+  checkWording()
+}
+
+function checkWording() {
+  // Text, labels and descriptions. The ids have "first-adult" in them, which nobody sees.
+  expect(wrapper.html()).not.toMatch(/(first|second) adult/i)
+  expect(wrapper.html()).not.toContain("What's saved")
+  // An error never has a saved or typed name in it (N3).
+  for (const alert of wrapper.findAll('[role="alert"]')) {
+    expect(alert.text()).not.toMatch(/\b(Alex|Sam|Samantha|Jordan|Robin|Example|Sample|Typed)\b/)
+  }
 }
 
 // The requests sent, without loads unless they're asked for.
@@ -91,30 +116,50 @@ export function sent(kind) {
     .filter((request) => (kind ? request.kind === kind : request.kind !== 'load'))
 }
 
+// Each adult's part of the page: their card, or the offer to add them, then their status area.
 export function part(adult) {
-  const title = `${adult === 'first' ? 'First' : 'Second'} adult`
-  return wrapper.findAll('[data-slot="card"]').find((card) => card.find('h3').text() === title)
+  const parts = wrapper.findAll('section > div').filter((item) => item.element.lastElementChild?.matches('[role="status"]'))
+  // The page's heading is in the first of these.
+  return parts[ADULTS.indexOf(adult) + 1]
 }
 
-// Finds a field the way a person does, by its visible label and its group.
+// What people see, without the words that are only for a screen reader.
+export function seen(item) {
+  const copy = item.element.cloneNode(true)
+  for (const hidden of copy.querySelectorAll('.sr-only')) hidden.remove()
+  return copy.textContent.trim()
+}
+
+// Finds a field the way a person does, by its visible label in that adult's part.
 export function field(adult, label) {
-  const who = `${adult === 'first' ? 'First' : 'Second'} adult's`
-  const inName = label === 'Name'
-  const group = inName
-    ? wrapper
-    : wrapper.findAll('fieldset').find((item) => item.get('legend').text() === `${who} birth date`)
-  const found = group.findAll('label').find((item) => item.text() === (inName ? `${who} name` : label))
-  expect(found, `${who} ${label}`).toBeDefined()
+  const found = part(adult).findAll('label').find((item) => seen(item) === label)
+  expect(found, `${adult} ${label}`).toBeDefined()
   return wrapper.get(`#${found.attributes('for')}`)
 }
 
-export function button(text) {
-  return wrapper.findAll('button').find((item) => item.text() === text)
+export const nameOf = (item) => item.attributes('aria-label') ?? item.text()
+
+// Finds a button by the name a screen reader says.
+export function button(name) {
+  return wrapper.findAll('button').find((item) => nameOf(item) === name)
 }
 
-export async function press(text) {
-  await button(text).trigger('click')
-  await flushPromises()
+export function buttons() {
+  return wrapper.findAll('button').map(nameOf)
+}
+
+export async function press(name) {
+  await button(name).trigger('click')
+  await settle()
+}
+
+export function editButton(adult) {
+  return part(adult).findAll('button').find((item) => item.text() === 'Edit')
+}
+
+export async function edit(adult) {
+  await editButton(adult).trigger('click')
+  await settle()
 }
 
 export async function type(adult, entered) {
@@ -125,9 +170,13 @@ export function typed(adult) {
   return Object.fromEntries(LABELS.map((label) => [label, field(adult, label).element.value]))
 }
 
+export function hasForm(adult) {
+  return part(adult).find('form').exists()
+}
+
 export async function submit(adult) {
   await part(adult).get('form').trigger('submit')
-  await flushPromises()
+  await settle()
 }
 
 const texts = (found) => found.map((item) => item.text())
@@ -138,11 +187,11 @@ export function status(adult) {
 
 // Every message in both adults' parts. "line" is the status area at the top of the second form.
 export function messages() {
-  const form = part('second').find('form')
+  checkWording()
   return {
     first: [...texts(part('first').findAll('[role="alert"]')), status('first')].filter(Boolean),
     second: [...texts(part('second').findAll('[role="alert"]')), status('second')].filter(Boolean),
-    line: form.exists() ? form.get('[role="status"]').text() : '',
+    line: hasForm('second') ? part('second').get('form [role="status"]').text() : '',
   }
 }
 
@@ -151,19 +200,39 @@ export function describedBy(adult, label) {
     .map((id) => document.getElementById(id).textContent.trim())
 }
 
-export function savedCard() {
-  return wrapper.findAll('[data-slot="card"]').find((card) => card.find('h3').text() === "What's saved")
+export function heading(adult) {
+  return part(adult).find('h3')
 }
 
-// What's saved: its sentences, then each adult's details.
-export function saved() {
-  const card = savedCard()
-  return {
-    sentences: texts(card.findAll('p')),
-    adults: Object.fromEntries(card.findAll('h4').map((heading, index) => {
-      const list = card.findAll('dl')[index]
-      const values = texts(list.findAll('dd'))
-      return [heading.text(), Object.fromEntries(texts(list.findAll('dt')).map((term, at) => [term, values[at]]))]
-    })),
-  }
+// The heading's words, such as "Alex Example Owner", with spaces as a browser shows them.
+export function title(adult) {
+  return heading(adult).text().replace(/\s+/g, ' ')
+}
+
+function listIn(list) {
+  const values = texts(list.findAll('dd'))
+  return Object.fromEntries(texts(list.findAll('dt')).map((term, at) => [term, values[at]]))
+}
+
+// What an adult's card shows as saved, or undefined if it doesn't show that.
+export function shown(adult) {
+  if (hasForm(adult) || !part(adult).find('dl').exists()) return undefined
+  return { Heading: title(adult), ...listIn(part(adult).get('dl')) }
+}
+
+// The "Saved now" list in a form, or undefined.
+export function savedNow(adult) {
+  const list = part(adult).find('form dl')
+  if (!list.exists()) return undefined
+  const group = wrapper.get(`#${adult}-adult-saved-now`)
+  expect(group.text()).toBe('Saved now')
+  expect(list.element.closest('[role="group"]').getAttribute('aria-labelledby')).toBe(group.attributes('id'))
+  expect(list.element.closest('[role="alert"]')).toBeNull()
+  return listIn(list)
+}
+
+// The sentences that say if the profile is complete, or undefined.
+export function completeness() {
+  const first = wrapper.findAll('section p').find((item) => item.text().startsWith('This profile is'))
+  return first && [...first.element.parentElement.children].map((item) => item.textContent.trim())
 }

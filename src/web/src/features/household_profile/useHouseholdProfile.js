@@ -1,6 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, shallowRef } from 'vue'
+import { describeAdult } from './naming.js'
 import {
-  addSecondAdult, loadProfile, removeSecondAdult, saveFirstAdult, saveSecondAdult, toDetails,
+  addSecondAdult, loadProfile, removeSecondAdult, saveFirstAdult, saveSecondAdult, splitDate, toDetails,
 } from './profile.js'
 
 // The API sends one of these codes when it refuses a detail.
@@ -12,58 +13,89 @@ const REFUSALS = {
 }
 const PARTLY_FILLED = ['birthDate', 'Enter the day, month and year, or leave all three blank.']
 const STILL_WORKING = 'Wellspent is still working on something else. Try again in a moment.'
-
-const SOMEONE_REMOVED_THEM = "The second adult you had open has been removed. The details below won't be saved unless you add them."
+const ADDED_SINCE = 'Someone has since added another adult.'
+const TYPED_SINCE = "What you've typed since then hasn't been saved."
 
 // "error" shows at the top of the form, and "removal" in the question about removing them.
-const noErrors = () => ({ error: '', name: '', birthDate: '', removal: '' })
-// The key stays the same when the id changes, so what's typed stays too.
-const newForm = (form) => ({ key: Symbol('form'), ...form })
-const emptyForm = () => newForm({ id: crypto.randomUUID(), adding: true, details: { name: null, birth_date: null } })
-const formFor = (adult) => adult && newForm({ id: adult.id, adding: false, savedName: adult.name, details: adult })
+// "compare" shows what's saved in the form, because the page can't tell if a save worked.
+const noErrors = () => ({ error: '', name: '', birthDate: '', removal: '', compare: false })
 
-// What the page says when a change didn't work, then when it can't tell.
-const savingFailed = (adult) => [`The ${adult} adult's details weren't saved this time.`, `the ${adult} adult's details were saved`]
-const REMOVING_FAILED = ["The second adult wasn't removed this time.", 'the second adult was removed']
-
-function refusal(adult, [field, reason]) {
+// What's typed is kept here, so it can be compared with what was sent.
+function newForm(adult) {
+  const { name, birth_date: birthDate } = adult ?? {}
   return {
-    error: `Nothing was saved this time. Fix the ${adult} adult's detail marked below.`,
-    [field]: reason,
+    id: adult ? adult.id : crypto.randomUUID(),
+    adding: !adult,
+    entered: { name: name ?? '', ...splitDate(birthDate) },
   }
+}
+
+// What the page says when a save didn't work, then when it can't tell. "found" is what it saw
+// when it loaded the profile again. An error never has a name in it.
+const COMPARE = "Compare them with what's saved now before you try again."
+const SAVING = {
+  first: {
+    refused: "Fix the owner's detail marked below.",
+    failed: "The owner's details weren't saved this time.",
+    unknown: "we can't tell if the owner's details were saved.",
+    found: COMPARE,
+  },
+  second: {
+    refused: "Fix the other adult's detail marked below.",
+    failed: "The other adult's details weren't saved this time.",
+    unknown: "we can't tell if the other adult's details were saved.",
+    found: COMPARE,
+  },
+  adding: {
+    refused: "Fix the detail marked below for the adult you're adding.",
+    failed: "The adult you're adding wasn't saved this time.",
+    unknown: "we can't tell if the adult you're adding was saved.",
+    found: "They weren't in the profile when we checked.",
+  },
+}
+const REMOVING = {
+  failed: "The other adult wasn't removed this time.",
+  unknown: "we can't tell if the other adult was removed.",
+  found: 'They were still in the profile when we checked.',
 }
 
 const wasRefused = (error) => error.status >= 400 && error.status < 500
 // Another 404 can come from an API that's being updated.
 const saysTheyHaveGone = (error) => error.status === 404 && error.serverMessage === 'second_adult_not_found'
 
-function failure([notDone, done], error, loaded) {
-  if (error.status === 403) return `${notDone} Copy anything you want to keep, refresh the page and try again.`
-  if (wasRefused(error)) return notDone
-  const cannotTell = `Something went wrong, and we can't tell if ${done}.`
-  return loaded?.answer ? `${cannotTell} Check What's saved before you try again.` : cannotTell
+function refusal(messages, [field, reason]) {
+  return { error: `Nothing was saved this time. ${messages.refused}`, [field]: reason }
+}
+
+function failure({ failed, unknown, found }, error, loaded) {
+  if (error.status === 403) return `${failed} Copy anything you want to keep, refresh the page and try again.`
+  if (wasRefused(error)) return failed
+  const cannotTell = `Something went wrong, and ${unknown}`
+  return loaded?.answer ? `${cannotTell} ${found}` : cannotTell
 }
 
 // Loads and changes both adults, one request at a time, so an older answer can't replace a
 // newer one. An adult is 'first' or 'second'. It calls showMessage with one of them when
-// there's something new to read in their part of the page, and with 'heading' or 'message'
-// if the focus moves there.
+// there's something new to read in their part of the page, and with 'part' or 'message' if
+// the focus may move there.
 export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
-  // The latest answer, or null when what's saved isn't known.
-  const profile = shallowRef(null)
+  // The latest answer. It still says what to call each adult after a load fails.
+  const known = shallowRef(null)
+  const upToDate = shallowRef(false)
+  // The same answer, or null when what's saved isn't known.
+  const profile = computed(() => (upToDate.value ? known.value : null))
   const loadFailed = shallowRef(false)
   // 'profile' while loading it, or the adult being changed.
   const running = shallowRef('')
-  // What each form starts with. Answers never replace it, so nothing typed is lost.
-  const firstForm = shallowRef(null)
-  const secondForm = shallowRef(null)
+  // Null while an adult's details are only shown. Answers never replace what's typed.
+  const forms = reactive({ first: null, second: null })
   const askingToRemove = shallowRef(false)
   const results = reactive({
     first: { status: '', ...noErrors() },
     second: { status: '', ...noErrors() },
   })
   const someoneElseAdded = computed(
-    () => !running.value && Boolean(secondForm.value?.adding && profile.value?.second_adult),
+    () => !running.value && Boolean(forms.second?.adding && profile.value?.second_adult),
   )
   // Set once the page has closed or the session has ended. Nothing is sent or shown after that.
   let over = false
@@ -90,10 +122,12 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     return true
   }
 
-  function finish(adult, result, focusOn) {
+  // "notice" says that someone else removed the second adult. It shows beside any result.
+  function finish(adult, result, { focusOn, notice } = {}) {
     running.value = ''
     clearStatuses()
     Object.assign(results[adult], result)
+    if (notice) results.second.status = notice
     showMessage(adult, focusOn)
   }
 
@@ -127,35 +161,46 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
   }
 
   // The form keeps what's typed, but with a new id, so it can't bring that adult back.
-  function turnIntoAddForm() {
-    secondForm.value = { ...secondForm.value, id: crypto.randomUUID(), adding: true }
-    askingToRemove.value = false
-    Object.assign(results.second, { ...noErrors(), error: SOMEONE_REMOVED_THEM })
+  function turnIntoAddForm(doing) {
+    Object.assign(forms.second, { id: crypto.randomUUID(), adding: true })
+    const error = `The other adult you were ${doing} has been removed. The details below won't be saved unless you add them.`
+    Object.assign(results.second, { ...noErrors(), error })
   }
 
-  // Returns true if the adult that the second form is for has gone.
-  function show(answer) {
-    profile.value = answer
+  // Shows an answer. If the second adult has gone, and you didn't remove them, it returns
+  // "gone" if their form was open, or else a "notice" to show.
+  function show(answer, doing = 'changing') {
+    const before = known.value
+    known.value = answer
+    upToDate.value = true
     loadFailed.value = false
-    firstForm.value ??= answer
-    const form = secondForm.value
-    const adult = answer.second_adult
-    if (!form) {
-      secondForm.value = formFor(adult)
-    } else if (form.id === adult?.id) {
-      secondForm.value = { ...form, adding: false, savedName: adult.name }
-    } else if (!form.adding) {
-      turnIntoAddForm()
-      return true
+    const form = forms.second
+    const now = answer.second_adult
+    if (form) {
+      if (form.id === now?.id) form.adding = false
+      else if (!form.adding) {
+        turnIntoAddForm(doing)
+        return { gone: true }
+      }
+      return {}
     }
-    return false
+    if (!before?.second_adult || before.second_adult.id === now?.id) return {}
+    askingToRemove.value = false
+    Object.assign(results.second, noErrors())
+    const removed = `${describeAdult('second', before).start} has been removed from this profile.`
+    return { notice: now ? `${removed} ${ADDED_SINCE}` : removed }
   }
 
   function showLoaded({ answer }) {
     if (answer) return show(answer)
-    profile.value = null
+    upToDate.value = false
     loadFailed.value = true
-    return false
+    return {}
+  }
+
+  // For when the page already knows they've gone, so show() has nothing to say about it.
+  function forgetSecondAdult() {
+    known.value = { ...known.value, second_adult: null }
   }
 
   async function load() {
@@ -164,99 +209,120 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
     loadFailed.value = false
     const loaded = await outcome(loadProfile())
     if (!loaded) return
-    const gone = showLoaded(loaded)
+    const { gone, notice } = showLoaded(loaded)
     running.value = ''
     clearStatuses()
-    if (gone) showMessage('second')
+    if (notice) results.second.status = notice
+    if (gone || notice) showMessage('second')
   }
 
   function send(adult, details) {
     if (adult === 'first') return saveFirstAdult(details, csrfToken())
-    const { id, adding } = secondForm.value
+    const { id, adding } = forms.second
     return (adding ? addSecondAdult : saveSecondAdult)(id, details, csrfToken())
   }
 
-  async function save(adult, entered) {
+  async function save(adult) {
     if (!start(adult)) return
     running.value = adult
-    const adding = adult === 'second' && secondForm.value.adding
-    const details = toDetails(entered)
+    const form = forms[adult]
+    const { adding } = form
+    // This can change once the answer comes.
+    const messages = () => SAVING[form.adding ? 'adding' : adult]
+    const sent = { ...form.entered }
+    const details = toDetails(sent)
     // Old messages leave the page first, so a screen reader reads out a repeated one.
     await nextTick()
     if (over) return
     if (!details) {
-      finish(adult, refusal(adult, PARTLY_FILLED))
+      finish(adult, refusal(messages(), PARTLY_FILLED))
       return
     }
 
-    results[adult].status = `${adding ? 'Adding' : 'Saving'} the ${adult} adult…`
+    results[adult].status = adding ? 'Adding another adult…' : `Saving details for ${describeAdult(adult, known.value).label}…`
     const changed = await sendChange(send(adult, details))
     if (!changed) return
     const { answer, error, loaded } = changed
     if (error?.status === 422 && Object.hasOwn(REFUSALS, error.serverMessage)) {
-      finish(adult, refusal(adult, REFUSALS[error.serverMessage]))
+      finish(adult, refusal(messages(), REFUSALS[error.serverMessage]))
       return
     }
 
     let gone = false
+    let notice
     if (answer) {
       // They were added, so if the answer doesn't have them, they've gone since.
-      if (adding) secondForm.value = { ...secondForm.value, adding: false }
-      gone = show(answer)
+      form.adding = false
+      ;({ gone, notice } = show(answer, adding ? 'adding' : 'changing'))
     } else if (loaded) {
-      gone = showLoaded(loaded)
+      ;({ gone, notice } = showLoaded(loaded))
       if (!loaded.answer && adult === 'second' && !adding && saysTheyHaveGone(error)) {
-        turnIntoAddForm()
+        forgetSecondAdult()
+        turnIntoAddForm('changing')
         gone = true
       }
     }
     if (gone && adult === 'second') {
-      // The focus leaves the form, so holding Enter can't add them again.
-      finish('second', {}, 'message')
+      finish('second', {}, { focusOn: 'message' })
     } else if (answer) {
-      finish(adult, { status: adding ? 'The second adult was added.' : `The ${adult} adult's details were saved.` })
+      const { label, start: subject } = describeAdult(adult, answer)
+      const done = adding ? `${subject} was added.` : `The details for ${label} were saved.`
+      // Fields still work while a save runs, so closing the form could lose something.
+      const typedSince = Object.keys(sent).some((field) => form.entered[field] !== sent[field])
+      if (!typedSince) forms[adult] = null
+      finish(adult, { status: typedSince ? `${done} ${TYPED_SINCE}` : done }, { focusOn: typedSince ? undefined : 'part', notice })
     } else {
-      finish(adult, { error: failure(savingFailed(adult), error, loaded) })
+      finish(adult, { error: failure(messages(), error, loaded), compare: !wasRefused(error) }, { notice })
     }
   }
 
   async function remove() {
     if (!start('second')) return
     running.value = 'second'
-    const { id } = secondForm.value
+    const { id } = known.value.second_adult
+    // As in the question, even if someone changed it since.
+    const { label, start: subject } = describeAdult('second', known.value)
     await nextTick()
     if (over) return
 
-    results.second.status = 'Removing the second adult…'
+    results.second.status = `Removing ${label}…`
     const changed = await sendChange(removeSecondAdult(id, csrfToken()))
     if (!changed) return
     const { answer, error, loaded } = changed
     const latest = answer ?? loaded?.answer
     if (!latest || latest.second_adult?.id === id) {
       if (loaded) showLoaded(loaded)
-      finish('second', { removal: failure(REMOVING_FAILED, error, loaded) })
+      finish('second', { removal: failure(REMOVING, error, loaded) })
       return
     }
     askingToRemove.value = false
-    secondForm.value = null
+    forgetSecondAdult()
     show(latest)
-    finish('second', {
-      status: latest.second_adult
-        ? 'The second adult you chose was removed. Someone has since added a second adult.'
-        : 'The second adult was removed.',
-    }, 'heading')
+    const removed = `${subject} was removed.`
+    finish('second', { status: latest.second_adult ? `${removed} ${ADDED_SINCE}` : removed }, { focusOn: 'part' })
   }
 
-  // These return true if they opened or closed the form, or the question.
-  function startAdding() {
-    if (!start('second')) return false
-    secondForm.value = emptyForm()
+  // The form's fields call this with what changed.
+  function enter(adult, change) {
+    Object.assign(forms[adult].entered, change)
+  }
+
+  // These return true if they opened or closed a form, or the question.
+  function edit(adult) {
+    if (!start(adult)) return false
+    forms[adult] = newForm(adult === 'first' ? profile.value : profile.value.second_adult)
     return true
   }
 
-  function cancelAdding() {
+  function startAdding() {
     if (!start('second')) return false
-    secondForm.value = formFor(profile.value?.second_adult ?? null)
+    forms.second = newForm(null)
+    return true
+  }
+
+  function cancel(adult) {
+    if (!start(adult)) return false
+    forms[adult] = null
     return true
   }
 
@@ -273,7 +339,7 @@ export function useHouseholdProfile({ csrfToken, sessionEnded, showMessage }) {
   }
 
   return {
-    profile, loadFailed, running, firstForm, secondForm, askingToRemove, results, someoneElseAdded,
-    load, save, startAdding, cancelAdding, askToRemove, cancelRemoving, remove,
+    known, profile, loadFailed, running, forms, askingToRemove, results, someoneElseAdded,
+    load, enter, edit, startAdding, cancel, save, askToRemove, cancelRemoving, remove,
   }
 }

@@ -2,10 +2,8 @@
 import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import HouseholdProfileForm from './HouseholdProfileForm.vue'
-import RemoveSecondAdult from './RemoveSecondAdult.vue'
-import SavedProfile from './SavedProfile.vue'
+import { describeAdult, missingDetails } from './naming.js'
+import PersonCard from './PersonCard.vue'
 import { useHouseholdProfile } from './useHouseholdProfile.js'
 
 const props = defineProps({
@@ -14,8 +12,8 @@ const props = defineProps({
 const emit = defineEmits(['session-error'])
 
 const {
-  profile, loadFailed, running, firstForm, secondForm, askingToRemove, results, someoneElseAdded,
-  load, save, startAdding, cancelAdding, askToRemove, cancelRemoving, remove,
+  known, profile, loadFailed, running, forms, askingToRemove, results, someoneElseAdded,
+  load, enter, edit, startAdding, cancel, save, askToRemove, cancelRemoving, remove,
 } = useHouseholdProfile({
   csrfToken: () => props.session.csrf_token,
   sessionEnded: (error) => emit('session-error', error),
@@ -23,39 +21,54 @@ const {
 })
 
 const heading = useTemplateRef('heading')
-const secondPart = useTemplateRef('secondPart')
-const secondHeading = useTemplateRef('secondHeading')
-const forms = { first: useTemplateRef('firstAdultForm'), second: useTemplateRef('secondAdultForm') }
-const removal = useTemplateRef('removal')
+const addButton = useTemplateRef('addButton')
+const parts = { first: useTemplateRef('firstPart'), second: useTemplateRef('secondPart') }
+const cards = { first: useTemplateRef('firstCard'), second: useTemplateRef('secondCard') }
 const statusAreas = { first: useTemplateRef('firstStatus'), second: useTemplateRef('secondStatus') }
-const dimmed = computed(() => (running.value ? 'true' : undefined))
 
-// Someone who saves from a field near the top may not have the message on screen.
-// The focus moves only if it's told where: to the second adult's 'heading' or 'message'.
-async function showMessage(adult, focusOn) {
-  await nextTick()
-  if (focusOn === 'heading') secondHeading.value?.focus()
-  if (results[adult].status) statusAreas[adult].value?.scrollIntoView({ block: 'nearest' })
-  else if (results[adult].removal) removal.value?.showError()
-  else forms[adult].value?.showError({ focus: focusOn === 'message' })
+const missing = computed(() => (profile.value ? missingDetails(profile.value) : []))
+const dimmed = computed(() => (running.value ? 'true' : undefined))
+// Without the profile, only what was already open stays on the page.
+const showsFirst = computed(() => Boolean(profile.value || forms.first))
+const showsSecond = computed(() => Boolean(profile.value?.second_adult || forms.second || askingToRemove.value))
+
+function focusNearest(adult) {
+  const place = cards[adult].value ?? (adult === 'second' ? addButton.value?.$el : null) ?? heading.value
+  place?.focus()
 }
 
-// An answer can take away what has the focus, such as Cancel once the second adult is added.
+// Someone who saves from a field near the top may not have the message on screen. The focus
+// moves to a refused detail, or to where "focusOn" says: the 'message', or the 'part' of the
+// page it's about. It never leaves something else that someone has moved to.
+async function showMessage(adult, focusOn) {
+  const focused = document.activeElement
+  const part = parts[adult].value
+  // Safari doesn't focus a button that's clicked, so the focus can be on something around it.
+  const mayFocus = part.contains(focused) || focused.contains(part)
+  await nextTick()
+  if (focusOn === 'part' && mayFocus) focusNearest(adult)
+  if (results[adult].status) statusAreas[adult].value?.scrollIntoView({ block: 'nearest' })
+  else cards[adult].value?.showError({ mayFocus, focusMessage: focusOn === 'message' })
+}
+
+// An answer can take away what has the focus, such as a question about someone who has gone.
 // So can clearing a message. This runs before the page changes, so it can see where the
 // focus was.
-watch([profile, secondForm, () => results.second.error], async () => {
+watch([
+  profile, askingToRemove, () => forms.first, () => forms.second,
+  () => results.first.error, () => results.second.error,
+], async () => {
   const focused = document.activeElement
-  const inSecondPart = secondPart.value?.contains(focused)
+  const adult = Object.keys(parts).find((name) => parts[name].value?.contains(focused))
   await nextTick()
   // Something else may have moved the focus already.
   if (focused.isConnected || document.activeElement !== document.body) return
-  // An add form with an error here is for an adult who has just gone.
-  if (inSecondPart && secondForm.value?.adding && results.second.error) {
-    forms.second.value?.showError({ focus: true })
+  if (!adult) {
+    heading.value?.focus({ preventScroll: true })
     return
   }
-  const nearest = inSecondPart ? secondHeading : heading
-  nearest.value?.focus({ preventScroll: true })
+  focusNearest(adult)
+  if (results[adult].status) statusAreas[adult].value.scrollIntoView({ block: 'nearest' })
 })
 
 function tryAgain() {
@@ -65,22 +78,40 @@ function tryAgain() {
   load()
 }
 
-async function openOrClose(change, place = secondHeading) {
-  if (!change()) return
+// Opens or closes a form, or the question, and takes the focus with it.
+async function change(adult, done, place) {
+  if (!done) return
   await nextTick()
-  place.value?.focus()
+  if (cards[adult].value) cards[adult].value.focus(place)
+  else focusNearest(adult)
 }
 
-const openOrCloseQuestion = (change) => openOrClose(change, removal)
+// Holding Enter would press whatever gets the focus next, such as Edit, then Save, then Edit.
+function ignoreHeldEnter(event) {
+  if (event.repeat) event.preventDefault()
+}
+
+// The page moves after the first click of a double-click, so the second could press something
+// else. This stops it, whatever ends up there.
+function ignoreSecondClick(event) {
+  if (event.detail < 2 || !event.target.closest('button')) return
+  event.preventDefault()
+  event.stopPropagation()
+}
 
 onMounted(load)
 </script>
 
 <template>
-  <section class="mt-8 flex max-w-2xl flex-col gap-5" aria-labelledby="household-profile-title">
+  <section
+    class="mt-8 flex max-w-2xl flex-col gap-5"
+    aria-labelledby="household-profile-title"
+    @keydown.enter="ignoreHeldEnter"
+    @click.capture="ignoreSecondClick"
+  >
     <div class="flex flex-col gap-2">
       <h2 id="household-profile-title" ref="heading" tabindex="-1" class="text-xl font-semibold outline-none">Household profile</h2>
-      <p>Anyone with an account in your household can see and change this profile.</p>
+      <p>Anyone with an account in your household can see and change this profile. The Owner badge doesn't change that.</p>
       <p>Wellspent is only for households in Alberta for now.</p>
       <p>A complete profile isn't a retirement projection or a finished plan.</p>
       <!-- Always here, because a screen reader may miss a status area that's just been added. -->
@@ -90,64 +121,56 @@ onMounted(load)
       <AlertDescription>We couldn't load the saved profile.</AlertDescription>
       <Button class="mt-2 justify-self-start aria-disabled:opacity-50" variant="outline" type="button" :aria-disabled="dimmed" @click="tryAgain">Try again</Button>
     </Alert>
-    <SavedProfile v-if="profile" :profile="profile" />
-    <template v-if="firstForm">
-      <Card>
-        <CardHeader>
-          <CardTitle><h3 id="first-adult-title">First adult</h3></CardTitle>
-        </CardHeader>
-        <CardContent class="flex flex-col gap-4">
-          <HouseholdProfileForm
-            ref="firstAdultForm"
-            adult="first"
-            :details="firstForm"
-            :errors="results.first"
-            :running="Boolean(running)"
-            @save="save('first', $event)"
-          />
-          <p ref="firstStatus" class="scroll-my-4" role="status">{{ results.first.status }}</p>
-        </CardContent>
-      </Card>
-      <div ref="secondPart">
-        <Card>
-          <CardHeader>
-            <CardTitle><h3 id="second-adult-title" ref="secondHeading" tabindex="-1" class="outline-none">Second adult</h3></CardTitle>
-          </CardHeader>
-          <CardContent class="flex flex-col gap-4">
-            <p>Adding someone here doesn't give them an account to sign in with.</p>
-            <HouseholdProfileForm
-              v-if="secondForm"
-              :key="secondForm.key"
-              ref="secondAdultForm"
-              adult="second"
-              :details="secondForm.details"
-              :errors="results.second"
-              :running="Boolean(running)"
-              :adding="secondForm.adding"
-              :someone-else-added="someoneElseAdded"
-              @save="save('second', $event)"
-              @cancel="openOrClose(cancelAdding)"
-            >
-              <RemoveSecondAdult
-                v-if="!secondForm.adding"
-                ref="removal"
-                :asking="askingToRemove"
-                :name="secondForm.savedName"
-                :error="results.second.removal"
-                :running="Boolean(running)"
-                @ask="openOrCloseQuestion(askToRemove)"
-                @cancel="openOrCloseQuestion(cancelRemoving)"
-                @remove="remove"
-              />
-            </HouseholdProfileForm>
-            <!-- Nobody can be added while the page can't tell if someone already was. -->
-            <template v-else-if="profile">
-              <p>If you're planning with someone, you can add them here.</p>
-              <Button class="self-start aria-disabled:opacity-50" variant="outline" type="button" :aria-disabled="dimmed" @click="openOrClose(startAdding)">Add a second adult</Button>
-            </template>
-            <p ref="secondStatus" class="scroll-my-4" role="status">{{ results.second.status }}</p>
-          </CardContent>
-        </Card>
+    <div v-if="profile" class="flex min-w-0 flex-col gap-1">
+      <p class="font-medium">{{ missing.length ? 'This profile is incomplete.' : 'This profile is complete.' }}</p>
+      <p v-for="sentence in missing" :key="sentence" class="break-words">{{ sentence }}</p>
+    </div>
+    <!-- Each status area is always here, for the same reason, whatever opens or closes above it.
+         The negative margin takes back the gap around a part with nothing to show. -->
+    <template v-if="known">
+      <div ref="firstPart" :class="{ '-mt-5': !showsFirst && !results.first.status }">
+        <PersonCard
+          v-if="showsFirst"
+          ref="firstCard"
+          adult="first"
+          :who="describeAdult('first', known)"
+          :details="profile"
+          :form="forms.first"
+          :results="results.first"
+          :running="Boolean(running)"
+          @edit="change('first', edit('first'), 'name')"
+          @enter="enter('first', $event)"
+          @save="save('first')"
+          @cancel="change('first', cancel('first'))"
+        />
+        <p ref="firstStatus" class="scroll-my-4 break-words" :class="{ 'mt-3': results.first.status }" role="status">{{ results.first.status }}</p>
+      </div>
+      <div ref="secondPart" :class="{ '-mt-5': !showsSecond && !profile && !results.second.status }">
+        <PersonCard
+          v-if="showsSecond"
+          ref="secondCard"
+          adult="second"
+          :who="describeAdult('second', known)"
+          :details="profile?.second_adult"
+          :form="forms.second"
+          :results="results.second"
+          :running="Boolean(running)"
+          :asking="askingToRemove"
+          :someone-else-added="someoneElseAdded"
+          @edit="change('second', edit('second'), 'name')"
+          @enter="enter('second', $event)"
+          @save="save('second')"
+          @cancel="change('second', cancel('second'))"
+          @ask="change('second', askToRemove())"
+          @keep="change('second', cancelRemoving(), 'remove')"
+          @remove="remove"
+        />
+        <!-- Nobody can be added while the page can't tell if someone already was. -->
+        <div v-else-if="profile" class="flex flex-col items-start gap-3">
+          <p>If you're planning with someone, you can add them here. Adding someone here doesn't give them an account to sign in with.</p>
+          <Button ref="addButton" class="aria-disabled:opacity-50" variant="outline" type="button" :aria-disabled="dimmed" @click="change('second', startAdding())">Add another adult</Button>
+        </div>
+        <p ref="secondStatus" class="scroll-my-4 break-words" :class="{ 'mt-3': results.second.status }" role="status">{{ results.second.status }}</p>
       </div>
     </template>
   </section>
