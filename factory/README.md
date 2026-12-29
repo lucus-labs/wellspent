@@ -17,7 +17,7 @@ its old and new locations count.
 | 0, open | `docs/`, README files, and new test files outside `factory/` | CI passes |
 | 1, standard | Feature folders, shared web components and styles, `tests/` | CI passes |
 | 2, guarded | Everything else | CI passes, and the owner decides by merging, unless it builds a feature. Then it needs an approved design. |
-| 3, owner | `factory/` and `.github/workflows/factory-gate.yml` | CI passes, its own pull request, and the owner's approval of the exact commit |
+| 3, owner | `factory/`, and `factory-gate.yml` and `factory-merge.yml` in `.github/workflows/` | CI passes, its own pull request, and the owner's approval of the exact commit |
 
 The Tier 1 folders are `src/api/app/features/`, `src/web/src/features/`,
 `src/web/src/components/` and `src/web/src/styles/`.
@@ -30,8 +30,11 @@ The Tier 1 folders are `src/api/app/features/`, `src/web/src/features/`,
   spreadsheets, CSV files, bank exports and PDFs. The root `.env.example` is fine.
 - Pull requests from forks, or into any branch other than `main`, are rejected.
 
-If Tier 0 or 1 work turns out to need a Tier 2 file, stop and ask. Don't work around
-the boundary.
+If Tier 0 or 1 work turns out to need a Tier 2 file and has no design, carry on and
+explain why in the pull request. It becomes Tier 2, so the owner decides by merging it. If
+it has a design, see [Work with a design](#work-with-a-design). If it turns out to be a
+feature, stop, because that needs an approved design first. Don't copy guarded code into an
+open folder or work around the boundary.
 
 ## How work is organized
 
@@ -151,6 +154,89 @@ A pull request can merge only when its branch contains the latest `main`. After 
 merge, every other open pull request needs **Update branch** and a new set of checks.
 Updating adds a commit, so a Tier 3 pull request also needs a new approval comment.
 
+## See what could merge by itself
+
+`python -m factory.merge` says which open pull requests could merge without the owner, and
+why each of the others waits. It only reports: it merges nothing and changes nothing on
+GitHub. Nothing merges by itself yet, so the owner still merges every pull request.
+
+The rules are in `merge` in the policy. If a setting is missing, unknown or written twice,
+nothing can merge.
+
+| Kind of pull request | What the report says |
+|---|---|
+| Tier 0 or 1, with no design | It could merge, if it meets everything below |
+| Tier 3, approved with `/factory-approve` | It could merge once `tier_3` is on |
+| A story of an approved design | It could merge once `stories` is on, which isn't possible yet |
+| Anything else | The owner merges it |
+
+Every pull request needs all of these:
+
+- The gate passes it now, when its rules run again.
+- It isn't a draft, and its branch contains the latest `main`.
+- The newest CI run for its newest commit passed, with every CI job in `required_checks`.
+- No other pull request from this repository has used its branch or has the same commit,
+  and its base has always been `main`.
+
+A Tier 3 pull request also can't close any issue when it merges.
+
+Everything waits while any issue has the `factory:paused` label, even a closed one, and
+until CI passes on the newest commit of `main`.
+
+To run the report, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. The token only needs to
+read.
+
+### What waits for the owner
+
+For Tier 0 and 1, and for stories, any of these makes it wait:
+
+- Anything in one of the policy's `areas`, and any guarded file.
+- Files that `wait` lists, such as the navigation and each feature's `index.js`, and new
+  feature folders.
+- Deleted or moved files, links, and files that can be run.
+- API features, and anything else that `allowed` and `styling_only` don't list.
+- Shared components, unless only their plain `class` attributes changed.
+- An existing test file, unless it only gained imports and new tests at its end that
+  don't skip, mock or share setup. A new test file can use the setup it needs.
+- A style whose imports or special rules changed, or any change to a file whose styles use
+  images or escapes.
+- Changed or moved lines in web code that use an amount or one of the policy's `words`
+  about money or deleting, that add `required`, or that use a test file. In a stylesheet,
+  only quoted text counts.
+- New or changed web code that inserts HTML, sends requests, imports from
+  `src/web/src/modules/`, uses another site's address, or reads what the browser saves.
+- Web code and tests over 2,000 lines or 100,000 characters.
+- A Tier 0 or 1 pull request that mentions an open epic, feature, design or story, or
+  changes files that an open approved design covers.
+- Any answer to the UX review except "None of these".
+
+### The QA report
+
+Tier 0 and 1 pull requests and stories also need a comment from the owner's account about
+the newest commit. The newest one counts, and an edited one doesn't. Put each result on
+one line:
+
+```markdown
+/qa-passed <full commit>
+Builds: nothing planned
+Small screens: passed. The menu fits at 360 pixels wide.
+Keyboard: passed. Every link can be reached with Tab.
+Reviewer: passed
+Security reviewer: not needed. Only text changed.
+Screenshots:
+![The page after the change](https://github.com/user-attachments/assets/...)
+```
+
+- **Builds** is `nothing planned`, or `story #14` for a story.
+- At least one other line says what was checked and what was seen. Each of those lines
+  starts its result with `passed.`
+- **Security reviewer** is `passed`, or `not needed.` with a reason.
+- **Screenshots** comes last. It needs an image if a `.vue` or `.css` file changed. For
+  other web code, it can say `nothing visible changed`.
+
+If QA doesn't pass it, the comment starts with `/qa-failed <full commit>`. It waits until
+a newer comment passes it.
+
 ## Where the result comes from
 
 A pass says why it passed:
@@ -228,7 +314,7 @@ This catches mistakes. It won't stop code written to hide what it does.
 The design, story and fix forms, and the pull request template, ask whether a change
 affects wording about money, navigation, new required fields, or actions that delete or
 can't be undone. If it does, a person looks at the screens before merging. The gate
-doesn't check this.
+doesn't check this. The [merge report](#see-what-could-merge-by-itself) reads the answer.
 
 ## Choose work for an agent
 
