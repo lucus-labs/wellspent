@@ -113,14 +113,18 @@ def _kinds(policy: Policy, issue: dict[str, Any]) -> list[str]:
     return [named[1], *approved] if named else approved
 
 
-def planned_work_closed(
-    github: GitHub,
-    policy: Policy,
-    pull: dict[str, Any],
-    commits: list[str],
-    wait: float,
-) -> list[str]:
-    """Return the epics, features, designs and stories that merging would close."""
+def planned_kind(github: GitHub, policy: Policy, issue: dict[str, Any]) -> str | None:
+    """Return whether an issue is an epic, feature, design or story, if it's any."""
+    if kinds := _kinds(policy, issue):
+        return kinds[0]
+    parent = github.parent_of(issue["number"])
+    return "story" if parent and "design" in _kinds(policy, parent) else None
+
+
+def closed_by_merging(
+    github: GitHub, pull: dict[str, Any], commits: list[str], wait: float
+) -> set[str]:
+    """Return every issue that merging could close, like "owner/repo#50"."""
     written = _written(github, pull, commits)
     # GitHub updates its own list shortly after the description changes.
     for attempt in range(3):
@@ -129,9 +133,19 @@ def planned_work_closed(
         linked = github.issues_closed_by(pull["number"])
         if linked <= written:
             break
+    return written | linked
 
+
+def planned_work_closed(
+    github: GitHub,
+    policy: Policy,
+    pull: dict[str, Any],
+    commits: list[str],
+    wait: float,
+) -> list[str]:
+    """Return the epics, features, designs and stories that merging would close."""
     numbers = set()
-    for item in written | linked:
+    for item in closed_by_merging(github, pull, commits, wait):
         repo, _, issue_number = item.partition("#")
         # A name without an owner could still mean this repository.
         if "/" not in repo or repo == github.repo.lower():
@@ -148,11 +162,8 @@ def planned_work_closed(
             ) from error
         if "pull_request" in issue:
             continue
-        kinds = _kinds(policy, issue)
-        if not kinds and (parent := github.parent_of(number)):
-            kinds = ["story"] if "design" in _kinds(policy, parent) else []
-        if kinds:
-            planned.append(f"{kinds[0]} #{number}")
+        if kind := planned_kind(github, policy, issue):
+            planned.append(f"{kind} #{number}")
     return planned
 
 

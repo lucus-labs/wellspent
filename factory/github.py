@@ -7,7 +7,7 @@ import json
 import os
 import urllib.error
 import urllib.request
-from typing import Any
+from typing import Any, Self
 
 
 class GitHubError(Exception):
@@ -23,10 +23,13 @@ class GitHub:
         self.api_url = api_url.rstrip("/")
 
     @classmethod
-    def from_environment(cls) -> GitHub:
+    def from_environment(cls) -> Self:
+        repo = os.environ.get("GITHUB_REPOSITORY")
+        if not repo:
+            raise GitHubError("Set GITHUB_REPOSITORY, such as owner/name.")
         return cls(
             os.environ.get("GITHUB_TOKEN", ""),
-            os.environ["GITHUB_REPOSITORY"],
+            repo,
             os.environ.get("GITHUB_API_URL", "https://api.github.com"),
         )
 

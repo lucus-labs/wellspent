@@ -28,6 +28,10 @@ def same_login(user: dict[str, Any] | None, login: str) -> bool:
     return bool(user and str(user.get("login", "")).lower() == login.lower())
 
 
+class SettingsError(Exception):
+    """The merge settings aren't complete, or say something the code doesn't know."""
+
+
 def _compile(patterns: list[str], flags: int = 0) -> re.Pattern[str]:
     return re.compile(
         "|".join(
@@ -38,6 +42,56 @@ def _compile(patterns: list[str], flags: int = 0) -> re.Pattern[str]:
     )
 
 
+class MergeRules:
+    """What could merge by itself. Anything missing or unknown is an error.
+
+    So a setting that's new, or spelled wrong, never lets something merge.
+    """
+
+    LISTS = ("allowed", "styling_only", "wait", "new_folders_wait")
+    WORDS = ("money", "deleting")
+
+    def __init__(self, data: Any) -> None:
+        if not isinstance(data, dict):
+            raise SettingsError("There are no `merge` settings.")
+        expected = {"mode", "tier_3", "stories", "words", *self.LISTS}
+        if wrong := sorted(expected ^ data.keys()):
+            raise SettingsError(f"Missing or unknown: {', '.join(map(str, wrong))}.")
+        if data["mode"] != "report":
+            raise SettingsError("`mode` can only be `report`.")
+        if not isinstance(data["tier_3"], bool):
+            raise SettingsError("`tier_3` must be true or false.")
+        if data["stories"] is not False:
+            raise SettingsError("`stories` can only be false.")
+        words = data["words"]
+        if not isinstance(words, dict) or words.keys() != set(self.WORDS):
+            raise SettingsError(f"`words` needs exactly {' and '.join(self.WORDS)}.")
+        for name, items in [*words.items(), *((n, data[n]) for n in self.LISTS)]:
+            if (
+                not isinstance(items, list)
+                or not items
+                or not all(isinstance(item, str) and item.strip() for item in items)
+            ):
+                raise SettingsError(f"`{name}` must be a list of text.")
+
+        self.tier_3: bool = data["tier_3"]
+        self.allowed = _compile(data["allowed"])
+        self.styling_only = _compile(data["styling_only"])
+        self.wait = _compile(data["wait"], re.IGNORECASE)
+        self.new_folders: list[str] = data["new_folders_wait"]
+        self.words: dict[str, list[str]] = words
+
+    def folder_that_must_exist(self, path: str) -> str | None:
+        """Return the folder this file is in, if new ones like it have to wait."""
+        parts = path.split("/")
+        for pattern in self.new_folders:
+            depth = pattern.count("/") + 1
+            folder = "/".join(parts[:depth])
+            if len(parts) > depth and _compile([pattern], re.IGNORECASE).match(folder):
+                return folder
+        return None
+
+
 class Policy:
     def __init__(self, data: dict[str, Any]) -> None:
         self.owner: str = data["owner"]
@@ -45,9 +99,13 @@ class Policy:
         self.required_checks: list[str] = data["required_checks"]
         self.picker: dict[str, Any] = data["picker"]
         self.areas: list[dict[str, Any]] = data["areas"]
-        self._area_paths = [_compile(area["paths"]) for area in self.areas]
+        self._merge: Any = data.get("merge")
+        self._repeated: list[str] = []
         # Strict rules ignore case, because Factory/ and factory/ are the same folder
         # on a Mac. Open rules don't, so an odd spelling is guarded rather than open.
+        self._area_paths = [
+            _compile(area["paths"], re.IGNORECASE) for area in self.areas
+        ]
         self._never = _compile(data["never"], re.IGNORECASE)
         self._never_exceptions = _compile(data["never_exceptions"])
         self._owner_only = _compile(data["tiers"]["3"], re.IGNORECASE)
@@ -60,7 +118,26 @@ class Policy:
 
     @classmethod
     def load(cls) -> Policy:
-        return cls(json.loads(POLICY_FILE.read_text(encoding="utf-8")))
+        repeated: list[str] = []
+
+        def once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            names = [name for name, _ in pairs]
+            repeated.extend(name for name in set(names) if names.count(name) > 1)
+            return dict(pairs)
+
+        text = POLICY_FILE.read_text(encoding="utf-8")
+        policy = cls(json.loads(text, object_pairs_hook=once))
+        policy._repeated = sorted(repeated)
+        return policy
+
+    def merge_rules(self) -> MergeRules:
+        """Read the merge settings. The gate doesn't use them, so they can't stop it."""
+        if self._repeated:
+            raise SettingsError(f"Written twice: {', '.join(self._repeated)}.")
+        return MergeRules(self._merge)
+
+    def is_test(self, path: str) -> bool:
+        return bool(self._new_tests.match(path))
 
     def is_never(self, path: str) -> bool:
         return bool(

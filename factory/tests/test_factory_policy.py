@@ -40,6 +40,7 @@ def tier(path: str, status: str = "modified", old: str | None = None) -> int:
         ("factory/policy.json", 3),
         ("factory/tests/test_factory_gate.py", 3),
         (".github/workflows/factory-gate.yml", 3),
+        (".github/workflows/factory-merge.yml", 3),
     ],
 )
 def test_each_tier(path: str, expected: int) -> None:
@@ -207,6 +208,7 @@ def test_folders_are_read_from_the_form() -> None:
         ("THIRD_PARTY_NOTICES.md", True),
         (".agents/skills/vite/SKILL.md", True),
         ("src/web/package.json", True),
+        ("src/web/Package.JSON", True),
         ("src/web/package-lock.json", False),
         ("src/engine/projection.py", False),
     ],
