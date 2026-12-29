@@ -53,9 +53,11 @@ REFERENCE = re.compile(
 
 QUOTED = re.compile(r""""[^"]*"|'[^']*'""")
 # An amount can also be a value that the page fills in: "${{ total }}" or "{{ total }} $".
+# So can a sign on its own in quotes, as in "'$' + total".
 MONEY = re.compile(
     r"[$€£¥]\s?(?:[0-9]|\{\{|\$\{)"
     r"|(?:[0-9]|\}\}|\$\{[^{}]*\})\s?[$€£¥](?!\{)"
+    r"|[\"'`][A-Za-z ]{0,5}[$€£¥]\s?[\"'`]|[$€£¥]\s?[\"'`]\s*\+"
 )
 TEST_FILE = re.compile(r"\.(?:test|spec)(?:\.\w+)?[?#\"'`]|\bimport\.meta\.glob\b")
 REACHES_OUT = re.compile(
@@ -77,7 +79,8 @@ TEST_SETUP = re.compile(
     r"|\b(?:importorskip|expectedFailure|pytestmark|__test__|setConfig"
     r"|(?:before|after|around)(?:Each|All)|def\s+(?:set_?up|tear_?down)\w*)\b"
     r"|\.(?:do|un)?mock\w*|\bmock\w*\s*[.(]|\b\w*Mock\s*\("
-    r"|\b(?:spyOn|stubGlobal|stubEnv|monkeypatch|vi\.fn)\b"
+    r"|\b(?:mocks|stubs)[\"'`]?\s*:"
+    r"|\b(?:spyOn|stubGlobal|stubEnv|useFakeTimers|monkeypatch|vi\.fn)\b"
     r"|(?<!\.)\bpatch(?:\.\w+)*\s*\(|\bx(?:it|test|describe)\b",
     re.IGNORECASE,
 )
@@ -160,8 +163,11 @@ def added_tests_problem(before: str, after: str) -> str | None:
     return None
 
 
-def changed_lines(before: str, after: str) -> tuple[list[str], list[str]]:
-    """Return the lines removed and added. A line that moved counts as both.
+def changed_lines(before: str, after: str) -> tuple[list[str], list[str], list[str]]:
+    """Return the lines removed, the lines added, and the kept lines others moved past.
+
+    A line that moved counts as both removed and added. When two lines swap places, only
+    one of them has to move, so the other is one that it moved past.
 
     This keeps the longest run of lines that both versions have in the same order. It's
     Hyyrö's method, whose time depends on how many lines there are, not on what they say.
@@ -177,18 +183,31 @@ def changed_lines(before: str, after: str) -> tuple[list[str], list[str]]:
         same = rows[-1] & places.get(line, 0)
         rows.append(((rows[-1] + same) | (rows[-1] - same)) & every)
 
-    removed, added = [], []
+    removed: list[str] = []
+    added: list[str] = []
+    kept: list[str] = []
+    # For each of those lines, how many kept lines come after it.
+    removed_at: dict[str, list[int]] = {}
+    added_at: dict[str, list[int]] = {}
     i, j = len(old), len(new)
     while i or j:
         if i and rows[j] >> (i - 1) & 1:
             i -= 1
             removed.append(old[i])
+            removed_at.setdefault(" ".join(old[i].split()), []).append(len(kept))
         elif i and rows[j - 1] >> (i - 1) & 1:
             i, j = i - 1, j - 1
+            kept.append(old[i])
         else:
             j -= 1
             added.append(new[j])
-    return removed[::-1], added[::-1]
+            added_at.setdefault(" ".join(new[j].split()), []).append(len(kept))
+
+    passed: set[int] = set()
+    for text in (removed_at.keys() & added_at.keys()) - {""}:
+        there, here = removed_at[text], added_at[text]
+        passed.update(range(min(there), max(here)), range(min(here), max(there)))
+    return removed[::-1], added[::-1], [kept[place] for place in sorted(passed)[::-1]]
 
 
 def _forms(word: str) -> str:
@@ -268,19 +287,19 @@ class FileCheck:
         versions = (old or "", new)
         if path.endswith(".vue"):
             versions = (without_classes(versions[0]), without_classes(new))
-        removed, added = changed_lines(*versions)
+        removed, added, passed = changed_lines(*versions)
         if path.endswith(".css"):
             # Only quoted text can show up on a page.
-            removed, added = (
+            removed, added, passed = (
                 [text for line in lines for text in QUOTED.findall(line)]
-                for lines in (removed, added)
+                for lines in (removed, added, passed)
             )
         words = self.rules.words
-        both = removed + added
-        amounts = {"an amount"} if any(map(MONEY.search, both)) else set()
+        touched = removed + added + passed
+        amounts = {"an amount"} if any(map(MONEY.search, touched)) else set()
         found = {
-            "changing words about money": words_in(both, words["money"]) | amounts,
-            "changing words about deleting": words_in(both, words["deleting"]),
+            "changing words about money": words_in(touched, words["money"]) | amounts,
+            "changing words about deleting": words_in(touched, words["deleting"]),
             "adding something required": words_in(added, ["required"]),
             "using a test file": {
                 "test or spec" for line in added if TEST_FILE.search(line)
