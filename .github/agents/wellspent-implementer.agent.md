@@ -59,11 +59,11 @@ merge, that it works or that they accept it unchecked.
 The reviewers can't run commands or open GitHub. So save the full diff, the description, and
 the text of any story, design, feature or **[Fix]** as files in a new folder from
 `mktemp -d`, outside the repository. Finish by giving the pull request, its commit, that
-folder, and which reviews it needs.
+folder, and which reviews it needs, so that QA and the reviewer can start together.
 
 When a check finds a problem, fix only that, then save the files again, with an extra diff
-of just the fix. Save them again after you take in `main` too, so the security reviewer sees
-the whole change as it is now. If there was a conflict, add the output of `git show
+of just the fix. Save them again after you take in `main`, or change what the description says
+about the change or its risks. If there was a conflict, add the output of `git show
 --remerge-diff --format= <merge commit>` for the reviewer. AGENTS.md says [who checks
 it](../../AGENTS.md#check-a-draft). For a security problem, also [look for the same mistake
 elsewhere](../skills/secure-changes/SKILL.md#after-a-security-review-finds-something) and

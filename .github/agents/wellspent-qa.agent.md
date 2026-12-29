@@ -71,6 +71,10 @@ For a story, or a pull request that the **Factory result** check calls Tier 0 or
 you found as a comment, in the format under [The QA
 report](../../factory/README.md#the-qa-report). For anything else, only report back.
 
+Test while the reviewers read. If you finish before you have every result, including the
+last checks, report what you found and say that you haven't posted it. Post it once you're
+given them.
+
 1. Wait for CI with `gh pr checks <number> --repo lucusc/wellspent --watch`.
 2. Write a line for each criterion, or each thing you checked if there are none. Include only
    checks that ran, and the reviewers' results as they were given to you. Start each line
