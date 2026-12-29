@@ -87,6 +87,23 @@ it('returns to sign-in and scrolls to the message if an administrator request fi
   wrapper.unmount()
 })
 
+it('scrolls to the notice after a password change signs the person out', async () => {
+  let textWhenScrolled
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function () {
+    textWhenScrolled = this.textContent
+  })
+  const wrapper = mount(App)
+  await flushPromises()
+  await wrapper.get('#new-password').setValue('a-secure-password')
+  await wrapper.get('#confirm-password').setValue('a-secure-password')
+  await wrapper.get('form[aria-labelledby="password-title"]').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('input[name="username"]').element.autofocus).toBe(false)
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+  expect(textWhenScrolled).toContain('Your password was changed.')
+  wrapper.unmount()
+})
+
 it('does not scroll to an error on a screen the person is still using', async () => {
   const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
   const wrapper = mount(App)
