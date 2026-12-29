@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App.vue'
 
-// The profile opens by itself. Test names start with the criterion they cover.
+// The profile opens by itself, and people sign in and out. A test for a criterion starts with its number.
 const CLAIM = 'POST /api/household-profile/first-open'
 const incomplete = { name: null, birth_date: null, age: null }
 const alex = { name: 'Alex Example', birth_date: '1985-06-04', age: 42 }
@@ -43,6 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper.unmount()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 function haveSession(username = 'alex', user = {}) {
@@ -277,4 +278,41 @@ it('N2: nothing is claimed and there is no menu without a sign-in method', async
   await open()
   expect(menu()).toEqual([])
   expect(claims()).toEqual([])
+})
+
+it.each([
+  ['opening the first screen', 'the waiting request', CLAIM],
+  ['opening the first screen', 'the sign-out', CLAIM],
+  ['loading the profile', 'the waiting request', 'GET /api/household-profile'],
+  ['loading the profile', 'the sign-out', 'GET /api/household-profile'],
+])('signing out of an expired session while %s says it expired when %s is refused first', async (_, first, name) => {
+  const [waiting, signOut] = [later(), later()]
+  answers[name] = () => waiting.promise
+  answers['POST /api/auth/logout'] = () => signOut.promise
+  let textWhenScrolled
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function () {
+    textWhenScrolled = this.textContent
+  })
+  await open()
+  await signIn('alex')
+  await press('Sign out')
+  expect(requests.slice(-2).map((request) => request.name)).toEqual([name, 'POST /api/auth/logout'])
+
+  for (const answer of first === 'the sign-out' ? [signOut, waiting] : [waiting, signOut]) {
+    answer.resolve(json({ detail: 'Not authenticated' }, 401))
+    await flushPromises()
+  }
+  expect(wrapper.text()).toContain('Your session has expired. Sign in again to continue.')
+  expect(wrapper.text()).not.toContain('That username and password were not accepted.')
+  expect(wrapper.find('#login-username').exists()).toBe(true)
+  expect(textWhenScrolled).toContain('Your session has expired. Sign in again to continue.')
+})
+
+it('a wrong password says the username and password were not accepted', async () => {
+  answers['POST /api/auth/login'] = () => json({ detail: 'Invalid username or password' }, 401)
+  await open()
+  await signIn('alex')
+  expect(wrapper.text()).toContain('That username and password were not accepted.')
+  expect(wrapper.text()).not.toContain('Your session has expired.')
+  expect(wrapper.find('#login-username').exists()).toBe(true)
 })
