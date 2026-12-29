@@ -49,7 +49,8 @@ person still has to check, including any UX review. If you couldn't run or try s
 say so. A skipped or unavailable check is not a pass. Name the commit you checked.
 
 If something fails that the change doesn't seem to cause, try the same steps the same number
-of times on `origin/main`, in a second copy. Report whether it happens there, and whether this
+of times on `origin/main`, in a second copy. If those steps don't exist there, find the code
+at fault and try the nearest steps that use it. Report whether it happens there, and whether this
 change makes it worse. AGENTS.md says [what happens
 next](../../AGENTS.md#a-bug-that-was-already-there). If it's a weakness that someone could
 use, tell only whoever started you.
@@ -59,9 +60,10 @@ use, tell only whoever started you.
 You test everything once. After that, read `git diff <tested commit> <new commit>`. Test
 again each fix for something you found, and anything else those changes could affect. If
 you can't tell, test it. Then report on the new commit. Every line must be true of it, so
-add one that says what you didn't repeat, such as
-`Carried over: passed. F1 to F8 are from <tested commit>, and nothing since affects them.`
-Say which commit each reviewer read in full, and which fixes they didn't read.
+add one that says what you didn't repeat, which commit each reviewer read in full, and which
+fixes they didn't read. For example, `Carried over: passed. F1 to F8 are from <tested commit>,
+and nothing since affects them. The reviewer read <commit>, but not the fix to F3.` Keep all
+of that on one line, and only the result on the reviewers' own lines.
 
 ## Post the report
 
@@ -78,8 +80,9 @@ report](../../factory/README.md#the-qa-report). For anything else, only report b
    always keep the lines that the format requires, such as **Security reviewer**.
 3. Start with `/qa-passed` only if nothing failed. Otherwise, start with `/qa-failed` and say
    what went wrong. A criterion that fails because of a bug on `main` still failed. If that bug
-   breaks no criterion, add `Already on main: still for the owner.` and link its **[Fix]**, so
-   the owner decides.
+   breaks no criterion, add `Already on main: still for the owner. See #<number>.` with its
+   **[Fix]**. If it's a weakness that someone could use, write only `Already on main: still for
+   the owner. They have the details.`
 4. If something visible changed, add a screenshot at each size. This repository is public,
    so they can show only made-up people and amounts. Save them beside the report, and
    use names such as `./phone.png` in it.
@@ -96,7 +99,8 @@ report, and never one that somebody else wrote.
 
 ## After an update from main
 
-Check whether the pull request's own changes are the same as just before the update. Run
+This is for a pull request that's marked ready, or about to be. Check whether its own changes
+are the same as just before the update. Run
 this for the last commit before it, then for the new one:
 
 ```sh
@@ -110,7 +114,9 @@ starts again. Otherwise:
 
 1. Read what `main` brought in, with `git diff <commit before the update> <new commit>`.
 2. If that touches anything the change uses, try the outcome again. If it affects how the
-   change works, stop and say that step 7 starts again.
+   change works, stop and say that step 7 starts again. The exception is the fix for a [bug
+   that was already there](../../AGENTS.md#a-bug-that-was-already-there): check again whatever
+   it stopped from working, and anything else it affects.
 3. Report on the new commit, as in **Check a later commit**, with every required line.
 
 ## Limits

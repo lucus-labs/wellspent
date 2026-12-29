@@ -1,6 +1,6 @@
 ---
 name: secure-changes
-description: Wellspent's security rules, and the test for each one. Read it before designing, writing or reviewing a change to sign-in, saved personal data, input or database handling, dependencies, workflows, or a script that runs commands or deletes things.
+description: Wellspent's security rules, and how to test them. Read it before designing, writing or reviewing a change to sign-in, saved personal data, input or database handling, dependencies, workflows, or a script that runs commands or deletes things.
 ---
 
 # Secure changes
@@ -37,8 +37,9 @@ This skill and AGENTS.md win if they disagree with it.
 - **Keep new routes private.** A route needs a session unless `PUBLIC_ROUTES` in
   `src/api/app/modules/auth/access.py` lists it. Don't add to that list unless the design
   says so. *Test:* signed out, expired session, disabled account, sign-in turned off.
-- **Refuse changes sent from another site.** The same file checks this on every route that
-  isn't a read, so don't save anything from a new `GET`. *Test:* a missing token, a wrong
+- **Refuse changes sent from another site.** The same file checks this on every private route
+  that isn't a read, so don't save anything from a new `GET`. A public route has to check it
+  itself, as sign-in does with `check_preauth`. *Test:* a missing token, a wrong
   token, and a right token from another site. Check that nothing was saved.
 - **Take the account and household from the session,** never from the address or the request.
   *Test:* two households, each trying to reach the other's data.
@@ -54,7 +55,8 @@ This skill and AGENTS.md win if they disagree with it.
   the browser's storage. *Test:* make a save fail, then search the error and the logs for the
   value.
 - **Use `run_query`** from the database module. It hides the values when PostgreSQL refuses
-  one.
+  one. Each call is its own transaction, so do a check and the save that depends on it in one
+  statement.
 - **Let the database settle ties.** Use a constraint, not a check followed by a save.
   *Test:* two saves at the same time.
 - **Return only the fields the screen uses.** *Test:* the exact fields.
@@ -101,8 +103,8 @@ This skill and AGENTS.md win if they disagree with it.
 Do this before you open the draft:
 
 1. Read the whole diff beside each part above that applies.
-2. For each rule, find the line that follows it and the test that would fail without it.
-3. Run those tests. Undo the protection once to see each new one fail.
+2. For each rule, find the line that follows it, and the test if the rule names one.
+3. Run those tests. Undo each new protection once, to see its test fail.
 4. In your report, name the parts you used, and anything you couldn't check.
 
 ## After a security review finds something
