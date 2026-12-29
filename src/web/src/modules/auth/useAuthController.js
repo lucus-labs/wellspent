@@ -34,6 +34,7 @@ export function useAuthController() {
       session.value = null
       csrfToken.value = ''
       view.value = 'account'
+      pageNotice.value = ''
       pageError.value = 'Your session has expired. Sign in again to continue.'
       return true
     }

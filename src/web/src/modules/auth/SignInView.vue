@@ -10,6 +10,8 @@ const props = defineProps({
   busy: Boolean,
   error: { type: String, default: '' },
   signIn: { type: Function, required: true },
+  // Off when there's a message above the form, because focusing Username would scroll it out of view.
+  autofocus: Boolean,
 })
 const emit = defineEmits(['oidc'])
 const loginForm = reactive({ username: '', password: '' })
@@ -36,7 +38,7 @@ async function submitLocal() {
         <FieldGroup>
           <Field>
             <FieldLabel for="login-username">Username</FieldLabel>
-            <Input id="login-username" v-model="loginForm.username" name="username" autocomplete="username" required autofocus />
+            <Input id="login-username" v-model="loginForm.username" name="username" autocomplete="username" required :autofocus="autofocus" />
           </Field>
           <Field>
             <FieldLabel for="login-password">Password</FieldLabel>

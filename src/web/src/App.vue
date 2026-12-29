@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { screens } from '@/features'
@@ -23,8 +23,12 @@ const admin = useAdminController({
   handleSessionError: auth.handleSessionError,
 })
 const busy = computed(() => authBusy.value || admin.busy.value)
-watch(session, (current) => {
-  if (!current) admin.reset()
+const messages = useTemplateRef('messages')
+watch(session, async (current) => {
+  if (current) return
+  admin.reset()
+  await nextTick()
+  messages.value?.scrollIntoView({ block: 'nearest' })
 })
 
 const navigation = computed(() => [
@@ -42,13 +46,15 @@ async function selectView(id) {
 
 <template>
   <AppLayout :session="session" :loading="loading" :busy="busy" @sign-out="auth.signOut">
-    <Alert v-if="pageError" variant="destructive" class="mt-4">
-      <AlertDescription>{{ pageError }}</AlertDescription>
-      <Button v-if="!config" variant="link" type="button" @click="auth.initialize">Try again</Button>
-    </Alert>
-    <Alert v-if="pageNotice" class="mt-4" role="status">
-      <AlertDescription>{{ pageNotice }}</AlertDescription>
-    </Alert>
+    <div ref="messages" class="scroll-mb-4">
+      <Alert v-if="pageError" variant="destructive" class="mt-4">
+        <AlertDescription>{{ pageError }}</AlertDescription>
+        <Button v-if="!config" variant="link" type="button" @click="auth.initialize">Try again</Button>
+      </Alert>
+      <Alert v-if="pageNotice" class="mt-4" role="status">
+        <AlertDescription>{{ pageNotice }}</AlertDescription>
+      </Alert>
+    </div>
 
     <section v-if="loading" class="flex min-h-96 flex-1 items-center justify-center text-muted-foreground" aria-live="polite">
       <p>Checking your sign-in…</p>
@@ -64,6 +70,7 @@ async function selectView(id) {
       :busy="busy"
       :error="authError"
       :sign-in="auth.signIn"
+      :autofocus="!pageError && !pageNotice"
       @oidc="auth.startOidcFlow"
     />
     <section v-else class="flex-1 py-10 sm:py-14" aria-labelledby="account-title">
