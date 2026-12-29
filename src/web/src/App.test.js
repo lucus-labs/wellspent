@@ -66,10 +66,13 @@ it('returns to sign-in and scrolls to the message if an administrator request fi
     if (path === 'api/auth/session') return { user, csrf_token: 'csrf-token' }
     throw Object.assign(new Error('Unauthorized'), { status: 401 })
   })
-  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
-  const frame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0)
+  let textWhenScrolled
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function () {
+    textWhenScrolled = this.textContent
+  })
   const wrapper = mount(App)
   await flushPromises()
+  expect(wrapper.get('input[name="username"]').element.autofocus).toBe(true)
   user = administrator
   await wrapper.get('form').trigger('submit')
   await flushPromises()
@@ -78,11 +81,9 @@ it('returns to sign-in and scrolls to the message if an administrator request fi
   await flushPromises()
   expect(wrapper.text()).toContain('Your session has expired.')
   expect(wrapper.text()).not.toContain('Signed in as')
-  expect(wrapper.get('input[name="username"]').exists()).toBe(true)
-  expect(scroll).not.toHaveBeenCalled()
-  frame.mock.calls.forEach(([callback]) => callback())
+  expect(wrapper.get('input[name="username"]').element.autofocus).toBe(false)
   expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
-  expect(scroll.mock.contexts[0].textContent).toContain('Your session has expired.')
+  expect(textWhenScrolled).toContain('Your session has expired.')
   wrapper.unmount()
 })
 
@@ -92,7 +93,7 @@ it('does not scroll to an error on a screen the person is still using', async ()
   await flushPromises()
   await wrapper.get('#new-password').setValue('a-secure-password')
   await wrapper.get('form[aria-labelledby="password-title"]').trigger('submit')
-  await new Promise(requestAnimationFrame)
+  await flushPromises()
   expect(wrapper.text()).toContain('The new passwords do not match.')
   expect(scroll).not.toHaveBeenCalled()
   wrapper.unmount()

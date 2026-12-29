@@ -1,5 +1,5 @@
 <script setup>
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { screens } from '@/features'
@@ -24,11 +24,11 @@ const admin = useAdminController({
 })
 const busy = computed(() => authBusy.value || admin.busy.value)
 const messages = useTemplateRef('messages')
-watch(session, (current) => {
+watch(session, async (current) => {
   if (current) return
   admin.reset()
-  // Wait for a frame, because the sign-in form's autofocus can scroll the page after Vue updates it.
-  requestAnimationFrame(() => messages.value?.scrollIntoView({ block: 'nearest' }))
+  await nextTick()
+  messages.value?.scrollIntoView({ block: 'nearest' })
 })
 
 const navigation = computed(() => [
@@ -70,6 +70,7 @@ async function selectView(id) {
       :busy="busy"
       :error="authError"
       :sign-in="auth.signIn"
+      :autofocus="!pageError && !pageNotice"
       @oidc="auth.startOidcFlow"
     />
     <section v-else class="flex-1 py-10 sm:py-14" aria-labelledby="account-title">
