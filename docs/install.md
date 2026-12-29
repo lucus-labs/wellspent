@@ -79,7 +79,7 @@ openssl rand -hex 32
 openssl rand -hex 24
 ```
 
-Open `.env` in a text editor and change these four settings:
+Open `.env` in a text editor and change these five settings:
 
 | Setting | Change it to |
 | --- | --- |
@@ -87,9 +87,15 @@ Open `.env` in a text editor and change these four settings:
 | `AUTH_MODE` | `local` |
 | `AUTH_CSRF_SECRET` | The first random value. The app uses it to protect sign-in. |
 | `POSTGRES_PASSWORD` | The second random value. This is the database's password. |
+| `FORWARDED_ALLOW_IPS` | `172.30.58.1`, which is how the app sees a proxy on this server. For any other proxy, see the [Reverse proxy contract](../deploy/README.md#reverse-proxy-contract). |
 
-Leave the other settings alone for now. If port 8000 or the network range `172.30.57.0/24`
-is already in use, change `APP_PORT` or `GATEWAY_SUBNET` too.
+Leave the other settings alone for now, unless something else already uses one of these:
+
+- **Port 8000:** change `APP_PORT`.
+- **The network range `172.30.57.0/24`:** change `GATEWAY_SUBNET`.
+- **The network range `172.30.58.0/24`:** change `FRONTEND_SUBNET`, and set
+  `FORWARDED_ALLOW_IPS` to the first address in the new range. For `172.30.60.0/24`, that's
+  `172.30.60.1`.
 
 ## 3. Start the app
 
@@ -126,34 +132,20 @@ your server for that. On a private network, choose one of these instead:
 For a different proxy, or one in a container, follow the
 [Reverse proxy contract](../deploy/README.md#reverse-proxy-contract) instead.
 
-## 5. Trust the proxy
+## 5. Check that the app trusts the proxy
 
 Sign-in works only if the app knows the request came over HTTPS. It believes your proxy
-about that once you give it the proxy's address.
+about that because `FORWARDED_ALLOW_IPS` is the proxy's address.
 
-The app sees a proxy on the same server as the gateway of one of its Docker networks. Find
-that address:
-
-```sh
-docker network inspect deploy_frontend \
-  --format '{{(index .IPAM.Config 0).Gateway}}'
-```
-
-In `.env`, replace the value of `FORWARDED_ALLOW_IPS` with the address it shows. Then run
-the start command again:
-
-```sh
-docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait
-```
-
-Check that it worked, using your own name:
+Check that it works, using your own name:
 
 ```sh
 curl -sS -o /dev/null -w '%{redirect_url}\n' https://wellspent.example.com/api/health/
 ```
 
 This should show an address that starts with `https://`. If it starts with `http://`, the
-app doesn't trust your proxy yet.
+app doesn't trust your proxy. Correct `FORWARDED_ALLOW_IPS` using step 2, run step 3's
+command, then check again.
 
 ## 6. Create the administrator
 
@@ -187,10 +179,12 @@ docker compose --env-file .env -f deploy/docker-compose.yml stop
 docker compose --env-file .env -f deploy/docker-compose.yml start
 ```
 
-The app stays off after your server restarts, until you run the `start` command.
+After your server restarts, the app starts by itself, as long as
+[Docker starts with the server](https://docs.docker.com/engine/install/linux-postinstall/#configure-docker-to-start-on-boot-with-systemd).
+If you stopped the app, it stays off until you run the `start` command.
 
-Use `stop` instead of `down`. After `down`, the proxy's address can change, which stops
-sign-in. If you do use `down`, start the app with step 3's command, then repeat step 5.
+You can also use `down` in place of `stop`. It removes the app's containers but keeps your
+data. To start the app again after that, use step 3's command.
 
 ### Update
 
@@ -203,12 +197,40 @@ to undo an update that changed the database.
    git pull
    ```
 
-2. Compare `.env` with `.env.example`, and add any new settings you need.
-3. Build and start the new version. This also updates the database:
+2. If `.env` has no `FRONTEND_SUBNET` line, [fix the proxy's address](#fix-the-proxys-address).
+3. Compare `.env` with `.env.example`, and add any other new settings you need.
+4. Build and start the new version. This also updates the database:
 
    ```sh
    docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait
    ```
+
+#### Fix the proxy's address
+
+Do this once, if you installed the app before `.env` had a `FRONTEND_SUBNET` line.
+Otherwise, sign-in stops working after the update.
+
+If your proxy runs in a container, follow
+[Update an older installation](../deploy/README.md#update-an-older-installation) instead.
+For a proxy on the same server:
+
+1. Add this line to `.env`:
+
+   ```sh
+   FRONTEND_SUBNET=172.30.58.0/24
+   ```
+
+2. Change `FORWARDED_ALLOW_IPS` to `172.30.58.1`.
+3. Remove the app's containers and networks. This keeps your data:
+
+   ```sh
+   docker compose --env-file .env -f deploy/docker-compose.yml down
+   ```
+
+4. Go on with the update.
+
+If something else already uses that range, choose another one, as in
+[step 2](#2-choose-your-settings).
 
 ## Where your data is
 
@@ -232,5 +254,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs migrate api web
 | --- | --- | --- |
 | `Authentication requires an HTTPS PUBLIC_BASE_URL` or `PUBLIC_BASE_URL must be an HTTP(S) origin` in the messages | `PUBLIC_BASE_URL` doesn't start with `https://` | Correct it, then run step 3's command. |
 | `password authentication failed` in the messages | `POSTGRES_PASSWORD` isn't the password the database first started with | Put the first password back, then run step 3's command. If you don't have it, [change the database's password](../deploy/README.md#environment-and-secret-configuration). |
-| "HTTPS required" and "Sign-in is unavailable" in the browser | The app doesn't trust your proxy | Repeat step 5. |
+| "HTTPS required" and "Sign-in is unavailable" in the browser | The app doesn't trust your proxy | Do step 5's check. If this started after an update, [fix the proxy's address](#fix-the-proxys-address). |
 | "Invalid request origin" when you sign in | `PUBLIC_BASE_URL` isn't the address in your browser | Correct it, then run step 3's command. |
+| `Pool overlaps with other one on this address space` when you start the app | Another Docker network already uses the range of the network named in the message | Change `FRONTEND_SUBNET` for `deploy_frontend`, or `GATEWAY_SUBNET` for `deploy_gateway`, as in step 2. Run [`down`](#stop-start-and-update), then step 3's command. |
+| `has active endpoints` when you update | Your proxy's container is still attached to the app's network | Follow [Update an older installation](../deploy/README.md#update-an-older-installation). |
