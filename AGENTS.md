@@ -83,7 +83,7 @@ pick the smaller path.
 
 | Question | Path |
 |---|---|
-| Does it change `factory/` or the gate's workflow? | Its own pull request, and the owner approves the exact commit |
+| Does it change `factory/`, or the workflow of the gate or the merge report? | Its own pull request, and the owner approves the exact commit |
 | Does it let someone do something new, add a screen, new saved information or a calculation, or change what an approved feature does? | **[Feature]**, then **[Design]**, then **[Story]** |
 | Anything else, such as a bug, wording, a dependency, deployment or agent instructions? | One pull request, and the owner decides when they merge it. It needs an issue, titled **[Fix]**, only if it waits for an agent. |
 
@@ -126,10 +126,14 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | 3. Design it | Tech lead agent, then QA agent | The feature is approved, or it's filed and [small](#small-features) | QA finds no gaps, and the design is filed under the feature |
 | 4. Approve the design | Owner | The feature is approved, and they agree with the approach, stories and criteria | It has `factory:design-approved` |
 | 5. File stories | Tech lead agent | The feature and design are both approved | The next one or two are filed, in order |
-| 6. Build | Implementer agent | Every story it waits for has merged | Its branch does what the story says |
-| 7. Check | QA and reviewer agents, and the security reviewer agent for sign-in or saved personal data | The implementer thinks it's done | Each has passed the final version. A code change after that means checking again. |
-| 8. Merge | Owner | All checks pass and they've tried it | The story closes, and the next can start |
-| 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every criterion is met, then closes the design and the feature. The owner closes the epic. |
+| 6. Build | Implementer agent | Every story it waits for has merged | It has opened a draft pull request that does what the story says |
+| 7. Check | QA and reviewer agents, and the security reviewer agent for sign-in or saved personal data, at the same time | The draft is open | Each has passed the final version, QA has reported, and the draft is marked ready. A code change means checking again. |
+| 8. Merge | Owner | It's marked ready, all checks pass and they've tried it | The story closes, and the next can start |
+| 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every criterion is met, or that the owner accepted it unchecked, then closes the design and the feature. The owner closes the epic. |
+
+Whoever starts the implementer also runs step 7: they start QA and the reviewers together,
+give QA the reviews when they're in, and mark the draft ready. Only posting QA's report
+waits for the reviews, because it includes them.
 
 Work with no feature has only steps 6 to 8. The Project that needs it starts it, unless its
 **[Fix]** uses only open folders and has `factory:ready`, so the daily picker takes it. A
@@ -166,9 +170,10 @@ itself. The owner never has to say that they approved or merged something.
 - **After a merge,** file the next stories, run `sync`, and start guarded work that was
   waiting. The daily picker starts the rest. Then update your other open pull requests,
   because each branch has to contain the latest `main` before it can merge.
-- **After an update,** wait for the checks again. If you had to resolve a conflict, that's
-  a code change, so step 7 starts again. Updating a Tier 3 branch cancels the owner's
-  approval of its commit, so update it before you ask for that.
+- **After an update from `main`,** ask QA to [check it](.github/agents/wellspent-qa.agent.md#after-an-update-from-main).
+  The reviews still count if there was no conflict and QA finds that the pull request's own
+  changes are the same. Otherwise, step 7 starts again. Updating a Tier 3 branch cancels the
+  owner's approval of its commit, so update it before you ask for that.
 - **Ask the owner only for what's theirs:** agreeing to a draft, approving, merging, trying
   the result or answering a question. Ask once, with a link.
 
@@ -185,6 +190,11 @@ itself. The owner never has to say that they approved or merged something.
 5. Every story has both kinds. If no non-functional ones apply, it says why.
 6. QA, not the tech lead, checks that each one can be tested and has a story. It checks
    the same numbers on the finished code.
+7. A few need a person, such as how a screen reader sounds. Agents check all they can with
+   tools first, such as the browser's accessibility tree. The design names the part that's
+   left and the story it's checked in. That story's pull request asks the owner to check it,
+   then say that it works or that they accept it unchecked. Merging isn't an answer, so the
+   Project gets one before they merge, and records it in a comment on the design.
 
 ### When something changes
 
@@ -195,7 +205,7 @@ itself. The owner never has to say that they approved or merged something.
 | The approach was wrong, but the requirement is right | Stop. The tech lead updates the design, and the owner approves it again. |
 | A story has two results | The tech lead splits it, if both are already in the approved design. |
 | A story needs a guarded folder the design doesn't list | Stop. The design needs updating and approving again. |
-| Work with no design needs a guarded file | Carry on, and explain it in the pull request, even though the factory guide still says to stop and ask. If the work turns out to be a feature, stop and send it to the product owner agent. |
+| Work with no design needs a guarded file | Carry on, and explain it in the pull request. If the work turns out to be a feature, stop and send it to the product owner agent. |
 | A feature needs more than four stories | It's too big. The product owner agent splits it into smaller features. |
 
 Renaming a feature or design is treated like editing its text. Either one cancels its
@@ -215,8 +225,8 @@ Every change has a tier, set by the files it touches. Read
 - **Tier 2, or guarded:** everything else, including dependency files, Dockerfiles and
   agent instructions wherever they are. A story needs its approved design, which must list
   the guarded files it changes. Other work needs only the owner's merge.
-- **Tier 3:** `factory/` and the gate's workflow. It needs its own pull request and
-  the owner's approval of the exact commit.
+- **Tier 3:** `factory/`, and the workflows of the gate and the merge report. It needs its
+  own pull request and the owner's approval of the exact commit.
 
 For a story in any tier, write both `Design: #<number>` and `Closes #<number>` in the pull
 request description, each on its own line, with the story's number in the second. Close

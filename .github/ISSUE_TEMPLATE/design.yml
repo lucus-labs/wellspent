@@ -83,7 +83,7 @@ body:
     id: tests
     attributes:
       label: Tests
-      description: How will each criterion be checked?
+      description: How will each criterion be checked? If part of one needs a person, say which part, why no tool can check it, and in which story.
     validations:
       required: true
   - type: textarea
