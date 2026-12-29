@@ -225,6 +225,25 @@ describe('saving', () => {
     expect(status()).toBe('Saved.')
   })
 
+  it('F13: brings "Saved." on screen, but only after a save that worked', async () => {
+    const scrolled = []
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (options) {
+      scrolled.push([this.getAttribute('role'), this.textContent, options])
+    })
+    try {
+      await open()
+      await save(refusal('name_too_long'))
+      await save(() => json({}, 500))
+      expect(scrolled).toEqual([])
+      field('Name').element.focus()
+      await save(() => json(alex))
+      expect(scrolled).toEqual([['status', 'Saved.', { block: 'nearest' }]])
+      expect(document.activeElement).toBe(field('Name').element)
+    } finally {
+      scroll.mockRestore()
+    }
+  })
+
   it('sends one save at a time, keeps the focus on Save and keeps what is typed meanwhile', async () => {
     let answer
     await open()

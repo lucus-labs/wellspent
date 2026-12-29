@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, shallowRef, useTemplateRef } from 'vue'
+import { nextTick, onMounted, shallowRef, useTemplateRef } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import HouseholdProfileForm from './HouseholdProfileForm.vue'
@@ -15,6 +15,7 @@ const profile = shallowRef(null)
 const loadFailed = shallowRef(false)
 const status = shallowRef('')
 const heading = useTemplateRef('heading')
+const statusArea = useTemplateRef('statusArea')
 
 async function load() {
   loadFailed.value = false
@@ -35,9 +36,12 @@ function tryAgain() {
   load()
 }
 
-function showSaved(saved) {
+async function showSaved(saved) {
   profile.value = saved
   status.value = 'Saved.'
+  // Someone who saves from a field near the top may not have the status area on screen.
+  await nextTick()
+  statusArea.value?.scrollIntoView({ block: 'nearest' })
 }
 
 onMounted(load)
@@ -66,6 +70,6 @@ onMounted(load)
       />
     </template>
     <!-- Always here, because a screen reader may miss a status area that's just been added. -->
-    <p role="status">{{ status }}</p>
+    <p ref="statusArea" class="scroll-my-4" role="status">{{ status }}</p>
   </section>
 </template>
