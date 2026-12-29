@@ -11,6 +11,9 @@ src/api/app/**
 !src/api/app/**/*.py
 !src/api/app/modules/migrations/*.mako
 src/api/app/**/tests/**
+!src/engine/
+src/engine/*
+!src/engine/*.py
 !src/web/
 src/web/*
 !src/web/package.json

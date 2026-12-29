@@ -8,7 +8,7 @@ INTENDED_CHANGES.
 import os
 from collections import defaultdict
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
@@ -130,6 +130,16 @@ SAMPLES: dict[str, list[tuple[str, Row]]] = {
             },
         ),
     ],
+    "005_household_profile": [
+        (
+            "household_profile",
+            {
+                "household_id": HOUSEHOLD,
+                "name": "Alex Example",
+                "birth_date": date(1984, 2, 29),
+            },
+        ),
+    ],
 }
 
 INTENDED_CHANGES = {
@@ -137,6 +147,28 @@ INTENDED_CHANGES = {
         "Older sessions don't record how they signed in, so people sign in again."
     ),
 }
+
+# What a migration's downgrade must put back.
+COLUMNS = """
+    SELECT table_name, column_name, data_type, numeric_precision, numeric_scale,
+           is_nullable, column_default
+    FROM information_schema.columns
+    WHERE table_schema = current_schema() AND table_name <> 'alembic_version'
+    ORDER BY table_name, column_name
+"""
+CONSTRAINTS = """
+    SELECT conrelid::regclass::text AS table_name, conname,
+           pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint
+    WHERE connamespace = current_schema()::regnamespace
+      AND conrelid <> 'alembic_version'::regclass
+    ORDER BY table_name, conname
+"""
+INDEXES = """
+    SELECT indexname, indexdef FROM pg_indexes
+    WHERE schemaname = current_schema() AND tablename <> 'alembic_version'
+    ORDER BY indexname
+"""
 
 
 def revisions() -> list[str]:
@@ -224,6 +256,58 @@ def test_each_migration_keeps_existing_data(
             assert any(row[column] is not None for row in rows), (
                 f"add a sample value for {table}.{column} to SAMPLES"
             )
+
+
+def schema(database: psycopg.Connection[Row]) -> list[list[Row]]:
+    return [
+        database.execute(query).fetchall() for query in (COLUMNS, CONSTRAINTS, INDEXES)
+    ]
+
+
+def test_every_migration_runs_up_down_and_up_again(
+    database: psycopg.Connection[Row],
+) -> None:
+    config = Config(ALEMBIC)
+    steps = revisions()
+    expected = {}
+    for revision in steps:
+        command.upgrade(config, revision)
+        expected[revision] = schema(database)
+
+    for revision in reversed(steps[:-1]):
+        command.downgrade(config, revision)
+        assert schema(database) == expected[revision], f"not undone to {revision}"
+    command.downgrade(config, "base")
+    assert schema(database) == [[], [], []]
+
+    command.upgrade(config, "head")
+    assert schema(database) == expected[steps[-1]]
+
+
+def test_n3_database_has_no_rules_for_the_profile_details(
+    database: psycopg.Connection[Row],
+) -> None:
+    """PostgreSQL can log the whole row when a rule is broken."""
+    command.upgrade(Config(ALEMBIC), "head")
+    columns, constraints, _ = schema(database)
+    assert {
+        row["column_name"]: (row["data_type"], row["is_nullable"])
+        for row in columns
+        if row["table_name"] == "household_profile"
+    } == {
+        "household_id": ("uuid", "NO"),
+        "name": ("text", "YES"),
+        "birth_date": ("date", "YES"),
+    }
+    definitions = [
+        row["definition"]
+        for row in constraints
+        if row["table_name"] == "household_profile"
+    ]
+    # PostgreSQL 18 also lists each NOT NULL rule here.
+    assert "PRIMARY KEY (household_id)" in definitions
+    for definition in definitions:
+        assert "(household_id)" in definition or definition == "NOT NULL household_id"
 
 
 def test_lost_rows_notices_each_kind_of_loss() -> None:
