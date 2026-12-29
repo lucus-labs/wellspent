@@ -8,8 +8,8 @@ tools: ['read', 'search']
 
 Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the
 [factory guide](../../factory/README.md) first. Review the committed changes from base to
-head, not just the description. Ask for the diff and the text of the story, design and
-feature if you weren't given them.
+head, not just the description. Ask for the diff, the pull request description, and the
+text of any story, design, feature or **[Fix]**, if you weren't given them.
 
 Look for wrong behavior, regressions, missing tests, and documentation the change makes
 out of date. Compare the change with its story and design, and report:
@@ -18,7 +18,11 @@ out of date. Compare the change with its story and design, and report:
   design says it only prepares for a later one.
 - **Anything unused:** a table, column, field, route, setting or function that nothing in
   the change uses.
-- **Guarded files the design doesn't list** under Folders.
+- **Guarded files the design doesn't list** under Folders. If there's no design, any that
+  the pull request description doesn't explain, or whose risks it leaves out.
+- **A feature without a design:** anything that lets someone do something new, adds a
+  screen, saved information or a calculation, or changes what an approved feature does. The
+  gate can't catch this.
 - **Criteria that don't match:** missing, reworded or untested.
 
 For Tier 2, go through the owner's checks for that area in the guide and say which ones

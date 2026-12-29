@@ -4,7 +4,7 @@
 
 - `src/web/` is a Vue 3 + Vite browser application.
 - `src/api/` is a FastAPI backend-for-frontend (BFF).
-- `src/engine/` is a pure Python projection and calculation engine.
+- `src/engine/` is a pure Python engine for projections and money formulas.
 - `src/taxdata/` contains versioned Canadian tax parameter data.
 - `tests/` contains end-to-end and cross-component acceptance tests.
 - `scripts/tests/` contains repository checks.
@@ -84,9 +84,12 @@ pick the smaller path.
 | Question | Path |
 |---|---|
 | Does it change `factory/` or the gate's workflow? | Its own pull request, and the owner approves the exact commit |
-| Does it add a screen, new saved information or a calculation, or change what an approved feature does? | **[Feature]**, then **[Design]**, then **[Story]** |
-| Does it change guarded files, such as dependencies, deployment, agent instructions or sign-in code? | **[Design]** with no feature or stories, built in one pull request |
-| Anything else, such as a bug, wording or styling? | One pull request. It needs an issue, titled **[Fix]**, only if it waits for an agent. |
+| Does it let someone do something new, add a screen, new saved information or a calculation, or change what an approved feature does? | **[Feature]**, then **[Design]**, then **[Story]** |
+| Anything else, such as a bug, wording, a dependency, deployment or agent instructions? | One pull request, and the owner decides when they merge it. It needs an issue, titled **[Fix]**, only if it waits for an agent. |
+
+On the last path, guarded files need no design. The description is what the owner decides
+from, so it says what changes, why, the risks and how it was checked. The gate can't tell
+when work should have been a feature, so ask the second question whichever files change.
 
 ### The four levels
 
@@ -97,7 +100,7 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | **[Epic]** | What a large area is for, and what it might include | Product owner agent, with the owner | Nothing. It only sets direction. |
 | **[Feature]** | What someone will be able to do, and how we'll know it works | Product owner agent, with the owner | `factory:feature-approved` |
 | **[Design]** | How to build it, and in what order | Tech lead agent | `factory:design-approved` |
-| **[Story]** | The next piece someone can try, built in one pull request | Tech lead agent, after the design is approved | Nothing. The design covers it. |
+| **[Story]** | The next piece someone can try, built in one pull request | Tech lead agent, after the feature and design are approved | Nothing. The design covers it. |
 
 - **A feature never says how.** It has no folders, tables or stories.
 - **A design never changes what.** If the feature is wrong, the feature changes first.
@@ -106,8 +109,11 @@ Each is a GitHub issue, and a sub-issue of the one above it.
   design can have one story that only prepares for a later one.
 - **Requirements live only in issues.** `docs/` describes what's built, and each story
   updates the docs it makes out of date.
-- **Build only from approved work.** Anyone can open an issue titled "[Feature]", so go by
-  the approval labels, which only the owner adds.
+- **Build a feature only from approved work.** Anyone can open an issue titled
+  "[Feature]", so go by the approval labels, which only the owner adds.
+- **Start other work from an issue only if the owner's account filed it.** Anyone else's
+  issue is only a report, so ask the owner first. The daily picker also needs the owner's
+  `factory:ready`.
 - **Any number of approved features and designs can be open at once,** across both
   Projects. A feature has only one open design at a time.
 
@@ -117,20 +123,54 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 |---|---|---|---|
 | 1. Agree what's needed | Product owner agent | The owner asks for something new | The owner has seen a draft and agreed to file it |
 | 2. Approve the feature | Owner | It has no open decisions | It has `factory:feature-approved` |
-| 3. Design it | Tech lead agent, then QA agent | The feature is approved | QA finds no gaps, and the design is filed under the feature |
-| 4. Approve the design | Owner | They agree with the approach, stories and criteria | It has `factory:design-approved` |
-| 5. File stories | Tech lead agent | The design is approved | The next one or two are filed, in order |
+| 3. Design it | Tech lead agent, then QA agent | The feature is approved, or it's filed and [small](#small-features) | QA finds no gaps, and the design is filed under the feature |
+| 4. Approve the design | Owner | The feature is approved, and they agree with the approach, stories and criteria | It has `factory:design-approved` |
+| 5. File stories | Tech lead agent | The feature and design are both approved | The next one or two are filed, in order |
 | 6. Build | Implementer agent | Every story it waits for has merged | Its branch does what the story says |
 | 7. Check | QA and reviewer agents, and the security reviewer agent for sign-in or saved personal data | The implementer thinks it's done | Each has passed the final version. A code change after that means checking again. |
 | 8. Merge | Owner | All checks pass and they've tried it | The story closes, and the next can start |
 | 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every criterion is met, then closes the design and the feature. The owner closes the epic. |
 
-A design without a feature starts at step 3 and skips step 5. The Project that needs it
-does step 9.
+Work with no feature has only steps 6 to 8. The Project that needs it starts it, unless its
+**[Fix]** uses only open folders and has `factory:ready`, so the daily picker takes it. A
+design with no feature still works if the owner has approved it: build all of it in one
+pull request, and its Project does step 9.
 
 The Wellspent implementation Project runs the daily picker, which starts work that uses
 only open folders. The same Project starts guarded stories itself. Nothing else starts a
 story.
+
+### Small features
+
+The owner can approve a small feature and its design in one sitting. A feature is small if
+its design has two stories and its **Open decisions** says "None".
+
+1. The product owner agent files the feature once the owner agrees to the draft.
+2. The tech lead agent designs it without waiting for the approval, and QA checks the
+   design as usual.
+3. The Project shows the owner both together.
+4. The owner approves the feature first, then the design. The gate refuses the other order.
+
+No story is filed or built until both are approved. If the owner turns the feature down,
+the design is wasted. That's the accepted cost of not waiting.
+
+### Keep work moving
+
+Each Project watches GitHub for its own issues and pull requests, and starts the next step
+itself. The owner never has to say that they approved or merged something.
+
+- **After an approval,** check it before acting on it. The issue must be open, the owner
+  must have filed it and added the label, and its title and text can't have changed since
+  then. The [skill](.github/skills/designs-and-stories/SKILL.md#check-an-approval) says how
+  to check, and what to do if the approval doesn't stand.
+- **After a merge,** file the next stories, run `sync`, and start guarded work that was
+  waiting. The daily picker starts the rest. Then update your other open pull requests,
+  because each branch has to contain the latest `main` before it can merge.
+- **After an update,** wait for the checks again. If you had to resolve a conflict, that's
+  a code change, so step 7 starts again. Updating a Tier 3 branch cancels the owner's
+  approval of its commit, so update it before you ask for that.
+- **Ask the owner only for what's theirs:** agreeing to a draft, approving, merging, trying
+  the result or answering a question. Ask once, with a link.
 
 ### Acceptance criteria
 
@@ -150,10 +190,12 @@ story.
 
 | What happened | What to do |
 |---|---|
-| The requirement was wrong | Stop. The product owner agent changes the feature, and the owner approves it again. Then the tech lead updates the design, and the owner approves that again. |
+| The requirement was wrong | Stop. The product owner agent changes the feature, and the owner approves it again. Then the tech lead updates the design, and the owner approves that again. For a [small feature](#small-features), they can do both in one sitting. |
+| The owner decides against a feature or design | Close it as not planned, along with any design, unfinished stories and open pull requests under it. |
 | The approach was wrong, but the requirement is right | Stop. The tech lead updates the design, and the owner approves it again. |
 | A story has two results | The tech lead splits it, if both are already in the approved design. |
 | A story needs a guarded folder the design doesn't list | Stop. The design needs updating and approving again. |
+| Work with no design needs a guarded file | Carry on, and explain it in the pull request, even though the factory guide still says to stop and ask. If the work turns out to be a feature, stop and send it to the product owner agent. |
 | A feature needs more than four stories | It's too big. The product owner agent splits it into smaller features. |
 
 Renaming a feature or design is treated like editing its text. Either one cancels its
@@ -166,20 +208,23 @@ already approved, they approve it again. The
 Every change has a tier, set by the files it touches. Read
 [`factory/README.md`](factory/README.md) for the full rules.
 
-- **Tier 0 and 1:** `docs/`, new test files, feature folders, web components and
-  styles, and `tests/`. The gate asks for no approval, but [choose a
-  path](#choose-a-path) first.
-- **Tier 2:** everything else, including dependency files, Dockerfiles and agent
-  instructions wherever they are. It needs a design the owner approved, linked with
-  `Design: #<number>` on its own line in the pull request description.
+- **Tier 0 and 1:** `docs/`, new test files, feature folders, web components and styles,
+  `tests/`, and README files except in `factory/`, `.github/`, `.agents/` and
+  `tests/reference/`. The gate asks for no approval, but [choose a path](#choose-a-path)
+  first.
+- **Tier 2, or guarded:** everything else, including dependency files, Dockerfiles and
+  agent instructions wherever they are. A story needs its approved design, which must list
+  the guarded files it changes. Other work needs only the owner's merge.
 - **Tier 3:** `factory/` and the gate's workflow. It needs its own pull request and
   the owner's approval of the exact commit.
 
-For a story in any tier, write both `Design: #<number>` and `Closes #<number>`, with the
-story's number in the second. Close nothing else.
+For a story in any tier, write both `Design: #<number>` and `Closes #<number>` in the pull
+request description, each on its own line, with the story's number in the second. Close
+nothing else. The gate rejects a pull request that closes a story, design, feature or epic
+without a `Design:` line. Work with no design can close its [Fix].
 
-If Tier 0 or 1 work turns out to need a Tier 2 file, stop and ask. Don't copy guarded
-code into an open folder or work around the boundary.
+Never copy guarded code into an open folder, or leave out a `Design:` line to get past a
+design's folders.
 
 Follow [`.github/pull_request_template.md`](.github/pull_request_template.md) in every
 pull request description, and answer its UX review question. GitHub doesn't add the
@@ -197,7 +242,7 @@ details or put them in an issue.
 
 Features import only what a module shares: names in `__all__` for the API, and
 `index.js` for the web. If a feature needs something else from a module, that is a
-Tier 2 change.
+Tier 2 change, so its design must list it.
 
 ## Architecture and deployment
 
@@ -242,8 +287,10 @@ this area.
 
 ## Project conventions
 
-- Keep projection calculations in `src/engine/`; do not duplicate financial
-  formulas across the web and API layers.
+- Put projections and money formulas in `src/engine/`, with any calculation they use. A
+  simple calculation that only one feature shows, such as an age, stays in that feature's
+  API folder until a projection needs it, then moves to the engine. Never repeat a
+  calculation in the web app.
 - Use `Decimal` for monetary values. The engine rejects binary `float` inputs
   and rejects floats before they can enter Decimal calculations.
 - Keep Canadian federal and provincial tax parameters versioned under

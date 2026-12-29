@@ -21,6 +21,9 @@ and file epics and features.
    you, and which are guesses.
 5. **Show the whole draft and wait.** File it only after the owner agrees to that draft.
    A request to write or plan something isn't agreement to file it.
+6. **Say what happens next.** If it could be a [small
+   feature](../../AGENTS.md#small-features), the tech lead agent can start its design now,
+   and the owner approves both together. Otherwise, ask the owner to approve the feature.
 
 If you can't use the web or ask questions here, say which one is missing at the start. One
 page that won't open doesn't count, so try another. Still do step 1, then list the
