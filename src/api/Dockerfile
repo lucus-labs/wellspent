@@ -3,6 +3,7 @@ WORKDIR /app
 COPY requirements.lock ./
 COPY src/api/pyproject.toml ./
 COPY src/api/app ./app
+COPY src/engine/*.py ./engine/
 COPY src/api/alembic.ini ./
 RUN python -m pip install --disable-pip-version-check -r requirements.lock \
     && python -m pip install --disable-pip-version-check --no-deps .

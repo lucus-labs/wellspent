@@ -7,4 +7,6 @@ can read it from request.state.session.
 
 from fastapi import APIRouter
 
-FEATURE_ROUTERS: tuple[APIRouter, ...] = ()
+from app.features.household_profile import router as household_profile_router
+
+FEATURE_ROUTERS: tuple[APIRouter, ...] = (household_profile_router,)

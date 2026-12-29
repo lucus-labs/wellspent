@@ -54,9 +54,10 @@ run the web tests.
 make test
 ```
 
-The sign-in and migration tests that need PostgreSQL are skipped unless you set
-`TEST_DATABASE_URL`. GitHub runs them for each pull request. To run them yourself, start
-Docker, then run these commands in the main folder:
+The tests that need PostgreSQL are skipped unless you set `TEST_DATABASE_URL`. They cover
+sign-in, migrations, shared database access and the household profile. GitHub runs them for
+each pull request. To run them yourself, start Docker, then run these commands in the main
+folder:
 
 ```sh
 docker run --detach --rm --name wellspent-test-db \
@@ -118,7 +119,7 @@ again.
 | --- | --- |
 | `src/web/` | The web app, built with Vue 3 |
 | `src/api/` | The API that the web app uses, built with FastAPI |
-| `src/engine/` | The Python code for financial projections. It has no projections yet, only a function that turns values into exact decimal amounts. |
+| `src/engine/` | The Python code for financial projections. It has no projections yet. It only turns values into exact decimal amounts and works out ages. |
 | `src/taxdata/` | Canadian tax data for each year. The files have no tax figures yet. |
 | `tests/` | Reserved for tests of the whole app, or of several parts together. It has no tests yet. Most tests for the web app, API, engine and tax data are inside those parts' folders. |
 | `deploy/` | The main Docker Compose setup, with optional extras for local HTTPS, secret files and setting up the first administrator when you sign in through an identity provider |
@@ -139,6 +140,10 @@ The web app (`src/web/src/`) and the API (`src/api/app/`) each have these two fo
 To add a feature, create its folder and add it to a list. Screens go in the list in
 `src/web/src/features/index.js`, and API routes go in the one in
 `src/api/app/features/__init__.py`. A feature's API routes need a signed-in session.
+
+A feature reaches the database only through `run_query` from `app.modules.database`. Write
+each value as `%s` in the statement, and pass the values separately. If a query fails, the
+error doesn't include them.
 
 Some code is outside both folders. That includes the shared web components and styles, and
 the files that start each app, such as `src/web/src/main.js` and `src/api/app/main.py`.
