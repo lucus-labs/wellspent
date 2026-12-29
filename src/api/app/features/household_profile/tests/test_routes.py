@@ -19,7 +19,6 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
-from app.features.household_profile import details
 from app.features.household_profile.routes import SAVE
 from app.main import create_app
 from app.modules.auth.security import hash_password
@@ -41,32 +40,47 @@ from app.modules.database import DatabaseError
 PROFILE = f"{PREFIX}/api/household-profile"
 ALEX = {"name": "Alex Example", "birth_date": "1985-06-15"}
 SAM = {"name": "Sam Sample", "birth_date": "1992-11-03"}
-NOTHING = {"name": None, "birth_date": None, "age": None}
+NOTHING = {"name": None, "birth_date": None, "age": None, "second_adult": None}
+SAVED_ALEX = {**ALEX, "age": 42, "second_adult": None}
+SAVED_SAM = {**SAM, "age": 34, "second_adult": None}
 PRIVATE = ("Alex", "Example", "1985", "Sam", "Sample", "1992")
+# The API refuses these for either adult.
+UNREAL_BIRTH_DATES = [
+    "2027-02-30",
+    "2027-02-29",
+    "1992-13-01",
+    "1992-11-00",
+    "92-11-03",
+    "١٩٩٢-١١-٠٣",
+    19921103,
+]
+REFUSED_BODIES = [
+    (b'{"name": "Sam Sample", "birth_date": "1992-02-30"}', "birth_date_not_real"),
+    (
+        b'{"name": "Sam Sample", "birth_date": "2992-11-03"}',
+        "birth_date_in_future",
+    ),
+    (
+        json.dumps({**SAM, "name": "Sam Sample" * 11}).encode(),
+        "name_too_long",
+    ),
+    (
+        b'{"name": "Sam\\u0000Sample", "birth_date": "1992-11-03"}',
+        "name_not_accepted",
+    ),
+    (
+        b'{"name": "Sam Sample\\ud83d", "birth_date": "1992-11-03"}',
+        "name_not_accepted",
+    ),
+    (b'{"name": "Sam Sample"}', "invalid_request"),
+    (b'{"name": ["Sam Sample"], "birth_date": "1992-11-03"}', "invalid_request"),
+    (b'{"name": "Sam Sample", "birth_date": "1992-11-03",', "invalid_request"),
+    (b'{"name": "Sam\xff", "birth_date": "1992-11-03"}', "invalid_request"),
+    (b"Sam Sample 1992-11-03", "invalid_request"),
+    (b'{"Sam Sample 1992":' * 100_000, "invalid_request"),
+]
 
-
-@pytest.fixture(autouse=True)
-def clock(monkeypatch: pytest.MonkeyPatch) -> Any:
-    """Set the API's clock. It starts at noon in Alberta on July 1, 2027."""
-
-    def set_clock(utc: datetime) -> None:
-        monkeypatch.setattr(details, "now", lambda: utc)
-
-    set_clock(datetime(2027, 7, 1, 18, 0, tzinfo=UTC))
-    return set_clock
-
-
-@pytest.fixture
-def admin(auth_env: Any) -> TestClient:
-    client: TestClient = auth_env[0]
-    signin(client)
-    return client
-
-
-@pytest.fixture
-def database_url_in_use(auth_env: Any) -> str:
-    url: str = auth_env[1]
-    return url
+pytestmark = pytest.mark.usefixtures("clock")
 
 
 @pytest.fixture
@@ -91,6 +105,27 @@ def as_row(sent: dict[str, str]) -> dict[str, Any]:
     return {**sent, "birth_date": date.fromisoformat(sent["birth_date"])}
 
 
+def neighbour_in_another_household(admin: TestClient, database_url: str) -> TestClient:
+    """Sign in to a second household, made for this test."""
+    household = uuid4()
+    with psycopg.connect(database_url) as connection:
+        # One install has one household today. The profile must not rely on that.
+        for name in ("ck_household_singleton", "uq_household_singleton"):
+            connection.execute(f"ALTER TABLE household DROP CONSTRAINT {name}")
+        connection.execute(
+            "INSERT INTO household (id, name) VALUES (%s, 'Neighbour')",
+            (household,),
+        )
+        connection.execute(
+            """INSERT INTO app_user (id, username, password_hash, household_id)
+               SELECT %s, 'neighbour', password_hash, %s FROM app_user""",
+            (uuid4(), household),
+        )
+    neighbour = new_client(admin.app)
+    assert local_signin(neighbour, "neighbour").status_code == 200
+    return neighbour
+
+
 def holds_private_details(text: str) -> bool:
     return any(private in text for private in PRIVATE)
 
@@ -101,10 +136,10 @@ def holds_private_details(text: str) -> bool:
 @pytest.mark.parametrize(
     ("sent", "answer"),
     [
-        ({**ALEX, "name": None}, {"birth_date": "1985-06-15", "age": 42}),
-        ({**ALEX, "birth_date": None}, {"name": "Alex Example"}),
-        ({"name": None, "birth_date": None}, {}),
-        (ALEX, {**ALEX, "age": 42}),
+        ({**ALEX, "name": None}, {**SAVED_ALEX, "name": None}),
+        ({**ALEX, "birth_date": None}, {**NOTHING, "name": "Alex Example"}),
+        ({"name": None, "birth_date": None}, NOTHING),
+        (ALEX, SAVED_ALEX),
     ],
 )
 def test_f3_f18_either_detail_can_be_blank(
@@ -113,7 +148,7 @@ def test_f3_f18_either_detail_can_be_blank(
     assert admin.get(PROFILE).json() == NOTHING
     saved = save(admin, sent)
     assert saved.status_code == 200
-    assert saved.json() == {**NOTHING, **answer}
+    assert saved.json() == answer
     assert admin.get(PROFILE).json() == saved.json()
 
 
@@ -123,7 +158,7 @@ def test_f4_details_are_the_same_after_signing_out_and_in(admin: TestClient) -> 
     assert signed_out.status_code == 200
     assert admin.get(PROFILE).status_code == 401
     signin(admin)
-    assert admin.get(PROFILE).json() == saved == {**ALEX, "age": 42}
+    assert admin.get(PROFILE).json() == saved == SAVED_ALEX
 
 
 def test_f5_household_members_share_the_profile(admin: TestClient) -> None:
@@ -135,35 +170,20 @@ def test_f5_household_members_share_the_profile(admin: TestClient) -> None:
     change_password(member, "another long passphrase for tests")
     local_signin(member, "member", "another long passphrase for tests")
 
-    assert member.get(PROFILE).json() == {**ALEX, "age": 42}
+    assert member.get(PROFILE).json() == SAVED_ALEX
     assert save(member, SAM).status_code == 200
-    assert admin.get(PROFILE).json() == {**SAM, "age": 34}
+    assert admin.get(PROFILE).json() == SAVED_SAM
 
 
 def test_f5_other_households_are_kept_apart(
     admin: TestClient, database_url_in_use: str
 ) -> None:
-    neighbour_household = uuid4()
-    with psycopg.connect(database_url_in_use) as connection:
-        # One install has one household today. The profile must not rely on that.
-        for name in ("ck_household_singleton", "uq_household_singleton"):
-            connection.execute(f"ALTER TABLE household DROP CONSTRAINT {name}")
-        connection.execute(
-            "INSERT INTO household (id, name) VALUES (%s, 'Neighbour')",
-            (neighbour_household,),
-        )
-        connection.execute(
-            """INSERT INTO app_user (id, username, password_hash, household_id)
-               SELECT %s, 'neighbour', password_hash, %s FROM app_user""",
-            (uuid4(), neighbour_household),
-        )
     mine = save(admin, ALEX).json()
-    neighbour = new_client(admin.app)
-    local_signin(neighbour, "neighbour")
+    neighbour = neighbour_in_another_household(admin, database_url_in_use)
 
     assert neighbour.get(PROFILE).json() == NOTHING
     theirs = save(neighbour, SAM).json()
-    assert neighbour.get(PROFILE).json() == theirs == {**SAM, "age": 34}
+    assert neighbour.get(PROFILE).json() == theirs == SAVED_SAM
     assert admin.get(PROFILE).json() == mine
 
 
@@ -181,7 +201,7 @@ def test_f9_cleared_detail_stays_cleared(admin: TestClient, cleared: str) -> Non
     save(admin, ALEX)
     changed = save(admin, {**ALEX, cleared: None})
     assert changed.status_code == 200
-    expected = {**ALEX, "age": 42, cleared: None}
+    expected = {**SAVED_ALEX, cleared: None}
     if cleared == "birth_date":
         expected["age"] = None
     assert admin.get(PROFILE).json() == expected
@@ -190,18 +210,7 @@ def test_f9_cleared_detail_stays_cleared(admin: TestClient, cleared: str) -> Non
 # Refused details
 
 
-@pytest.mark.parametrize(
-    "value",
-    [
-        "2027-02-30",
-        "2027-02-29",
-        "1992-13-01",
-        "1992-11-00",
-        "92-11-03",
-        "١٩٩٢-١١-٠٣",
-        19921103,
-    ],
-)
+@pytest.mark.parametrize("value", UNREAL_BIRTH_DATES)
 def test_f10_f12_unreal_birth_date_saves_nothing(
     admin: TestClient, database_url_in_use: str, value: Any
 ) -> None:
@@ -230,41 +239,14 @@ def test_f11_f12_birth_date_cannot_be_after_today_in_alberta(
 ) -> None:
     clock(utc)
     today = save(admin, {**ALEX, "birth_date": accepted})
-    assert today.json() == {**ALEX, "birth_date": accepted, "age": 0}
+    assert today.json() == {**SAVED_ALEX, "birth_date": accepted, "age": 0}
     tomorrow = save(admin, {**SAM, "birth_date": refused})
     assert tomorrow.status_code == 422
     assert tomorrow.json() == {"detail": "birth_date_in_future"}
     assert saved_rows(database_url_in_use) == [as_row({**ALEX, "birth_date": accepted})]
 
 
-@pytest.mark.parametrize(
-    ("body", "code"),
-    [
-        (b'{"name": "Sam Sample", "birth_date": "1992-02-30"}', "birth_date_not_real"),
-        (
-            b'{"name": "Sam Sample", "birth_date": "2992-11-03"}',
-            "birth_date_in_future",
-        ),
-        (
-            json.dumps({**SAM, "name": "Sam Sample" * 11}).encode(),
-            "name_too_long",
-        ),
-        (
-            b'{"name": "Sam\\u0000Sample", "birth_date": "1992-11-03"}',
-            "name_not_accepted",
-        ),
-        (
-            b'{"name": "Sam Sample\\ud83d", "birth_date": "1992-11-03"}',
-            "name_not_accepted",
-        ),
-        (b'{"name": "Sam Sample"}', "invalid_request"),
-        (b'{"name": ["Sam Sample"], "birth_date": "1992-11-03"}', "invalid_request"),
-        (b'{"name": "Sam Sample", "birth_date": "1992-11-03",', "invalid_request"),
-        (b'{"name": "Sam\xff", "birth_date": "1992-11-03"}', "invalid_request"),
-        (b"Sam Sample 1992-11-03", "invalid_request"),
-        (b'{"Sam Sample 1992":' * 100_000, "invalid_request"),
-    ],
-)
+@pytest.mark.parametrize(("body", "code"), REFUSED_BODIES)
 def test_n3_n4_n5_refusals_hold_only_a_code(
     admin: TestClient,
     database_url_in_use: str,
@@ -369,7 +351,7 @@ def test_f19_n3_second_save_waits_then_replaces_both_details(
         statement = waiting_statement(database_url_in_use, first.info.backend_pid)
         assert not second.done()
         first.commit()
-        assert second.result(timeout=30).json() == {**SAM, "age": 34}
+        assert second.result(timeout=30).json() == SAVED_SAM
     assert saved_rows(database_url_in_use) == [as_row(SAM)]
     # PostgreSQL logs this text when a save fails, so it can't hold the details.
     assert statement.startswith("INSERT INTO household_profile")
@@ -462,7 +444,7 @@ def test_n9_account_made_before_the_profile_can_still_sign_in(
     still_signed_in = new_client(client.app)
     assert local_signin(still_signed_in, "earlier").status_code == 200
 
-    command.upgrade(config, "005_household_profile")
+    command.upgrade(config, "head")
     signed_in_later = new_client(client.app)
     assert local_signin(signed_in_later, "earlier").status_code == 200
     for earlier in (still_signed_in, signed_in_later):

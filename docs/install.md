@@ -6,9 +6,9 @@ haven't seen this project.
 
 ## Before you start
 
-You can sign in, manage your account, save one adult's name and birth date in the household
-profile and, as an administrator, manage other people's accounts. There are no planning
-features yet.
+You can sign in, manage your account, save the names and birth dates of one or two adults in
+the household profile and, as an administrator, manage other people's accounts. There are
+no planning features yet.
 
 Know these limits first:
 

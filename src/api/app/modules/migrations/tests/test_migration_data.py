@@ -28,6 +28,7 @@ LATER = NOW + timedelta(hours=8)
 HOUSEHOLD = UUID("00000000-0000-4000-8000-000000000001")
 ADMIN = UUID("00000000-0000-4000-8000-000000000002")
 MEMBER = UUID("00000000-0000-4000-8000-000000000003")
+SECOND_ADULT = UUID("00000000-0000-4000-8000-000000000004")
 SESSION = {
     "user_id": ADMIN,
     "csrf_token": "sample-csrf",
@@ -139,6 +140,17 @@ SAMPLES: dict[str, list[tuple[str, Row]]] = {
         ),
     ],
     "006_profile_opened": [("profile_opened", {"user_id": ADMIN})],
+    "007_second_adult": [
+        (
+            "second_adult",
+            {
+                "household_id": HOUSEHOLD,
+                "id": SECOND_ADULT,
+                "name": "Sam Sample",
+                "birth_date": date(1992, 11, 3),
+            },
+        ),
+    ],
 }
 
 INTENDED_CHANGES = {
@@ -273,8 +285,15 @@ def test_every_migration_runs_up_down_and_up_again(
     assert schema(database) == expected[steps[-1]]
 
 
+@pytest.mark.parametrize(
+    ("table", "details"),
+    [
+        ("household_profile", {"name": "text", "birth_date": "date"}),
+        ("second_adult", {"id": "uuid", "name": "text", "birth_date": "date"}),
+    ],
+)
 def test_n3_database_has_no_rules_for_the_profile_details(
-    database: psycopg.Connection[Row],
+    database: psycopg.Connection[Row], table: str, details: dict[str, str]
 ) -> None:
     """PostgreSQL can log the whole row when a rule is broken."""
     command.upgrade(Config(ALEMBIC), "head")
@@ -282,16 +301,13 @@ def test_n3_database_has_no_rules_for_the_profile_details(
     assert {
         row["column_name"]: (row["data_type"], row["is_nullable"])
         for row in columns
-        if row["table_name"] == "household_profile"
+        if row["table_name"] == table
     } == {
         "household_id": ("uuid", "NO"),
-        "name": ("text", "YES"),
-        "birth_date": ("date", "YES"),
+        **{column: (data_type, "YES") for column, data_type in details.items()},
     }
     definitions = [
-        row["definition"]
-        for row in constraints
-        if row["table_name"] == "household_profile"
+        row["definition"] for row in constraints if row["table_name"] == table
     ]
     # PostgreSQL 18 also lists each NOT NULL rule here.
     assert "PRIMARY KEY (household_id)" in definitions

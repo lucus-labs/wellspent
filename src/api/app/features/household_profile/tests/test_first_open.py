@@ -35,19 +35,6 @@ FIRST_OPEN = f"{PROFILE}/first-open"
 NEW_PASSWORD = "another long passphrase for tests"
 
 
-@pytest.fixture
-def admin(auth_env: Any) -> TestClient:
-    client: TestClient = auth_env[0]
-    signin(client)
-    return client
-
-
-@pytest.fixture
-def database_url_in_use(auth_env: Any) -> str:
-    url: str = auth_env[1]
-    return url
-
-
 def claim(client: TestClient) -> Any:
     return client.post(FIRST_OPEN, headers=session_headers(client))
 
