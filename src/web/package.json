@@ -27,5 +27,11 @@
     "tailwindcss": "^4.1.0",
     "vite": "8.4.6",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "js-beautify": {
+      "glob": "^14.0.9",
+      "minimatch": "^11.0.8"
+    }
   }
 }
