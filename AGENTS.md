@@ -187,8 +187,9 @@ Once a story's draft pull request is open, the Project can start the next story 
 approved design, on a branch from that one. The cost is some rework if the first story
 changes.
 
-- Go only one story ahead, and only if no other issue with `factory:ready` uses its folders.
-  The picker can't see that this story uses them until it has a pull request.
+- Go only one story ahead, and only if no issue with `factory:ready`, apart from these two
+  stories, uses its folders. Check that when you start. The picker can't see that this story
+  uses them until it has a pull request, so an issue labelled later can still overlap.
 - Assign the issue to the owner's account when you start, so the daily picker doesn't start
   it too.
 - Don't copy over each change to the first story. When it merges, take in `main`, which has
