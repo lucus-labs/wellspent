@@ -81,6 +81,8 @@ folders, tables, routes and stories.
 
 - Copy every criterion from the feature, with its number and exact words. You can add
   technical non-functional ones with new numbers. Only a feature can add functional ones.
+- If a criterion says "phone", **Technical design** gives the widths that means, and says
+  whether a phone held sideways counts.
 - Give each criterion to at least one story.
 - **Stories** has two to four, each with one result: "After this merges, you can...". A
   story holds only what that result uses, along with its tests. Split it when it has a
@@ -570,10 +572,30 @@ check that messages appear on the screen without scrolling.
    script exports `FIRST_PASSWORD` and `PASSWORD` for the form that changes it. The app allows
    30 sign-ins in 15 minutes, and a new person takes up to three, so reuse a page where you
    can.
+
+   The household profile opens by itself only at a person's first sign-in. After that, open it
+   from the menu:
+   `page.getByRole('navigation', { name: 'Main' }).getByText('Household profile').click()`.
 3. Do what the outcome says. Reload and sign in again to check that it was saved.
 4. Try each criterion, including any bad input or keyboard use it covers. If the change
    involves saved personal data, sign in as a second person, who shouldn't see the first
    one's.
+
+   A trial holds one household, and everyone you create joins it. To try a second one, call
+   `signIn('lee')` once, then move Lee into it:
+
+   ```sh
+   docker compose -p wellspent-try-story-79 exec -T db psql -U wellspent <<'SQL'
+   ALTER TABLE household DROP CONSTRAINT IF EXISTS ck_household_singleton,
+     DROP CONSTRAINT IF EXISTS uq_household_singleton;
+   WITH added AS (
+     INSERT INTO household (id, name) VALUES (gen_random_uuid(), 'Second') RETURNING id
+   )
+   UPDATE app_user SET household_id = added.id FROM added WHERE username = 'try-lee';
+   SQL
+   ```
+
+   After that, sign Lee in with `newPage` and `fillSignIn(page, 'lee')`, because `signIn` fails.
 5. Search the logs for any made-up names and amounts you entered, with
    `docker compose -p wellspent-try-story-79 logs`. They shouldn't be there.
 6. Remove the copy and its data, with the same script: `trial.mjs remove story-79`. It takes
