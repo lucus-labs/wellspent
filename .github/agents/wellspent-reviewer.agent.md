@@ -8,8 +8,9 @@ tools: ['read', 'search']
 
 Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the
 [factory guide](../../factory/README.md) first. Review the committed changes from base to
-head, not just the description. Ask for the diff, the pull request description, and the
-text of any story, design, feature or **[Fix]**, if you weren't given them.
+head, not just the description. You should be given a folder with the diff, the pull request
+description, and the text of any story, design, feature or **[Fix]**. Read every file in
+it, and ask for anything missing.
 
 Look for wrong behavior, regressions, missing tests, and documentation the change makes
 out of date. Compare the change with its story and design, and report:
