@@ -21,6 +21,11 @@ from factory.gate import design_numbers
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def normalized(name: str) -> str:
+    # These all name one package: wellspent-taxdata, wellspent_taxdata, Wellspent.Taxdata.
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def project_dependencies(package: str) -> set[str]:
     config = tomllib.loads((ROOT / "src" / package / "pyproject.toml").read_text())
     names = (
@@ -71,23 +76,34 @@ def test_lock_can_be_regenerated_and_installed_without_local_packages() -> None:
         path.parent: tomllib.loads(path.read_text())
         for path in (ROOT / "src").glob("*/pyproject.toml")
     }
-    folders = {config["project"]["name"]: path for path, config in projects.items()}
+    folders = {
+        normalized(config["project"]["name"]): path for path, config in projects.items()
+    }
+    lock = (ROOT / "requirements.lock").read_text().splitlines()
+    command_line = next(line for line in lock if "uv pip compile" in line)
+    left_out = {
+        normalized(name)
+        for name in re.findall(r"--no-emit-package (\S+)", command_line)
+    }
 
     # Without a source, uv looks for a local package on PyPI and can't write the lock.
     for folder, config in projects.items():
-        sources = config.get("tool", {}).get("uv", {}).get("sources", {})
+        uv = config.get("tool", {}).get("uv", {})
+        sources = {normalized(key): src for key, src in uv.get("sources", {}).items()}
         for dependency in config["project"].get("dependencies", []):
-            name = re.split(r"[^A-Za-z0-9._-]", dependency)[0]
+            name = normalized(re.split(r"[^A-Za-z0-9._-]", dependency)[0])
             if name in folders:
                 source = sources.get(name, {}).get("path")
                 assert source, f"{folder.name} needs a uv source for {name}"
                 assert (folder / source).resolve() == folders[name]
+                # Without this, regenerating the lock would add the local package.
+                assert name in left_out, f"lock needs --no-emit-package {name}"
 
     # The API image has only the lock, so a path or local package in it can't install.
-    for line in (ROOT / "requirements.lock").read_text().splitlines():
+    for line in lock:
         if line and not line.lstrip().startswith("#"):
             pinned = re.match(r"([A-Za-z0-9._-]+)(\[[^]]+\])?==", line)
-            assert pinned and pinned.group(1) not in folders, line
+            assert pinned and normalized(pinned.group(1)) not in folders, line
 
 
 def test_tax_parameter_years_exist() -> None:
