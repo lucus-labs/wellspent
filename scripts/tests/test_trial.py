@@ -20,12 +20,15 @@ here=$(dirname "$0")
 echo "$*" >> "$here/calls"
 case "$*" in
   *" config "*) cat "$here/plan" ;;
+  *" build") exit "$(cat "$here/build")" ;;
   compose*) env > "$here/settings" ;;
-  *local-https*) cat "$here/ports" ;;
+  *{{.Ports}}*) cat "$here/ports" ;;
+  *{{.ID}}*) cat "$here/running" ;;
+  inspect*) cat "$here/settings-of-$2" ;;
   *"$(cat "$here/filter")"*) echo "$1-found" ;;
 esac
 """
-PLAN = {
+PLAN: dict[str, dict[str, object]] = {
     "services": {
         "api": {"build": {}},
         "db": {"ports": [{"target": 5432, "host_ip": "127.0.0.1"}]},
@@ -41,7 +44,7 @@ class Docker:
         docker = folder / "docker"
         docker.write_text(DOCKER, encoding="utf-8")
         docker.chmod(0o755)
-        self.answers(filter="nothing", plan=json.dumps(PLAN), ports="")
+        self.answers(filter="nothing", plan=json.dumps(PLAN), ports="", build="0")
 
     def answers(self, **files: str) -> None:
         for name, text in files.items():
@@ -74,7 +77,9 @@ def docker(tmp_path: Path) -> Docker:
 
 
 def test_a_trial_on_this_computer_is_found(docker: Docker) -> None:
-    docker.answers(ports="80/tcp, 127.0.0.1:8482->443/tcp")
+    docker.answers(
+        ports="127.0.0.1:8481->80/tcp\n5432/tcp\n80/tcp, 127.0.0.1:8482->443/tcp"
+    )
 
     result = docker.script("trial.trialAddress('story-79')")
 
@@ -91,6 +96,8 @@ def test_a_trial_on_this_computer_is_found(docker: Docker) -> None:
         "192.168.1.20:8443->443/tcp",
         "127.0.0.1:8443->443/tcp, [::]:8443->443/tcp",
         "127.0.0.1:8000->80/tcp",
+        "127.0.0.1:8443->443/tcp\n0.0.0.0:8000->80/tcp",
+        "127.0.0.1:8443->443/tcp\n127.0.0.1:9443->443/tcp",
     ],
 )
 def test_a_trial_others_could_reach_is_refused(docker: Docker, ports: str) -> None:
@@ -104,6 +111,28 @@ def test_a_trial_others_could_reach_is_refused(docker: Docker, ports: str) -> No
     assert result.returncode != 0
     assert "running on this computer only" in result.stderr
     assert [call.split()[0] for call in docker.calls] == ["ps"]
+
+
+@pytest.mark.parametrize(
+    ("containers", "expected"),
+    [
+        ({"web": "PATH", "api": "PATH\nAUTH_MODE", "db": "PATH"}, "api"),
+        ({"app": "AUTH_MODE\nPUBLIC_BASE_URL", "db": "PATH"}, "app"),
+        ({"web": "NOT_AUTH_MODE", "db": "PATH"}, "found 0"),
+        ({"old": "AUTH_MODE", "new": "AUTH_MODE"}, "found 2"),
+    ],
+)
+def test_the_container_that_runs_the_api_is_found_whatever_its_service_is_called(
+    docker: Docker, containers: dict[str, str], expected: str
+) -> None:
+    settings = {f"settings-of-{name}": text for name, text in containers.items()}
+    docker.answers(running="\n".join(containers), **settings)
+
+    result = docker.script("trial.apiContainer('story-79')")
+
+    assert (result.returncode == 0) == (not expected.startswith("found"))
+    assert expected in (result.stdout or result.stderr)
+    assert LABEL in docker.calls[0]
 
 
 @pytest.mark.parametrize("action", ["start", "remove"])
@@ -169,10 +198,57 @@ def test_a_checkout_that_others_could_reach_is_not_started(
     assert not (docker.folder / "wellspent-try-story-79").exists()
 
 
-def test_starting_again_keeps_the_settings_and_labels_everything(
+def test_a_checkout_that_only_runs_a_published_image_is_not_started(
+    docker: Docker,
+) -> None:
+    plan = {**PLAN, "services": {"app": {"image": "ghcr.io/lucusc/wellspent:0.1.0"}}}
+    docker.answers(plan=json.dumps(plan))
+
+    result = docker.node(str(TRIAL), "start", "story-79")
+
+    assert "don't build its own code" in result.stderr
+    assert not any(" up " in call for call in docker.calls)
+
+
+def test_updating_replaces_containers_and_networks_but_keeps_the_data(
     docker: Docker,
 ) -> None:
     docker.answers(ports="127.0.0.1:8482->443/tcp")
+    docker.node(str(TRIAL), "start", "story-79")
+    docker.answers(filter=LABEL, build="1")
+    before = len(docker.calls)
+
+    failed = docker.node(str(TRIAL), "start", "story-79")
+    calls = docker.calls[before:]
+
+    assert failed.returncode == 1
+    assert [call.split()[-1] for call in calls] == ["json", "build"]
+
+    docker.answers(build="0")
+    updated = docker.node(str(TRIAL), "start", "story-79")
+    calls = docker.calls[before + len(calls) :]
+
+    assert updated.returncode == 0, updated.stderr
+    assert calls[1].endswith(" build")
+    changes = [call for call in calls[2:] if "--quiet" not in call.split()]
+    assert changes[:3] == [
+        "stop ps-found",
+        "rm --force --volumes ps-found",
+        "network rm network-found",
+    ]
+    assert changes[3].endswith(" up --detach --wait")
+    assert len(changes) == 5
+
+
+def test_starting_again_keeps_the_settings_and_labels_everything(
+    docker: Docker,
+) -> None:
+    # Neither an image name nor a volume that an installed copy uses may be shared.
+    app = {"build": {}, "image": "ghcr.io/lucusc/wellspent:0.1.0"}
+    installed = {"postgres-data": {"name": "deploy_postgres-data", "external": True}}
+    services = {**PLAN["services"], "api": app}
+    plan = {**PLAN, "services": services, "volumes": installed}
+    docker.answers(ports="127.0.0.1:8482->443/tcp", plan=json.dumps(plan))
     real = {"DATABASE_URL": "postgresql://real", "POSTGRES_PASSWORD": "real"}
 
     first = docker.node(str(TRIAL), "start", "story-79", **real)
@@ -183,12 +259,17 @@ def test_starting_again_keeps_the_settings_and_labels_everything(
     assert "real" not in settings
     assert "COMPOSE_PROJECT_NAME=wellspent-try-story-79" in settings
     assert (docker.folder / "settings").read_text(encoding="utf-8") == settings
-    labels = {"labels": {"wellspent.trial": "wellspent-try-story-79"}}
+    project = "wellspent-try-story-79"
+    labels = {"labels": {"wellspent.trial": project}}
+    own = {**labels, "external": False}
     saved = docker.folder / "wellspent-try-story-79" / "labels.json"
     assert json.loads(saved.read_text(encoding="utf-8")) == {
-        "services": {"api": {**labels, "build": labels}, "db": labels},
-        "networks": {"data": labels},
-        "volumes": {"postgres-data": labels},
+        "services": {
+            "api": {**labels, "image": f"{project}-api", "build": labels},
+            "db": labels,
+        },
+        "networks": {"data": {**own, "name": f"{project}_data"}},
+        "volumes": {"postgres-data": {**own, "name": f"{project}_postgres-data"}},
     }
     compose = [call for call in docker.calls if call.startswith("compose")]
     assert all("--env-file /dev/null" in call for call in compose)
