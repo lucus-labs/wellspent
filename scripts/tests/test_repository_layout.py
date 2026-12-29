@@ -66,6 +66,30 @@ def test_runtime_versions_are_pinned() -> None:
     assert "psycopg==" in lock
 
 
+def test_lock_can_be_regenerated_and_installed_without_local_packages() -> None:
+    projects = {
+        path.parent: tomllib.loads(path.read_text())
+        for path in (ROOT / "src").glob("*/pyproject.toml")
+    }
+    folders = {config["project"]["name"]: path for path, config in projects.items()}
+
+    # Without a source, uv looks for a local package on PyPI and can't write the lock.
+    for folder, config in projects.items():
+        sources = config.get("tool", {}).get("uv", {}).get("sources", {})
+        for dependency in config["project"].get("dependencies", []):
+            name = re.split(r"[^A-Za-z0-9._-]", dependency)[0]
+            if name in folders:
+                source = sources.get(name, {}).get("path")
+                assert source, f"{folder.name} needs a uv source for {name}"
+                assert (folder / source).resolve() == folders[name]
+
+    # The API image has only the lock, so a path or local package in it can't install.
+    for line in (ROOT / "requirements.lock").read_text().splitlines():
+        if line and not line.lstrip().startswith("#"):
+            pinned = re.match(r"([A-Za-z0-9._-]+)(\[[^]]+\])?==", line)
+            assert pinned and pinned.group(1) not in folders, line
+
+
 def test_tax_parameter_years_exist() -> None:
     taxdata = ROOT / "src" / "taxdata"
     config = tomllib.loads((taxdata / "pyproject.toml").read_text())

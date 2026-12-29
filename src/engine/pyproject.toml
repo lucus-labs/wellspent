@@ -13,3 +13,7 @@ dependencies = [
 [tool.setuptools]
 package-dir = {engine = "."}
 packages = ["engine"]
+
+# This package exists only in this repository. Never look for it on PyPI.
+[tool.uv.sources]
+wellspent-taxdata = { path = "../taxdata" }
