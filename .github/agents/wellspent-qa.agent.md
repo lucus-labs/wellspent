@@ -88,8 +88,8 @@ you found, anything still unchecked, and any criterion or serious risk those cha
 affect. If you can't tell, try it. Then report on the new commit, with CI's result for it.
 Every line must be true of it, so add one that says what you didn't repeat, which commit each
 reviewer read in full, and which fixes they didn't read.
-For example, `Carried over: passed. F1 to F8 are from <tested commit>, and nothing since
-affects them. The reviewer read <commit>, but not the fix to F3.` Keep all of that on one
+For example, `Carried over: passed. E1 to E5 are from <tested commit>, and nothing since
+affects them. The reviewer read <commit>, but not the fix to E3.` Keep all of that on one
 line, and only the result on the reviewers' own lines.
 
 ## Post the report

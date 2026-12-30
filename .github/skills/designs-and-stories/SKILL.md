@@ -57,7 +57,7 @@ why.
 - **Not included**, **Sources and reference**, **Check** (the command to run) and **When to
   stop** are all required. See [the definition of
   ready](../design-and-split/SKILL.md#definition-of-ready).
-- The story's examples are its contract. It refers to the feature's examples by number if it
+- The story's examples are its contract. It refers to the feature's examples by their position (the first, the second) if it
   helps, and never copies them.
 
 ## Worked example

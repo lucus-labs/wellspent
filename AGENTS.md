@@ -19,7 +19,8 @@ CI's result instead of re-running the whole suite. For deployment changes, also 
 `docker compose -f deploy/docker-compose.yml config --quiet`. In every Docker Compose command
 that starts or removes something, name your own project, such as `-p wellspent-check`.
 Without it you can replace the owner's installation and data. Where behavior crosses the
-proxy or browser, verify a real HTTP request too.
+proxy or browser, verify a real HTTP request too: public origin, path prefix, health
+endpoints, redirects, assets and API routes (Playwright MCP is in `.mcp.json`).
 
 ## How work flows
 
@@ -42,7 +43,8 @@ short:
 
 Never push to `main`, merge, add a pull request to the merge queue, turn on auto-merge, add
 `factory:feature-approved` or `factory:ready`, or post `/factory-approve`, even when signed in
-as the owner. Only the owner creates a release, pushes a version tag, or publishes or deletes
+as the owner. The `designs-and-stories` skill's `sync` may add `factory:ready` where
+`factory/README.md` allows it. Only the owner creates a release, pushes a version tag, or publishes or deletes
 a package.
 
 Never print the whole environment (`env`, `printenv`, `set`, a full `docker inspect` or

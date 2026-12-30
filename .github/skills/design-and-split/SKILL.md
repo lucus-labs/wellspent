@@ -74,5 +74,5 @@ A story isn't filed until it has all of these. `check story` refuses it otherwis
 - [ ] Which parts of [Secure changes](../secure-changes/SKILL.md) apply, and does an example
       test each risk?
 - [ ] Which docs does each story make out of date?
-- [ ] If an example [needs a person](../../../AGENTS.md#how-work-flows), does the design say
+- [ ] If an example [needs a person](../../guide/flow.md#examples-and-people), does the design say
       which one and in which story?

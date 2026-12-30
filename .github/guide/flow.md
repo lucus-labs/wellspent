@@ -190,7 +190,8 @@ design, on a branch from that one. The cost is some rework if the first story ch
 
 Each Project watches GitHub for its own issues and pull requests, and starts the next step
 itself. One exception: after the owner approves a feature, the Wellspent implementation
-Project [starts the next step](#start-approved-work), whoever filed it.
+Project [starts the next step](#start-approved-work), whoever filed it. The understanding
+check and the design start together, and neither waits for the other.
 
 - **After an approval,** check it before acting on it: the issue must be open, the owner must
   have filed it and added the label, and its title and text can't have changed since. The
@@ -206,7 +207,7 @@ Project [starts the next step](#start-approved-work), whoever filed it.
 ## Examples and people
 
 1. A story's examples are its contract. The feature's examples are copied nowhere; a story
-   may refer to them by number.
+   may refer to them by position (the first, the second).
 2. Every feature example belongs to at least one story, and QA checks that on the finished
    code.
 3. Privacy, access, accessibility and keeping existing data are examples too, where they

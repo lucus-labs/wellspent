@@ -30,7 +30,8 @@ out of date. Compare the change with its story and design, and report:
 - **A description that doesn't match the change,** including its risks and how it says the
   change was checked.
 
-For Tier 2, go through the owner's checks for that area in the guide and say which ones
+A design needs no approval, so also compare the guarded files the change touches with the
+design's **Folders**, and flag any the design doesn't list. For Tier 2, go through the owner's checks for that area in the guide and say which ones
 have evidence. For changes to `.github/` or `scripts/`, say whether any check does less
 than before.
 
