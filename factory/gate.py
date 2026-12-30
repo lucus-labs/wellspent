@@ -312,30 +312,51 @@ def shared_paths(some: list[str], others: list[str]) -> list[str]:
     )
 
 
+def locked_story_folders(
+    github: GitHub, policy: Policy, story: int
+) -> tuple[list[str], str | None]:
+    """Return the folders a story listed when it was locked, or why they can't be used.
+
+    The owner files a story and locks it, and only the owner's lock counts. Its Folders are what the owner
+    could see then, so an edit after the lock voids them. The design's Folders can be
+    edited at any time, so they never say what a story may change.
+    """
+    issue = github.get(f"/issues/{story}")
+    locked = None
+    for event in github.get_all(f"/issues/{story}/events"):
+        if event["event"] == "locked":
+            by_owner = same_login(event["actor"], policy.owner)
+            locked = event["created_at"] if by_owner else None
+        elif event["event"] == "unlocked":
+            locked = None
+    if issue["locked"] is not True or locked is None:
+        return [], (
+            f"Story #{story} isn't locked by @{policy.owner}. Ask the owner to check "
+            "it and lock it."
+        )
+    edited = github.issue_last_edited(story)
+    # Both times are whole seconds, so an edit in the same second counts as after.
+    if edited is not None and edited >= locked:
+        return [], (
+            f"Story #{story} was edited after it was locked, so its Folders can't be "
+            "trusted. Read it again, then unlock and lock it."
+        )
+    try:
+        return folders_of(issue), None
+    except Unclear as error:
+        return [], f"Story #{story} {error}. Have the owner fix it and check again."
+
+
 def story_notes(
-    github: GitHub, number: int, folders: list[str], story: int, guarded: list[str]
+    number: int, folders: list[str], story: int, listed: list[str]
 ) -> list[str]:
-    """Return notes that tell a story's guarded paths from the rest of its design's.
+    """Return notes that show how a story's Folders sit inside its design's.
 
     These only help the reader, so nothing here can fail the check.
     """
-    try:
-        listed = folders_of(github.get(f"/issues/{story}"))
-    except (Unclear, GitHubError):
-        unread = (
-            f"This is for story #{story}. Couldn't read its Folders, so the next list "
-            "is for the whole design."
-        )
-        return [unread, f"Design #{number} covers: {quote_paths(folders)}"]
     own = shared_paths(folders, listed)
     rest = [
         path for path in folders if not any(is_under(path, item) for item in listed)
-    ]
-    unlisted = [
-        path
-        for path in guarded
-        if any(is_under(path, item) for item in folders)
-        and not any(is_under(path, item) for item in listed)
     ]
     covers = quote_paths(own) if own else "nothing"
     notes = [f"Story #{story} covers, from design #{number}: {covers}"]
@@ -343,11 +364,6 @@ def story_notes(
         notes.append(
             f"Design #{number} also covers these, which story #{story} doesn't list in "
             f"full: {quote_paths(rest)}"
-        )
-    if unlisted:
-        notes.append(
-            f"This changes guarded files that story #{story} doesn't list: "
-            f"{quote_paths(unlisted)}. Check that they belong in this pull request."
         )
     return notes
 
@@ -434,20 +450,27 @@ def check_design(
     commits = github.commit_texts(main_sha(github), pull["head"]["sha"])
     problems = story_problems(github, policy, number, pull, commits, wait)
     report.problems += problems
-    if not problems:
-        story = min(numbers_after("closes", pull["body"]))
-        covers = story_notes(github, number, folders, story, guarded)
-    report.notes += covers + overlap_notes(github, policy, number, folders)
+    if problems:
+        report.notes += covers + overlap_notes(github, policy, number, folders)
+        return
+
+    story = min(numbers_after("closes", pull["body"]))
+    listed, why = locked_story_folders(github, policy, story)
+    if why:
+        report.problems.append(why)
+        report.notes += covers
+    else:
+        report.notes += story_notes(number, folders, story, listed)
+    report.notes += overlap_notes(github, policy, number, folders)
 
     outside = [
-        path for path in guarded if not any(is_under(path, item) for item in folders)
+        path for path in guarded if not any(is_under(path, item) for item in listed)
     ]
-    if outside:
+    if outside and not why:
         report.problems.append(
-            f"Automatic stop: these guarded files aren't in a folder that design "
-            f"#{number} lists: "
-            f"{quote_paths(outside)}. Move them out of this pull request, or have the "
-            "owner add them to its Folders."
+            f"Automatic stop: these guarded files aren't in a folder that story "
+            f"#{story} listed when it was locked: {quote_paths(outside)}. Move them "
+            "out of this pull request, or have the owner file a story that lists them."
         )
 
 
