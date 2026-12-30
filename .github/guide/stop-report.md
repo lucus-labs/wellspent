@@ -19,5 +19,7 @@ lines, in plain, short sentences.
 ```
 
 - Say what you know. If you don't know something, say so.
+- After you post it, schedule the [resume check](flow.md#pull-the-cord). Under the report,
+  one line says when you resumed.
 - A pull request's stop report goes on the pull request. A story's or feature's goes on
   that issue.

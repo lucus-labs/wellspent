@@ -240,6 +240,15 @@ the [skill](../skills/approvals-and-waiting/SKILL.md#check-that-an-item-isnt-sto
 stopped, stop work. Within about 10 minutes, post a [stop report](stop-report.md) on the
 item. Don't resume it yourself.
 
+**Wake after a resume.** Nothing tells a stopped session that the owner resumed. So a
+coordinator (a Copilot Project or session) that stopped because of the cord, once its stop
+report is posted, schedules a check on itself every 10 minutes: `save_session_automation`
+with interval `minutes` and `every_minutes` 10. Each check runs `python3 $issues stopped
+<number>` on every item it stopped for, and on #1. The check never resumes anything. It only
+notices the owner's `/factory-resume`. When none is stopped any more, clear the schedule, say
+on the item, under your stop report, that you resumed (one line), and carry on from where you
+stopped.
+
 **Automatic stops.** Trusted code fails **Factory result** with "Automatic stop" when the
 same check fails after 2 fix rounds, a change reaches a higher tier than its feature allows,
 a revert reaches `main`, or a reference example doesn't match. Everything also waits while
@@ -248,7 +257,8 @@ the same way, and ask the owner how to go on.
 
 **Practice stop.** After this merges, the owner stops one real story with `/factory-stop
 practice`. The Project checks that the agent stopped and posted a report within 10 minutes,
-and that **Factory result** failed. The owner then resumes with `/factory-resume`.
+and that **Factory result** failed. The owner then resumes with `/factory-resume`, and the
+Project must resume within about 10 minutes of that.
 
 ## Examples and people
 
