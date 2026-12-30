@@ -614,7 +614,9 @@ def size_problems(policy: Policy, body: str) -> list[str]:
         )
     # Loose on purpose: `saved 1`, `saved: 1` and `1 saved` all work.
     saved = re.search(
-        r"saved\W{0,3}(\d+)|(\d+)\W{0,3}saved", values["Data movements"], re.IGNORECASE
+        r"\bsaved\W{0,3}(\d+)|(\d+)\W{0,3}saved\b",
+        values["Data movements"],
+        re.IGNORECASE,
     )
     blocking = re.match(r"(\d+) blocking", values["Open questions"])
     if not saved:
@@ -648,7 +650,7 @@ def size_problems(policy: Policy, body: str) -> list[str]:
                 else " and no reason they go together"
             ),
         ),
-        (bool(int(blocking[1])), "an open question that blocks it"),
+        (int(blocking[1]) > limits["blocking"], "an open question that blocks it"),
     ]
     reasons = [why for hit, why in found if hit]
     if reasons:
