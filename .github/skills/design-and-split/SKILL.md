@@ -87,7 +87,7 @@ one story, with no layer limit. Two guarded areas may stay in one story only whe
 the same journey step. Add `- Why guarded areas belong together: <reason>`. The reviewer
 checks that reason. Guarded areas count by folder, and a calculation with its tax data
 and reference pack, or a Dockerfile with `.dockerignore` and its image check, count as one
-(`AREA_GROUPS` in `issues.py`). New saved data with a second, unrelated guarded area is split. A new
+(`AREA_GROUPS` in `issues.py`). Privacy and the other default kinds are allowed, not required. New saved data with a second, unrelated guarded area is split. A new
 test file in a guarded folder isn't an area (`issues.py` takes that from `new_test_files` in
 `factory/policy.json`). Write Data movements loosely, such as `saved 1, shown 2`. A story may
 wait for a story of another design by its issue number. The numbers are `SIZE_LIMITS` in `issues.py`, kept in one place so they can be tuned after the

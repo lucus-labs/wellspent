@@ -213,7 +213,7 @@ check and the design start together, and neither waits for the other.
 - **After an approval,** check it before acting on it: the issue must be open, the owner must
   have filed it and added the label, and its title and text can't have changed since. The
   [skill](../skills/approvals-and-waiting/SKILL.md#check-an-approval) says how.
-- **After a merge,** file the next story, run `sync`, and start guarded work that was
+- **After a merge,** run `sync`, and start the next story and any guarded work that was
   waiting, or finish the story you built early. The daily picker starts the rest.
 - **Never update a branch only because `main` moved.** The queue covers that. On a Tier 3
   branch, take in `main` before you ask the owner to approve its commit, because any new

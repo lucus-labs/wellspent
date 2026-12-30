@@ -155,7 +155,7 @@ NEW_STORY_HEADINGS = ("Journey step", "Non-functional criteria", "Size card")
 # Steps like `J1, step 2`, `J1, steps 1-3` or `J1, step 2; J2, step 1`.
 JOURNEY_STEP = re.compile(
     r"J\d+, steps? \d+(?:\s*[-–,]\s*\d+)*(?:\s*;\s*J\d+, steps? \d+(?:\s*[-–,]\s*\d+)*)*"
-    r"(?:\b.*)?|None: \S.*",
+    r"(?:\s+\S.*)?|None: \S.*",
     re.DOTALL,
 )
 NUMBER = r"#([1-9][0-9]{0,8})"
@@ -295,7 +295,7 @@ def stories_in(body: str | None) -> tuple[list[Story], list[str]]:
             continue
         if not re.fullmatch(r"Nothing\.?|story \d+(, story \d+)*", found[3]):
             problems.append(
-                f"Story {number} must wait for `Nothing`, or for `story 1`."
+                f"Story {number} must wait for `Nothing`, or for `story 1`, or a list like `story 1, story 2`."
             )
         waits_for = {int(item) for item in re.findall(r"story (\d+)", found[3])}
         if any(not 0 < item < int(number) for item in waits_for):

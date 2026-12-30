@@ -606,6 +606,11 @@ def test_a_journey_step_may_be_a_range_or_a_list(step: str) -> None:
     )
 
 
+def test_a_malformed_journey_step_list_is_refused() -> None:
+    bad = replaced(STORY, "Journey step", "J1, steps 1-3, J2, step 1")
+    assert "Journey step must start" in problems_with("story", bad)
+
+
 def test_size_card_values_must_have_the_documented_shape() -> None:
     for name, value, text in (
         ("Data movements", "lots", "Data movements must say how much is saved"),
