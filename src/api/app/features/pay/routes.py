@@ -41,9 +41,9 @@ MAX_BODY_BYTES = 4096
 async def raw_body(request: Request) -> bytes:
     body = bytearray()
     async for chunk in request.stream():
-        body += chunk
-        if len(body) > MAX_BODY_BYTES:
+        if len(body) + len(chunk) > MAX_BODY_BYTES:
             raise HTTPException(status_code=413, detail="request_too_large")
+        body += chunk
     return bytes(body)
 
 

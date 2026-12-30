@@ -1,3 +1,4 @@
+import asyncio
 import json
 import traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -11,6 +12,7 @@ import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
 from app.features.household_profile.tests.conftest import (
@@ -322,6 +324,32 @@ def test_oversized_saves_are_refused_without_changing_pay(
     assert query(database_url_in_use, "SELECT * FROM adult_pay") == before
     at_limit = json.dumps(WEEKLY).ljust(routes.MAX_BODY_BYTES)
     assert admin.put(url, content=at_limit, headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("chunks", "allowed"),
+    [
+        ([b"a" * 4000, b"b" * 96], True),
+        ([b"a" * 4096, b"b"], False),
+        ([b"a" * 4097], False),
+    ],
+)
+def test_request_size_is_checked_before_each_chunk_is_kept(chunks, allowed):
+    async def receive():
+        part = chunks.pop(0)
+        return {"type": "http.request", "body": part, "more_body": bool(chunks)}
+
+    expected = b"".join(chunks)
+    request = Request({"type": "http", "method": "PUT", "headers": []}, receive)
+    if allowed:
+        assert asyncio.run(routes.raw_body(request)) == expected
+    else:
+        with pytest.raises(HTTPException) as refused:
+            asyncio.run(routes.raw_body(request))
+        assert (refused.value.status_code, refused.value.detail) == (
+            413,
+            "request_too_large",
+        )
 
 
 def test_f30_f32_database_failures_never_look_empty(
