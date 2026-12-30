@@ -692,6 +692,22 @@ def test_a_lock_by_someone_else_does_not_count() -> None:
     assert_fails(github, "Story #50 isn't locked by @lucusc")
 
 
+def test_a_lock_shown_as_the_organization_counts_for_an_owner_story() -> None:
+    """The Actions token sees the organization as who locked, not the person."""
+    github = story()
+    github.edited[50] = EARLIER
+    github.events[50] = [github.event("locked", LATER, actor="lucus-labs")]
+    assert_passes(github)
+
+
+def test_a_lock_shown_as_the_organization_fails_if_the_owner_didnt_file_it() -> None:
+    github = story()
+    github.edited[50] = EARLIER
+    github.issues[50]["user"] = {"login": "someone-else"}
+    github.events[50] = [github.event("locked", LATER, actor="lucus-labs")]
+    assert_fails(github, "Story #50 wasn't filed from @lucusc's account")
+
+
 def test_a_story_locked_again_after_an_edit_passes() -> None:
     github = story()
     github.edited[50] = LATER

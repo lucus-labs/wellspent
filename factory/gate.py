@@ -322,10 +322,16 @@ def locked_story_folders(
     edited at any time, so they never say what a story may change.
     """
     issue = github.get(f"/issues/{story}")
+    # The Actions token isn't a member of the organization, so GitHub shows it the
+    # organization, not the person, as who locked. A lock by someone else with write
+    # access looks the same, so the check that the owner filed the story matters.
+    repo_owner = github.repo.split("/")[0]
     locked = None
     for event in github.get_all(f"/issues/{story}/events"):
         if event["event"] == "locked":
-            by_owner = same_login(event["actor"], policy.owner)
+            by_owner = same_login(event["actor"], policy.owner) or same_login(
+                event["actor"], repo_owner
+            )
             locked = event["created_at"] if by_owner else None
         elif event["event"] == "unlocked":
             locked = None
