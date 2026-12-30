@@ -7,12 +7,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        The owner approves this with a label. Any later edit cancels the approval, so put updates in comments. [How work flows](https://github.com/lucus-labs/wellspent/blob/main/AGENTS.md#how-work-flows) says when a change needs a design, and the [skill](https://github.com/lucus-labs/wellspent/blob/main/.github/skills/designs-and-stories/SKILL.md) has a complete example.
+        A design needs no approval of its own. Its feature's approval covers it. [How work flows](https://github.com/lucus-labs/wellspent/blob/main/AGENTS.md#how-work-flows) says when a change needs a design, and the [skill](https://github.com/lucus-labs/wellspent/blob/main/.github/skills/designs-and-stories/SKILL.md) has a complete example.
   - type: textarea
     id: feature
     attributes:
       label: Feature
-      description: "The feature's number. Work that isn't a feature needs no design. If the owner asked for one anyway, write `None:` and a reason."
+      description: The approved feature's number. Work that isn't a feature needs no design.
       placeholder: |
         #12
     validations:
@@ -25,36 +25,20 @@ body:
     validations:
       required: true
   - type: textarea
-    id: acceptance
-    attributes:
-      label: Acceptance criteria
-      description: Copy the feature's criteria exactly, with their numbers. You can add technical non-functional ones with new numbers.
-      value: |
-        **Functional**
-
-        - F1. 
-
-        **Non-functional**
-
-        - N1. 
-    validations:
-      required: true
-  - type: textarea
     id: stories
     attributes:
       label: Stories
-      description: Two to four, in order, each with one result someone can try. Leave this empty if there's no feature.
+      description: One or more, in order, each with one result someone can try. The first is a thin version that works from end to end.
       placeholder: |
         #### 1. See where you're signed in
 
         After this merges, you can see where you're signed in.
 
-        - **Criteria:** F1, N1
         - **Folders:** src/api/app/modules/auth, src/web/src/features/sign_ins
         - **Waits for:** Nothing
         - **Technical design:** ...
     validations:
-      required: false
+      required: true
   - type: textarea
     id: technical
     attributes:
@@ -77,13 +61,6 @@ body:
     attributes:
       label: Risks
       description: What could go wrong, who would notice, and how will you prevent it? Include how someone could misuse it.
-    validations:
-      required: true
-  - type: textarea
-    id: tests
-    attributes:
-      label: Tests
-      description: How will each criterion, and each way to misuse it, be checked? If part of one needs a person, say which part, why no tool can check it, and in which story.
     validations:
       required: true
   - type: textarea

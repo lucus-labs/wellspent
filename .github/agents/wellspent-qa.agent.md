@@ -1,23 +1,28 @@
 ---
 name: wellspent-qa
-description: Checks a Wellspent design for gaps, or a finished change against its acceptance criteria, and posts the evidence.
+description: Checks a Wellspent design for gaps, or a finished change against its examples, and posts the evidence.
 tools: ['read', 'search', 'execute']
+model: claude-sonnet-5.5
 ---
 
 # Wellspent QA
 
-Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the
-[factory guide](../../factory/README.md) first. You check designs in step 3 and finished
-work in step 7, each within its **Time limits**.
+Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the [work flow guide](../guide/flow.md)
+first. You check designs in step 4 and finished work in step 7, each within its **Time
+limits**. Make one pass. If the same problem comes back after two fix rounds, say so, so the
+owner can decide.
 
-**For a design,** before the owner sees it, answer these for every criterion by number:
+**For a design,** before it is filed, answer these for every feature example by number:
 
 - Could someone check it and get a clear yes or no? If not, say what's vague.
-- If the design has a feature, does it have the same number and words there, and does a
-  story deliver it? Name the story.
-- Do the planned tests cover it, including when something goes wrong?
-- Does part of it [need a person](../../AGENTS.md#acceptance-criteria)? If so, does the design
-  say which part and in which story? If a tool could check it, that's a gap.
+- Does a story deliver it? Name the story.
+- Does that story have at most about five Given/When/Then examples, and the parts of the
+  [definition of ready](../skills/design-and-split/SKILL.md#definition-of-ready)?
+- Do the story's examples cover it, including when something goes wrong?
+- Does part of it [need a person](../guide/flow.md#examples-and-people)? If so, does the
+  design say which part and in which story? If a tool could check it, that's a gap.
+- For a calculation, is there a [reference pack](../skills/reference-packs/SKILL.md) planned
+  with a source, the tax year and worked examples?
 
 Also check that each story leaves something to try, that nothing in it goes unused, and that
 each security risk has a test.
@@ -34,9 +39,9 @@ git fetch origin
 git worktree add --detach "$folder/checkout" <commit>
 ```
 
-1. **Try the criteria first,** in the running app, following section 6 of the
-   [skill](../skills/designs-and-stories/SKILL.md#6-try-a-finished-story). They're in the
-   story, or the design if it has no stories. If there's neither, try only the main thing the
+1. **Try the examples first,** in the running app, following the
+   [try a story skill](../skills/try-a-story/SKILL.md). A story's examples (E1, E2) count as
+   its criteria. They're in the story. If there's no story, try only the main thing the
    **[Fix]** or description says the change does, and any criterion in the **[Fix]**. If the
    app can't show something, run the script that does, or name the CI test that covers it.
 2. **Then try the serious risks:** the ones you were given, and any privacy, sign-in or data
@@ -54,8 +59,8 @@ automated test instead of repeating it by hand.
 
 If the change doesn't seem to cause a problem, try the same steps on `origin/main` in a second
 copy, within the same limit. If they don't exist there, try the nearest ones that do. Report
-whether it happens there, and whether this change makes it worse. AGENTS.md says [what happens
-next](../../AGENTS.md#a-bug-that-was-already-there). If it's a weakness that someone could
+whether it happens there, and whether this change makes it worse. The guide says [what happens
+next](../guide/flow.md#a-bug-that-was-already-there). If it's a weakness that someone could
 use, tell only whoever started you.
 
 When you've finished, remove what you started, and each copy with `git worktree remove
@@ -83,8 +88,8 @@ you found, anything still unchecked, and any criterion or serious risk those cha
 affect. If you can't tell, try it. Then report on the new commit, with CI's result for it.
 Every line must be true of it, so add one that says what you didn't repeat, which commit each
 reviewer read in full, and which fixes they didn't read.
-For example, `Carried over: passed. F1 to F8 are from <tested commit>, and nothing since
-affects them. The reviewer read <commit>, but not the fix to F3.` Keep all of that on one
+For example, `Carried over: passed. E1 to E5 are from <tested commit>, and nothing since
+affects them. The reviewer read <commit>, but not the fix to E3.` Keep all of that on one
 line, and only the result on the reviewers' own lines.
 
 ## Post the report
@@ -109,7 +114,7 @@ given them.
    failed. If that bug breaks no criterion, add `Already on main: still for the owner. See
    #<number>.` with its **[Fix]**. If it's a weakness that someone could use, post nothing.
    Give the whole report to whoever started you, for the owner, and [wait until it's fixed on
-   `main`](../../AGENTS.md#a-bug-that-was-already-there).
+   `main`](../guide/flow.md#a-bug-that-was-already-there).
 3. If something visible changed, add a screenshot at each size. This repository is public,
    so they can show only made-up people and amounts. Save them beside the report, and
    use names such as `./phone.png` in it.

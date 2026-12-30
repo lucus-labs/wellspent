@@ -1,5 +1,5 @@
 name: Feature
-description: Say what someone will be able to do. The product owner agent writes these with the owner.
+description: Say what someone will be able to do, in a short brief. The owner writes it, and the product owner agent can help.
 title: "[Feature] "
 labels:
   - needs-triage
@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The owner approves this with a label. Any later edit cancels the approval, so put updates in comments. Leave out folders, tables and stories, because the design covers those. [How work flows](https://github.com/lucus-labs/wellspent/blob/main/AGENTS.md#how-work-flows) says which kind of issue to use. This is public, so use made-up people and amounts.
+        The owner approves this with a label. Any later edit cancels the approval, so put updates in comments. The approval also covers its design and stories. Leave out folders, tables and stories, because the design covers those. [How work flows](https://github.com/lucus-labs/wellspent/blob/main/AGENTS.md#how-work-flows) says which kind of issue to use. This is public, so use made-up people and amounts.
   - type: textarea
     id: epic
     attributes:
@@ -27,17 +27,10 @@ body:
     validations:
       required: true
   - type: textarea
-    id: who
+    id: what
     attributes:
-      label: Who it's for
-      description: Who needs this, and what can't they do today?
-    validations:
-      required: true
-  - type: textarea
-    id: included
-    attributes:
-      label: Included
-      description: What does this cover?
+      label: What people enter and see
+      description: Describe what the person does and sees, step by step, including when something goes wrong. Say what is saved, if anything.
     validations:
       required: true
   - type: textarea
@@ -48,45 +41,19 @@ body:
     validations:
       required: true
   - type: textarea
-    id: how
+    id: examples
     attributes:
-      label: How it works
-      description: Describe each step for the person using it, including when something goes wrong.
-    validations:
-      required: true
-  - type: textarea
-    id: saved
-    attributes:
-      label: What's saved and why
-      description: List each piece of information, and what uses it. If nothing new is saved, say so.
-    validations:
-      required: true
-  - type: textarea
-    id: acceptance
-    attributes:
-      label: Acceptance criteria
-      description: "What must be true when this is done? Functional is what it does. Non-functional is how well, such as privacy, accessibility and speed. If none of those apply, write `None:` and why."
+      label: Examples
+      description: Two or three short examples with made-up people. One item per line.
       value: |
-        **Functional**
-
-        - F1. 
-
-        **Non-functional**
-
-        - N1. 
+        - 
+        - 
     validations:
       required: true
   - type: textarea
     id: sources
     attributes:
       label: Sources
-      description: Link each claim you researched, with the date you checked it. Label anything else as a guess, or as something the owner said.
-    validations:
-      required: true
-  - type: textarea
-    id: decisions
-    attributes:
-      label: Open decisions
-      description: What can only the owner decide? This must say "None" before the feature can be approved.
+      description: "Link each claim you researched, with the date you checked it. Label anything else as a guess, or as something the owner said. If there's nothing to research, write `None:` and why."
     validations:
       required: true

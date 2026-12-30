@@ -1,5 +1,5 @@
 name: Story
-description: The next piece of an approved design, built in one pull request. The tech lead agent writes these.
+description: One thing someone can do or see, built in one pull request. The tech lead agent writes these.
 title: "[Story] "
 labels:
   - needs-triage
@@ -7,12 +7,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Copy the title, outcome and criteria from the approved design without changing them. [How work flows](https://github.com/lucus-labs/wellspent/blob/main/AGENTS.md#how-work-flows) says who files stories and when.
+        The tech lead agent files this from the design. Its examples are its contract. [How work flows](https://github.com/lucus-labs/wellspent/blob/main/AGENTS.md#how-work-flows) says who files stories and when.
   - type: textarea
     id: design
     attributes:
       label: Design
-      description: The approved design's number, and which of its stories this is.
+      description: The design's number, and which of its stories this is.
       placeholder: |
         #13, story 1
     validations:
@@ -27,18 +27,42 @@ body:
     validations:
       required: true
   - type: textarea
-    id: acceptance
+    id: examples
     attributes:
-      label: Acceptance criteria
-      description: "Copy the ones the design gives this story, with their numbers. If no non-functional ones apply, write `None:` and why."
+      label: Examples
+      description: One to five. Each is `- E1. Given ..., when ..., then ...`, numbered in order.
       value: |
-        **Functional**
-
-        - F1. 
-
-        **Non-functional**
-
-        - N1. 
+        - E1. Given , when , then 
+    validations:
+      required: true
+  - type: textarea
+    id: not_included
+    attributes:
+      label: Not included
+      description: What might someone expect that this leaves out?
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources and reference
+      description: "Where the facts come from. For a calculation, the official source's URL, the tax year and the reference examples file. If there are none, write `None:` and why."
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Check
+      description: The command to run, in backticks, and what else shows it works.
+      placeholder: |
+        `./scripts/build.sh`
+    validations:
+      required: true
+  - type: textarea
+    id: stop
+    attributes:
+      label: When to stop
+      description: What should make the builder stop and say so instead of going on?
     validations:
       required: true
   - type: textarea
@@ -46,13 +70,6 @@ body:
     attributes:
       label: Technical design
       description: Which tables, routes, screens and existing code does this use or change?
-    validations:
-      required: true
-  - type: textarea
-    id: tests
-    attributes:
-      label: Tests
-      description: How will each criterion be checked?
     validations:
       required: true
   - type: textarea
