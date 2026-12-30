@@ -18,10 +18,15 @@ from factory.tests.fakes import FakeGitHub
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-PULL_REQUEST_ONLY = "github.event_name == 'pull_request'"
-ALLOWED_CONDITIONS = {
-    "Clean-clone build": PULL_REQUEST_ONLY,
-    "Dependency review": (f"{PULL_REQUEST_ONLY} && !github.event.repository.private"),
+# GitHub counts a skipped job as passing, so these must run for both.
+BEFORE_MERGING = (
+    "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
+)
+ALLOWED_CONDITIONS: dict[str, list[str | None]] = {
+    "Clean-clone build": [BEFORE_MERGING],
+    "Dependency review": [f"({BEFORE_MERGING}) && !github.event.repository.private"],
+    # The second is for once its workflow also has a job for the merge queue.
+    "Factory gate": [None, "github.event_name == 'pull_request_target'"],
 }
 PYTEST = (
     "pytest factory/tests scripts/tests deploy/tests src/api/tests src/api/app "
@@ -75,13 +80,16 @@ def required_checks() -> list[str]:
 
 
 def test_every_required_check_is_described_here() -> None:
-    assert set(required_checks()) == set(MUST_RUN)
+    # The gate's own job doesn't run in the merge queue, so it can't be required there.
+    # The gate also reports "Factory result", which is.
+    in_the_queue = set(MUST_RUN) - {"Factory gate"}
+    assert sorted(required_checks()) in (sorted(MUST_RUN), sorted(in_the_queue))
 
 
 @pytest.mark.parametrize("name", list(MUST_RUN))
 def test_required_check_still_runs_and_can_fail(name: str) -> None:
     job = jobs()[name]
-    assert job.get("if") == ALLOWED_CONDITIONS.get(name)
+    assert job.get("if") in ALLOWED_CONDITIONS.get(name, [None])
     assert "continue-on-error" not in job
     commands = []
     for step in job["steps"]:
@@ -292,11 +300,12 @@ def test_publishing_with_a_personal_token_is_refused() -> None:
     assert problems == ["trigger", "permissions", "secret"]
 
 
-def test_ci_runs_on_every_pull_request() -> None:
+@pytest.mark.parametrize("event", ["pull_request", "merge_group"])
+def test_ci_runs_on_every_pull_request_and_in_the_merge_queue(event: str) -> None:
     # YAML reads the key "on" as true.
     triggers = load(WORKFLOWS / "ci.yml")[True]
-    assert "pull_request" in triggers
-    assert triggers["pull_request"] is None
+    assert event in triggers
+    assert triggers[event] is None
 
 
 def test_workflows_that_trust_main_never_use_pull_request_code() -> None:

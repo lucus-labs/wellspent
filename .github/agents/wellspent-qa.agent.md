@@ -70,8 +70,7 @@ say so. A skipped or unavailable check is not a pass.
 ## Time limits
 
 You have 15 minutes for a design, 20 for a first check of finished work, and 10 for any
-recheck, including after an update from `main`. Note when you start. Waiting for CI doesn't
-count.
+recheck. Note when you start. Waiting for CI doesn't count.
 
 At the limit, stop and report what you did and didn't check. Whoever started you can give you
 10 more minutes, once, and only for a criterion or serious risk you haven't checked. If it's
@@ -124,29 +123,6 @@ given them.
 
 Never edit a comment. A new commit, or a mistake, needs a new one. Post only your own
 report, and never one that somebody else wrote.
-
-## After an update from main
-
-This is for a pull request that's marked ready, or a draft whose last checks are done. Check
-whether its own changes are the same as just before the update. Run this for the last commit
-before it, then for the new one:
-
-```sh
-git fetch origin
-git diff --full-index --binary origin/main...<commit> | git patch-id --verbatim
-```
-
-There was a conflict if `git show --remerge-diff --format= <merge commit>` prints anything
-for a merge from `main`. If there was, or the first value differs, stop and say that step 7
-starts again. Otherwise:
-
-1. Read what `main` brought in, with `git diff <commit before the update> <new commit>`.
-2. If that touches anything the change uses, try the outcome again. If it affects how the
-   change works, stop and say that step 7 starts again. The exception is the fix for a [bug
-   that was already there](../../AGENTS.md#a-bug-that-was-already-there): check again
-   whatever it stopped from working, and anything else it affects. If the change needed a
-   security review, say that the security reviewer has to check how the two work together.
-3. Report on the new commit, as in **Check a later commit**, with every required line.
 
 ## Limits
 
