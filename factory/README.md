@@ -234,8 +234,6 @@ For Tier 0 and 1, and for stories, any of these makes it wait:
 - Anything in one of the policy's `areas`, and any guarded file.
 - Files that `wait` lists, such as the navigation and each feature's `index.js`, and new
   feature folders.
-- Features that show saved personal data, such as `household_profile`. `wait` lists those
-  too. When you add another one, add its folder to that list.
 - Deleted or moved files, links, and files that can be run.
 - API features, and anything else that `allowed` and `styling_only` don't list.
 - Shared components, unless only their plain `class` attributes changed.

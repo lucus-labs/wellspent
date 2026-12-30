@@ -706,7 +706,6 @@ def test_real_changes_that_waited(
     [
         ("src/api/app/features/plan/routes.py", "not on the list"),
         ("src/web/src/features/index.js", "always the owner's"),
-        ("src/web/src/features/household_profile/Profile.vue", "always the owner's"),
         (f"{PLAN}index.js", "always the owner's"),
         (f"{PLAN}data.json", "not on the list"),
         ("src/web/src/components/ui/card/index.js", "not on the list"),
@@ -726,6 +725,11 @@ def test_real_changes_that_waited(
 def test_other_places_wait(path: str, expected: str) -> None:
     [reason] = file_reasons({path: "1\n"}, {path: "2\n"})
     assert expected in reason
+
+
+def test_a_feature_that_shows_saved_data_does_not_wait_for_that_reason() -> None:
+    path = "src/web/src/features/household_profile/Profile.vue"
+    assert file_reasons({path: "<p>1</p>\n"}, {path: "<p>2</p>\n"}) == []
 
 
 def test_new_folders_deleted_files_and_unusual_modes_wait() -> None:
