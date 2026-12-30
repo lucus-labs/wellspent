@@ -2,6 +2,7 @@ import asyncio
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -19,7 +20,8 @@ from app.features.household_profile.tests.conftest import (
 from app.features.household_profile.tests.test_routes import (
     neighbour_in_another_household,
 )
-from app.features.spending import routes
+from app.features.pay.tests.test_routes import added_adult
+from app.features.spending import pay_month, routes
 from app.main import create_app
 from app.modules.auth.tests.test_auth import (
     ORIGIN,
@@ -65,7 +67,23 @@ def check_shape(response):
     assert response.status_code == 200, response.text
     assert "no-store" in response.headers["cache-control"]
     page = response.json()
-    assert set(page) == {"month", "categories"}
+    assert set(page) == {
+        "month",
+        "month_over",
+        "adults",
+        "pay_error",
+        "arrived_total",
+        "categories",
+    }
+    assert isinstance(page["month_over"], bool)
+    if page["pay_error"]:
+        assert page["adults"] is None and page["arrived_total"] is None
+    else:
+        assert len(page["arrived_total"].split(".")[1]) == 2
+        for adult in page["adults"]:
+            assert set(adult) == {"role", "name", "state", "pays"}
+            for pay in adult["pays"]:
+                assert set(pay) == {"payday", "arrived", "amount"}
     for category in page["categories"]:
         assert set(category) == {"id", "name", "total"}
         if category["total"] is not None:
@@ -752,3 +770,161 @@ def test_n7_spending_migration_keeps_profiles_accounts_and_sessions(
     assert admin.get(f"{PREFIX}/api/household-profile").json() == profile
     assert query(database_url_in_use, "SELECT * FROM app_user") == users
     assert len(opened(admin)["categories"]) == 9
+
+
+# Pay in the month (story 4)
+PROFILE = f"{PREFIX}/api/household-profile"
+PAY = f"{PREFIX}/api/pay"
+TWICE = {
+    "no_salary": False,
+    "salary": "$51,600",
+    "schedule": "twice_a_month",
+    "payday": None,
+    "days": [6, 20],
+}
+MONTHLY = {**TWICE, "salary": "$38,400", "schedule": "monthly", "days": [15]}
+NO_SALARY: dict[str, Any] = {
+    "no_salary": True,
+    "salary": None,
+    "schedule": None,
+    "payday": None,
+    "days": [],
+}
+
+
+def at(day, utc_hour=18):
+    return datetime(*day, utc_hour, tzinfo=UTC)
+
+
+def put_pay(client, year, who, body):
+    response = client.put(
+        f"{PAY}/{year}/{who}", json=body, headers=session_headers(client)
+    )
+    assert response.status_code == 200, response.text
+
+
+def alex_and_sam(client, year=2026):
+    adult = added_adult(client)
+    put_pay(client, year, "owner", TWICE)
+    put_pay(client, year, f"other-adult/{adult}", MONTHLY)
+    return adult
+
+
+def month_page(client, month):
+    return check_shape(client.get(f"{SPENDING}/{month}"))
+
+
+def test_e1_each_pay_in_the_month_is_listed_and_arrived_pay_is_counted(admin, clock):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+    page = month_page(admin, "2026-11")
+    assert page["month_over"] is True and page["pay_error"] is False
+    assert [(a["role"], a["state"]) for a in page["adults"]] == [
+        ("owner", "estimated"),
+        ("other_adult", "estimated"),
+    ]
+    assert page["adults"][0]["pays"] == [
+        {"payday": "2026-11-06", "arrived": True, "amount": "2150.00"},
+        {"payday": "2026-11-20", "arrived": True, "amount": "2150.00"},
+    ]
+    assert page["adults"][1]["pays"] == [
+        {"payday": "2026-11-15", "arrived": True, "amount": "3200.00"}
+    ]
+    assert page["arrived_total"] == "7500.00"
+
+
+def test_e1_the_months_pay_matches_the_pay_page(admin, clock):
+    clock(at((2026, 12, 15)))
+    alex_and_sam(admin)
+    year = admin.get(f"{PAY}/2026").json()
+    for number in range(1, 13):
+        page = month_page(admin, f"2026-{number:02d}")
+        for shown, adult in zip(page["adults"], year["adults"], strict=True):
+            expected = [
+                {"payday": p["payday"], "arrived": p["arrived"], "amount": p["full"]}
+                for p in adult["estimate"]["pays"]
+                if p["payday"].startswith(f"2026-{number:02d}")
+            ]
+            assert shown["pays"] == expected
+
+
+def test_e2_a_pay_that_has_not_arrived_is_listed_and_not_counted(admin, clock):
+    clock(at((2026, 12, 29)))
+    adult = added_adult(admin)
+    put_pay(admin, 2026, "owner", TWICE)
+    put_pay(admin, 2026, f"other-adult/{adult}", {**MONTHLY, "days": [31]})
+    page = month_page(admin, "2026-12")
+    assert page["month_over"] is False
+    assert page["adults"][1]["pays"] == [
+        {"payday": "2026-12-31", "arrived": False, "amount": "3200.00"}
+    ]
+    assert [p["arrived"] for p in page["adults"][0]["pays"]] == [True, True]
+    assert page["arrived_total"] == "4300.00"
+    # The last day of the month is not yet the end of it.
+    clock(at((2026, 12, 31)))
+    page = month_page(admin, "2026-12")
+    assert page["month_over"] is False and page["arrived_total"] == "7500.00"
+    clock(at((2027, 1, 1)))
+    assert month_page(admin, "2026-12")["month_over"] is True
+
+
+def test_e3_adults_without_pay_say_why_and_count_nothing(admin, clock):
+    clock(at((2026, 12, 1)))
+    adult = added_adult(admin)
+    page = month_page(admin, "2026-11")
+    assert [a["state"] for a in page["adults"]] == ["not_entered", "not_entered"]
+    assert page["arrived_total"] == "0.00"
+    put_pay(admin, 2026, f"other-adult/{adult}", NO_SALARY)
+    put_pay(admin, 2026, "owner", TWICE)
+    profile = admin.put(
+        PROFILE,
+        json={"name": "Alex Example", "birth_date": "1950-01-01"},
+        headers=session_headers(admin),
+    )
+    assert profile.status_code == 200
+    page = month_page(admin, "2026-11")
+    assert [(a["state"], a["pays"]) for a in page["adults"]] == [
+        ("out_of_range", []),
+        ("no_salary", []),
+    ]
+    assert page["arrived_total"] == "0.00"
+
+
+def test_e3_a_year_without_pay_rules_reads_as_not_entered(admin, clock):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+    page = month_page(admin, "2025-06")
+    assert [a["state"] for a in page["adults"]] == ["not_entered", "not_entered"]
+    assert page["arrived_total"] == "0.00"
+
+
+def test_e5_a_pay_that_cannot_be_read_is_an_error_not_an_empty_list(
+    admin, clock, monkeypatch, caplog
+):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+
+    def broken(*_, **__):
+        raise RuntimeError("Alex Example 2150.00")
+
+    monkeypatch.setattr(pay_month, "read_year", broken)
+    page = month_page(admin, "2026-11")
+    assert page["pay_error"] is True and page["adults"] is None
+    assert "Alex Example" not in caplog.text and "2150" not in caplog.text
+
+
+def test_n1_pay_stays_in_its_household_and_needs_sign_in(
+    admin, clock, database_url_in_use
+):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+    lee = neighbour_in_another_household(admin, database_url_in_use)
+    put_pay(lee, 2026, "owner", MONTHLY)
+    alex = month_page(admin, "2026-11")
+    assert alex["arrived_total"] == "7500.00" and len(alex["adults"]) == 2
+    other = month_page(lee, "2026-11")
+    assert other["arrived_total"] == "3200.00" and len(other["adults"]) == 1
+    signed_out = new_client(admin.app)
+    response = signed_out.get(f"{SPENDING}/2026-11")
+    assert response.status_code == 401
+    assert "2150" not in response.text and "Alex" not in response.text
