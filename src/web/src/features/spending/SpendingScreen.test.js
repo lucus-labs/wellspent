@@ -372,3 +372,20 @@ it('a second month change while one is loading is ignored', async () => {
   await flushPromises()
   expect(wrapper.text()).toContain('June 2027')
 })
+
+it('E5: a save in an earlier month refused with 404 shows the current month, says nothing was saved and keeps what was typed', async () => {
+  const putJune = `PUT /api/spending/2027-06/totals/${idOf('Food')}`
+  answers['GET /api/spending/2027-06'] = () => json(earlier('2027-06'))
+  answers[putJune] = refusal('month_not_offered', 404)
+  await show()
+  await wrapper.get('#spending-month').setValue('06')
+  await flushPromises()
+  await press('Enter Food, June 2027')
+  await wrapper.get(`${FOOD}-amount`).setValue('10')
+  await press('Save Food, June 2027')
+  expect(requests.at(-1).request).toBe(open)
+  expect(wrapper.text()).toContain('July 2027')
+  expect(wrapper.text()).not.toContain('June 2027')
+  expect(wrapper.get(`${FOOD} [role="alert"]`).text()).toContain('Nothing was saved')
+  expect(wrapper.get(`${FOOD}-amount`).element.value).toBe('10')
+})
