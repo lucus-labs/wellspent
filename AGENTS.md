@@ -132,7 +132,7 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | 5. File stories | Tech lead agent | The feature and design are both approved | The next two are filed, in order, or the last one |
 | 6. Build | Implementer agent | Every story it waits for has merged, or it's [built early](#build-the-next-story-early) | It has opened a draft pull request that does what the story says |
 | 7. Check | QA and reviewer agents, then the security reviewer agent for sign-in or saved personal data | The draft is open | The [checks](#check-a-draft) are done, QA has reported on the newest commit, and the draft is marked ready |
-| 8. Merge | Owner | It's marked ready, GitHub's checks pass and they've tried it | The story closes, and the next can start |
+| 8. Merge | Owner | It's marked ready, GitHub's checks pass and they've tried it | The [merge queue](#merge-with-the-queue) has merged it and the story has closed, so the next can start |
 | 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every criterion is met, or that the owner accepted it unchecked, then closes the design and the feature. The owner closes the epic. |
 
 Work with no feature has only steps 6 to 8. The Project that needs it starts it, unless its
@@ -158,8 +158,9 @@ Whoever starts the implementer also runs step 7:
    any other reason, such as a request from the owner, the reviewer reads only that change,
    and QA tries any criterion or serious risk it could affect. If the description says
    something new about the change or its risks, the reviewer checks it.
-3. **Take in `main` once,** if it has moved. QA covers this update in the next step. If there
-   was a conflict, the reviewer reads only how it was resolved.
+3. **Take in `main` only for a real conflict,** or if the work needs something that merged or
+   the gate asks for it. QA covers this update in the next step. If there was a conflict, the
+   reviewer reads only how it was resolved.
 4. **Last checks, together.** The security review, if the change needs one, covers the whole
    change as it is now. QA looks at what changed since the commit it tested, and tries again
    any criterion or serious risk those changes could affect. A security problem's fix gets
@@ -167,10 +168,25 @@ Whoever starts the implementer also runs step 7:
    after its review, but only that change. If a late change is the first to need a security
    review, it gets a full one. QA looks again after any of these. All of this still applies
    once the draft is marked ready.
-5. **Report.** If `main` has moved again, [update as you would once it's
-   ready](#keep-work-moving). Give QA the reviews, so it can post its report on the newest
-   commit. If anything is still unchecked, say so in the description. Then mark the draft
-   ready. If `main` moved while QA was reporting, update it now, like any other that's ready.
+5. **Report.** Give QA the reviews, so it can post its report on the newest commit. If
+   anything is still unchecked, say so in the description. Then mark the draft ready.
+
+### Merge with the queue
+
+GitHub's merge queue tests a pull request together with the latest `main` and anything ahead
+of it in the queue, then merges it if every check passes. So a branch doesn't have to
+contain the latest `main` first.
+
+- **Only the owner adds one to the queue,** by clicking **Merge when ready** once it's marked
+  ready and every check has passed. Clicking sooner turns on GitHub's auto-merge, which would
+  also merge commits pushed later. So if a check is still running or has failed, say so when
+  you tell the owner that it's ready.
+- **Never push to one that's marked ready without telling the owner first,** whatever the
+  reason. They may be trying it, or about to merge it.
+- **If the queue removes one,** its session finds out why. If the pull request has to change,
+  or the gate asks for the latest `main`, do that, then follow points 2 to 4 of [step
+  7](#check-a-draft). The reviewer also reads any file that the update adds to the pull
+  request's changes. Then the owner adds it again.
 
 ### A bug that was already there
 
@@ -187,7 +203,8 @@ either isn't true, it's part of the change, so fix it.
 
 If the bug makes one of the change's own criteria fail, QA's report is `/qa-failed`. Put that
 criterion in the **[Fix]** too. The feature stays open until it's met. If the fix merges
-first, update the branch, then QA checks that criterion again and posts a new report.
+first, take in `main`, then QA checks that criterion again and posts a new report. If the
+change needed a security review, the security reviewer checks how it works with the fix.
 
 **If it's a weakness that someone could use,** don't file a **[Fix]** or describe it in any
 public issue, pull request, comment or commit. Don't hint that there is one, either. The
@@ -277,21 +294,14 @@ owner never has to say that they approved or merged something.
   then. The [skill](.github/skills/designs-and-stories/SKILL.md#check-an-approval) says how
   to check, and what to do if the approval doesn't stand.
 - **After a merge,** file the next story, run `sync`, and start guarded work that was
-  waiting, or finish the story you built early. The daily picker starts the rest. Then
-  update your pull requests that are already marked ready, because each branch has to
-  contain the latest `main` before it can merge.
+  waiting, or finish the story you built early. The daily picker starts the rest.
 - **After a first full round passes,** start any guarded story that was waiting for that work,
   if it's now a [small overlap](#small-overlaps).
-- **Leave other branches alone** while they're being built or checked, and don't tell their
-  sessions that `main` moved. Each takes in `main` once, in [step 7](#check-a-draft). Do it
-  sooner only if there's a real conflict, or it needs something that merged.
-- **After updating a pull request that's marked ready,** ask QA to [check
-  it](.github/agents/wellspent-qa.agent.md#after-an-update-from-main). The reviews still
-  count if there was no conflict and QA finds that the pull request's own changes are the
-  same. Otherwise, step 7 starts again. If the update brought in the fix for a known bug,
-  and the change needed a security review, the security reviewer checks how the two work
-  together. Updating a Tier 3 branch cancels the owner's approval of its commit, so update
-  it before you ask for that.
+- **Never update a branch only because `main` moved,** and don't tell other sessions that it
+  did. The [queue](#merge-with-the-queue) covers that. Take in `main` only for a real
+  conflict, or if the work needs something that merged or the gate asks for it. On a Tier 3
+  branch, do that before you ask the owner to approve its commit, because any new commit
+  cancels that approval.
 - **Ask the owner only for what's theirs:** agreeing to a draft, approving, merging, trying
   the result or answering a question. Ask once, with a link.
 
@@ -363,10 +373,10 @@ pull request description, and answer its UX review question. GitHub doesn't add 
 template when you write your own.
 
 Work on a branch and open a pull request in this repository. Never push to `main`, merge,
-add `factory:feature-approved`, `factory:design-approved` or `factory:ready`, or post
-`/factory-approve`, even when signed in as the owner. One exception: the
-`designs-and-stories` skill's script may add `factory:ready`, but only where
-`factory/README.md` allows it.
+add a pull request to the merge queue, turn on auto-merge, add `factory:feature-approved`,
+`factory:design-approved` or `factory:ready`, or post `/factory-approve`, even when signed in
+as the owner. One exception: the `designs-and-stories` skill's script may add
+`factory:ready`, but only where `factory/README.md` allows it.
 
 Only the owner creates or publishes a release, pushes a version tag, publishes or deletes a
 package, or changes who can see one. Agents never do, even when signed in as the owner.
