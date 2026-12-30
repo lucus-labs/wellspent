@@ -70,18 +70,25 @@ start() {
     [ -z "$stopping" ] || stop_programs
 }
 is_running() { kill -0 "$1" 2>/dev/null; }
+any_running() {
+    for program in $programs; do
+        if is_running "$program"; then return 0; fi
+    done
+    return 1
+}
 pause() { sleep "$1" & wait $! || true; }
 
 stop_container() {
     [ -n "$stopping" ] || echo "$1" >&2
     stop_programs
-    # Docker stops whatever is still running when this script ends.
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-        any=
-        for program in $programs; do
-            if is_running "$program"; then any=1; fi
-        done
-        [ -n "$any" ] || break
+    waited=0
+    while any_running; do
+        if [ "$waited" -eq 10 ]; then
+            # Docker stops whatever is still running when this script ends.
+            echo "Part of Wellspent didn't stop when asked, so it was cut off." >&2
+            exit 1
+        fi
+        waited=$((waited + 1))
         pause 1
     done
     [ -n "$stopping" ] || exit 1
