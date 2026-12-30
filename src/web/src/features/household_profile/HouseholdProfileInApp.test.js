@@ -49,8 +49,8 @@ async function choose(label) {
 }
 
 it.each([
-  ['a member', false, ['Account', 'Household profile', 'Pay'], 'Account', 'Change password'],
-  ['an administrator', true, ['Account', 'Household profile', 'Pay', 'Administration'], 'Administration', 'Create account'],
+  ['a member', false, ['Account', 'Household profile', 'Pay', 'Spending'], 'Account', 'Change password'],
+  ['an administrator', true, ['Account', 'Household profile', 'Pay', 'Spending', 'Administration'], 'Administration', 'Create account'],
 ])('F1 F2: %s opens the profile from the menu, and leaves it incomplete', async (_, isAdmin, items, next, shown) => {
   await open(isAdmin)
   expect(menu().map((item) => item.text())).toEqual(items)

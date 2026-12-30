@@ -1,0 +1,146 @@
+"""Read and save the household's spending totals from the signed-in session.
+
+The household always comes from the signed-in session, never from the request. Every
+answer is the whole month, so the page never mixes two moments.
+"""
+
+import re
+from datetime import date
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from app.features.household_profile import details
+from app.features.spending.input import read_total
+from app.modules.database import run_query
+
+STARTING_CATEGORIES = (
+    "Housing",
+    "Food",
+    "Transportation",
+    "Household costs",
+    "Clothing",
+    "Health",
+    "Personal care",
+    "Recreation",
+    "Other",
+)
+# One statement. Only the first request for a household adds the categories, even if
+# two arrive together.
+OPEN = """WITH claimed AS (
+        INSERT INTO spending_setup (household_id) VALUES (%s)
+        ON CONFLICT DO NOTHING
+        RETURNING household_id
+    )
+    INSERT INTO spending_category (household_id, id, name)
+    SELECT claimed.household_id, gen_random_uuid(), starting.name
+    FROM claimed, unnest(%s::text[]) AS starting (name)"""
+READ = """SELECT category.id, category.name, total.amount, total.description
+    FROM spending_category AS category
+    LEFT JOIN spending_total AS total
+        ON total.household_id = category.household_id
+        AND total.category_id = category.id AND total.month = %s
+    WHERE category.household_id = %s"""
+SAVE = """WITH category AS (
+        SELECT household_id, id FROM spending_category
+        WHERE household_id = %s AND id = %s FOR KEY SHARE
+    )
+    INSERT INTO spending_total (household_id, category_id, month, amount, description)
+    SELECT household_id, id, %s::date, %s::numeric, %s::text FROM category
+    ON CONFLICT (household_id, category_id, month) DO UPDATE
+    SET amount = excluded.amount, description = excluded.description
+    RETURNING category_id"""
+
+router = APIRouter(prefix="/api/spending")
+
+# A valid save is a few hundred bytes. Stop reading well before parsing gets costly.
+MAX_BODY_BYTES = 4096
+
+
+async def raw_body(request: Request) -> bytes:
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="request_too_large")
+        body += chunk
+    return bytes(body)
+
+
+def household_id(request: Request) -> UUID:
+    household: UUID = request.state.session["household_id"]
+    return household
+
+
+def this_month() -> date:
+    return details.today().replace(day=1)
+
+
+def month_text(month: date) -> str:
+    return f"{month.year:04d}-{month.month:02d}"
+
+
+def check_month(sent_month: str) -> date:
+    """Only this month, written as YYYY-MM, can be read or changed."""
+    month = this_month()
+    if re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", sent_month) and (
+        sent_month == month_text(month)
+    ):
+        return month
+    raise HTTPException(status_code=404, detail="month_not_offered")
+
+
+def order(name: str) -> tuple[int, str]:
+    if name in STARTING_CATEGORIES:
+        return STARTING_CATEGORIES.index(name), name
+    return len(STARTING_CATEGORIES), name
+
+
+def whole_month(household: UUID, month: date) -> dict[str, Any]:
+    rows = run_query(READ, (month, household))
+    rows.sort(key=lambda row: (*order(row["name"]), str(row["id"])))
+    return {
+        "month": month_text(month),
+        "categories": [
+            {
+                "id": row["id"],
+                "name": row["name"],
+                "total": None
+                if row["amount"] is None
+                else {
+                    "amount": format(row["amount"], ".2f"),
+                    "description": row["description"],
+                },
+            }
+            for row in rows
+        ],
+    }
+
+
+@router.post("/open")
+def open_spending(request: Request) -> dict[str, Any]:
+    household = household_id(request)
+    month = this_month()
+    run_query(OPEN, (household, list(STARTING_CATEGORIES)))
+    return whole_month(household, month)
+
+
+@router.get("/{sent_month}")
+def read_month(request: Request, sent_month: str) -> dict[str, Any]:
+    return whole_month(household_id(request), check_month(sent_month))
+
+
+@router.put("/{sent_month}/totals/{sent_id}")
+def save_total(
+    request: Request,
+    sent_month: str,
+    sent_id: str,
+    body: Annotated[bytes, Depends(raw_body)],
+) -> dict[str, Any]:
+    household = household_id(request)
+    month = check_month(sent_month)
+    category = details.check_id(sent_id)
+    amount, description = read_total(body)
+    if not run_query(SAVE, (household, category, month, amount, description)):
+        raise HTTPException(status_code=404, detail="category_not_found")
+    return whole_month(household, month)

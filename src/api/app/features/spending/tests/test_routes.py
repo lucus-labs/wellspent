@@ -1,0 +1,548 @@
+import asyncio
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi import HTTPException, Request
+from fastapi.testclient import TestClient
+
+from app.features.household_profile.tests.conftest import (
+    admin,
+    auth_env,
+    clock,
+    database_url_in_use,
+)
+from app.features.household_profile.tests.test_routes import (
+    neighbour_in_another_household,
+)
+from app.features.spending import routes
+from app.main import create_app
+from app.modules.auth.tests.test_auth import (
+    ORIGIN,
+    PREFIX,
+    ROOT,
+    add_member,
+    change_password,
+    local_signin,
+    new_client,
+    query,
+    session_headers,
+    signin,
+)
+from app.modules.database import DatabaseError
+
+__all__ = ["admin", "auth_env", "clock", "database_url_in_use"]
+SPENDING = f"{PREFIX}/api/spending"
+MONTH = f"{SPENDING}/2027-07"
+NAMES = [
+    "Housing",
+    "Food",
+    "Transportation",
+    "Household costs",
+    "Clothing",
+    "Health",
+    "Personal care",
+    "Recreation",
+    "Other",
+]
+
+
+@pytest.fixture(autouse=True)
+def july_2027(clock):
+    """Every test here runs at noon in Alberta on July 1, 2027."""
+
+
+def opened(client):
+    response = client.post(f"{SPENDING}/open", headers=session_headers(client))
+    return check_shape(response)
+
+
+def check_shape(response):
+    assert response.status_code == 200, response.text
+    assert "no-store" in response.headers["cache-control"]
+    page = response.json()
+    assert set(page) == {"month", "categories"}
+    for category in page["categories"]:
+        assert set(category) == {"id", "name", "total"}
+        if category["total"] is not None:
+            assert set(category["total"]) == {"amount", "description"}
+            assert len(category["total"]["amount"].split(".")[1]) == 2
+    return page
+
+
+def category(page, name):
+    [found] = [item for item in page["categories"] if item["name"] == name]
+    return found
+
+
+def save(client, category_id, amount="1,150.00", description=None, month=MONTH):
+    return client.put(
+        f"{month}/totals/{category_id}",
+        json={"amount": amount, "description": description},
+        headers=session_headers(client),
+    )
+
+
+def raw_save(client, category_id, content, month=MONTH):
+    headers = {**session_headers(client), "Content-Type": "application/json"}
+    return client.put(f"{month}/totals/{category_id}", content=content, headers=headers)
+
+
+def rows(database_url, table):
+    return query(database_url, f"SELECT * FROM {table} ORDER BY ctid")
+
+
+def test_e1_first_open_adds_the_nine_categories_once(admin, database_url_in_use):
+    profile = admin.get(f"{PREFIX}/api/household-profile").json()
+    before = query(database_url_in_use, "SELECT * FROM household")
+    page = opened(admin)
+    assert page["month"] == "2027-07"
+    assert [item["name"] for item in page["categories"]] == NAMES
+    assert all(item["total"] is None for item in page["categories"])
+    for _ in range(2):
+        assert opened(admin) == page
+    assert check_shape(admin.get(MONTH)) == page
+    assert len(rows(database_url_in_use, "spending_category")) == 9
+    assert len(rows(database_url_in_use, "spending_setup")) == 1
+    assert admin.get(f"{PREFIX}/api/household-profile").json() == profile
+    assert query(database_url_in_use, "SELECT * FROM household") == before
+
+
+def test_e1_reading_before_opening_shows_no_categories(admin):
+    assert check_shape(admin.get(MONTH))["categories"] == []
+
+
+def test_e1_two_opens_at_once_add_one_set(admin, database_url_in_use):
+    headers = session_headers(admin)
+
+    def post(_):
+        return admin.post(f"{SPENDING}/open", headers=headers).status_code
+
+    with ThreadPoolExecutor(4) as pool:
+        assert set(pool.map(post, range(8))) == {200}
+    assert len(rows(database_url_in_use, "spending_category")) == 9
+
+
+def test_e2_save_replace_zero_and_reload(admin, database_url_in_use):
+    food = category(opened(admin), "Food")["id"]
+    page = check_shape(save(admin, food, "$1,150.00", "Includes a birthday dinner"))
+    assert category(page, "Food")["total"] == {
+        "amount": "1150.00",
+        "description": "Includes a birthday dinner",
+    }
+    assert category(page, "Housing")["total"] is None
+    assert check_shape(admin.get(MONTH)) == page
+
+    page = check_shape(save(admin, food, "1200"))
+    assert category(page, "Food")["total"] == {"amount": "1200.00", "description": None}
+    assert len(rows(database_url_in_use, "spending_total")) == 1
+
+    page = check_shape(save(admin, food, "0", "  "))
+    assert category(page, "Food")["total"] == {"amount": "0.00", "description": None}
+    assert [row["amount"] for row in rows(database_url_in_use, "spending_total")] == [0]
+
+
+def test_e2_only_this_month_by_alberta_date(admin, clock):
+    food = category(opened(admin), "Food")["id"]
+    for path in (
+        f"{SPENDING}/2027-06",
+        f"{SPENDING}/2027-08",
+        f"{SPENDING}/2026-07",
+    ):
+        assert admin.get(path).status_code == 404
+        assert save(admin, food, month=path).status_code == 404
+    assert (
+        admin.get(MONTH).status_code,
+        save(admin, food).status_code,
+    ) == (200, 200)
+    # 6 pm on 31 July in Alberta is already 1 August in UTC.
+    clock(datetime(2027, 8, 1, 0, 30, tzinfo=UTC))
+    assert check_shape(admin.get(MONTH))["month"] == "2027-07"
+    clock(datetime(2027, 8, 1, 6, 30, tzinfo=UTC))
+    assert check_shape(admin.get(f"{SPENDING}/2027-08"))["month"] == "2027-08"
+    assert admin.get(MONTH).status_code == 404
+    page = opened(admin)
+    assert page["month"] == "2027-08"
+    assert category(page, "Food")["total"] is None
+
+
+@pytest.mark.parametrize(
+    "month",
+    [
+        "2027-7",
+        "2027-07-01",
+        "2027-13",
+        "2027-00",
+        "02027-07",
+        "2027-07x",
+        "２０２７-０７",
+        "٢٠٢٧-٠٧",
+        "+2027-07",
+        "2027%2D07%0A",
+    ],
+)
+def test_e2_unreadable_months_are_404(admin, month):
+    food = category(opened(admin), "Food")["id"]
+    path = f"{SPENDING}/{month}"
+    assert admin.get(path).status_code == 404
+    assert save(admin, food, month=path).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("amount", "code"),
+    [
+        ("", "amount_missing"),
+        ("   ", "amount_missing"),
+        ("\n", "amount_missing"),
+        ("\u00a0", "amount_missing"),
+        (" 5", "amount_invalid"),
+        ("5 ", "amount_invalid"),
+        ("\n5", "amount_invalid"),
+        ("5\n", "amount_invalid"),
+        ("1 5", "amount_invalid"),
+        ("\u00a05", "amount_invalid"),
+        ("5\u00a0", "amount_invalid"),
+        ("1\u00a05", "amount_invalid"),
+        (" $5", "amount_invalid"),
+        ("$ 5", "amount_invalid"),
+        ("12.345", "amount_invalid"),
+        ("-5", "amount_invalid"),
+        ("1,000,000.00", "amount_invalid"),
+        ("1000000", "amount_invalid"),
+        ("12abc", "amount_invalid"),
+        ("1,00", "amount_invalid"),
+        ("12,34", "amount_invalid"),
+        ("1e3", "amount_invalid"),
+        ("NaN", "amount_invalid"),
+        ("$$5", "amount_invalid"),
+        ("٣", "amount_invalid"),
+        ("5.", "amount_invalid"),
+        ("1" * 30, "amount_invalid"),
+    ],
+)
+def test_e3_refused_amounts_change_nothing_and_are_not_repeated(
+    admin, database_url_in_use, caplog, amount, code
+):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food, "10.00"))
+    before = rows(database_url_in_use, "spending_total")
+    response = save(admin, food, amount, "Sam Sample 7654321")
+    assert (response.status_code, response.json()) == (422, {"detail": code})
+    for private in (amount, "Sam Sample"):
+        assert not amount.strip() or private not in response.text + caplog.text
+    assert rows(database_url_in_use, "spending_total") == before
+
+
+@pytest.mark.parametrize("amount", ["999999.99", "$999,999.99", "0.5", ".5", "0.00"])
+def test_e3_the_largest_amount_and_short_decimals_are_accepted(admin, amount):
+    food = category(opened(admin), "Food")["id"]
+    assert save(admin, food, amount).status_code == 200
+
+
+def test_e3_amounts_are_never_rounded(admin):
+    food = category(opened(admin), "Food")["id"]
+    page = check_shape(save(admin, food, "999999.99"))
+    assert category(page, "Food")["total"]["amount"] == "999999.99"
+    assert save(admin, food, "999999.999").status_code == 422
+    assert category(check_shape(admin.get(MONTH)), "Food")["total"]["amount"] == (
+        "999999.99"
+    )
+
+
+def test_e3_descriptions(admin, database_url_in_use):
+    food = category(opened(admin), "Food")["id"]
+    assert save(admin, food, "1", "é" * 200).status_code == 200
+    for text, code in (
+        ("x" * 201, "description_too_long"),
+        ("two\nlines", "description_not_accepted"),
+    ):
+        response = save(admin, food, "2", text)
+        assert (response.status_code, response.json()) == (422, {"detail": code})
+    # A lone surrogate can only arrive as an escape in the JSON text.
+    response = raw_save(admin, food, b'{"amount": "2", "description": "\\ud800"}')
+    assert (response.status_code, response.json()) == (
+        422,
+        {"detail": "description_not_accepted"},
+    )
+    [row] = rows(database_url_in_use, "spending_total")
+    assert row["description"] == "é" * 200
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"not json",
+        b"[]",
+        b"null",
+        b'{"amount": "1"}',
+        b'{"description": null}',
+        b'{"amount": "1", "description": null, "extra": 1}',
+        b'{"amount": "1", "amount": "2", "description": null}',
+        b'{"amount": "1", "description": null, "description": "x"}',
+        b'{"amount": 1, "description": null}',
+        b'{"amount": 1.5, "description": null}',
+        b'{"amount": NaN, "description": null}',
+        b'{"amount": null, "description": null}',
+        b'{"amount": "1", "description": 5}',
+        b'{"amount": "1", "description": ["x"]}',
+        b"[" * 3000,
+    ],
+)
+def test_e3_malformed_bodies_are_422_without_saving(
+    admin, database_url_in_use, content
+):
+    food = category(opened(admin), "Food")["id"]
+    response = raw_save(admin, food, content)
+    assert (response.status_code, response.json()) == (
+        422,
+        {"detail": "invalid_request"},
+    )
+    assert rows(database_url_in_use, "spending_total") == []
+
+
+def test_e3_a_malformed_id_is_refused_and_an_unknown_id_is_404(
+    admin, database_url_in_use
+):
+    opened(admin)
+    assert save(admin, "not-an-id").status_code == 422
+    assert save(admin, "{" + str(uuid4()) + "}").status_code == 422
+    assert save(admin, uuid4()).status_code == 404
+    assert rows(database_url_in_use, "spending_total") == []
+
+
+def test_oversized_saves_are_refused_without_changing_totals(
+    admin, database_url_in_use
+):
+    food = category(opened(admin), "Food")["id"]
+    padded = '{"amount": "1"' + " " * routes.MAX_BODY_BYTES + "}"
+    for content in (padded.encode(), iter([b" "] * (routes.MAX_BODY_BYTES + 1))):
+        response = raw_save(admin, food, content)
+        assert (response.status_code, response.json()) == (
+            413,
+            {"detail": "request_too_large"},
+        )
+    assert rows(database_url_in_use, "spending_total") == []
+
+
+@pytest.mark.parametrize(
+    ("chunks", "allowed"),
+    [([b"a" * 4000, b"b" * 96], True), ([b"a" * 4096, b"b"], False)],
+)
+def test_request_size_is_checked_before_each_chunk_is_kept(chunks, allowed):
+    async def receive():
+        part = chunks.pop(0)
+        return {"type": "http.request", "body": part, "more_body": bool(chunks)}
+
+    request = Request({"type": "http", "method": "PUT", "headers": []}, receive)
+    if allowed:
+        assert len(asyncio.run(routes.raw_body(request))) == 4096
+    else:
+        with pytest.raises(HTTPException) as refused:
+            asyncio.run(routes.raw_body(request))
+        assert refused.value.status_code == 413
+
+
+def test_e4_households_are_separate(admin, database_url_in_use):
+    alex = opened(admin)
+    alex_food = category(alex, "Food")["id"]
+    check_shape(save(admin, alex_food, "100.00", "Alex's"))
+    neighbour = neighbour_in_another_household(admin, database_url_in_use)
+
+    # Lee has seen nothing of Alex's household before opening.
+    assert check_shape(neighbour.get(MONTH))["categories"] == []
+    lee = opened(neighbour)
+    assert {item["id"] for item in lee["categories"]}.isdisjoint(
+        item["id"] for item in alex["categories"]
+    )
+    lee_food = category(lee, "Food")["id"]
+    before = rows(database_url_in_use, "spending_total")
+    response = save(neighbour, alex_food, "999.00", "Lee's")
+    assert (response.status_code, response.json()) == (
+        404,
+        {"detail": "category_not_found"},
+    )
+    assert rows(database_url_in_use, "spending_total") == before
+    assert category(check_shape(neighbour.get(MONTH)), "Food")["total"] is None
+    check_shape(save(neighbour, lee_food, "5.00"))
+    assert category(check_shape(admin.get(MONTH)), "Food")["total"] == {
+        "amount": "100.00",
+        "description": "Alex's",
+    }
+
+
+def test_e4_another_member_of_the_household_sees_and_changes_the_same_totals(admin):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food, "100.00"))
+    add_member(admin, "sam")
+    member = new_client(admin.app)
+    assert local_signin(member, "sam").status_code == 200
+    change_password(member, "another made-up password for tests")
+    assert (
+        local_signin(member, "sam", "another made-up password for tests").status_code
+        == 200
+    )
+    assert category(check_shape(member.get(MONTH)), "Food")["total"]["amount"] == (
+        "100.00"
+    )
+    assert category(check_shape(save(member, food, "7")), "Food")["total"] == {
+        "amount": "7.00",
+        "description": None,
+    }
+    assert category(check_shape(admin.get(MONTH)), "Food")["total"]["amount"] == "7.00"
+
+
+def every_route(client, headers):
+    return [
+        client.post(f"{SPENDING}/open", headers=headers),
+        client.get(MONTH),
+        client.put(
+            f"{MONTH}/totals/{uuid4()}",
+            headers=headers,
+            json={"amount": "1", "description": None},
+        ),
+    ]
+
+
+@pytest.mark.parametrize("state", ["signed out", "expired", "disabled", "off"])
+def test_e4_all_routes_require_current_sign_in(
+    admin, database_url_in_use, monkeypatch, state
+):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food, "100.00"))
+    headers = session_headers(admin)
+    before = [
+        rows(database_url_in_use, table)
+        for table in ("spending_setup", "spending_category", "spending_total")
+    ]
+    client = admin
+    if state == "signed out":
+        client = new_client(admin.app)
+    elif state == "expired":
+        query(
+            database_url_in_use,
+            """UPDATE auth_session SET created_at = now() - interval '1 hour',
+            last_seen_at = now() - interval '31 minutes'""",
+        )
+    elif state == "disabled":
+        query(database_url_in_use, "UPDATE app_user SET active = false")
+    else:
+        monkeypatch.setenv("AUTH_MODE", "disabled")
+        client = new_client(create_app(f"{ORIGIN}{PREFIX}"))
+    responses = every_route(client, headers)
+    assert {r.status_code for r in responses} == {503 if state == "off" else 401}
+    assert all("Food" not in r.text and "100.00" not in r.text for r in responses)
+    assert before == [
+        rows(database_url_in_use, table)
+        for table in ("spending_setup", "spending_category", "spending_total")
+    ]
+
+
+def test_e4_writes_need_csrf_and_origin(admin, database_url_in_use):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food, "100.00"))
+    headers = session_headers(admin)
+    before = rows(database_url_in_use, "spending_total")
+    for rejected in (
+        {"Origin": ORIGIN},
+        {},
+        {**headers, "X-CSRF-Token": "wrong"},
+        {**headers, "Origin": "https://another.example.test"},
+        {"X-CSRF-Token": headers["X-CSRF-Token"]},
+    ):
+        responses = [
+            admin.post(f"{SPENDING}/open", headers=rejected),
+            admin.put(
+                f"{MONTH}/totals/{food}",
+                headers=rejected,
+                json={"amount": "9", "description": None},
+            ),
+        ]
+        assert {r.status_code for r in responses} == {403}
+    assert rows(database_url_in_use, "spending_total") == before
+
+
+def test_e5_failed_saves_and_loads_say_nothing_private(
+    admin, database_url_in_use, caplog, capfd
+):
+    page = opened(admin)
+    food = category(page, "Food")["id"]
+    client = TestClient(admin.app, base_url=ORIGIN, raise_server_exceptions=False)
+    signin(client)
+    before = rows(database_url_in_use, "spending_total")
+
+    query(
+        database_url_in_use,
+        "ALTER TABLE spending_total RENAME TO unavailable_spending",
+    )
+    amount, description = "76543.21", "Sam Sample's dentist"
+    responses = [
+        save(client, food, amount, description),
+        client.get(MONTH),
+        client.post(f"{SPENDING}/open", headers=session_headers(client)),
+    ]
+    assert {response.status_code for response in responses} == {500}
+    with pytest.raises(DatabaseError, match="UndefinedTable") as failed:
+        routes.whole_month(
+            next(iter(query(database_url_in_use, "SELECT id FROM household")))["id"],
+            routes.this_month(),
+        )
+    captured = capfd.readouterr()
+    output = "".join(response.text for response in responses)
+    output += (
+        caplog.text
+        + captured.out
+        + captured.err
+        + "".join(traceback.format_exception(failed.value))
+    )
+    for private in (amount, "Sam Sample", "dentist", "Food"):
+        assert private not in output
+    query(
+        database_url_in_use,
+        "ALTER TABLE unavailable_spending RENAME TO spending_total",
+    )
+    assert rows(database_url_in_use, "spending_total") == before
+
+
+def test_e5_a_save_that_fails_in_the_database_changes_nothing(
+    admin, database_url_in_use, caplog
+):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food, "10.00", "Kept"))
+    client = TestClient(admin.app, base_url=ORIGIN, raise_server_exceptions=False)
+    signin(client)
+    query(database_url_in_use, "ALTER TABLE spending_total RENAME COLUMN amount TO x")
+    assert save(client, food, "55.55", "Lost").status_code == 500
+    query(database_url_in_use, "ALTER TABLE spending_total RENAME COLUMN x TO amount")
+    assert "55.55" not in caplog.text and "Lost" not in caplog.text
+    assert category(check_shape(admin.get(MONTH)), "Food")["total"] == {
+        "amount": "10.00",
+        "description": "Kept",
+    }
+
+
+def test_n7_spending_migration_keeps_profiles_accounts_and_sessions(
+    admin, database_url_in_use
+):
+    config = Config(ROOT / "src/api/alembic.ini")
+    command.downgrade(config, "008_adult_pay")
+    assert (
+        admin.put(
+            f"{PREFIX}/api/household-profile",
+            json={"name": "Alex Example", "birth_date": "1985-06-15"},
+            headers=session_headers(admin),
+        ).status_code
+        == 200
+    )
+    profile = admin.get(f"{PREFIX}/api/household-profile").json()
+    session = admin.cookies["wellspent_session"]
+    users = query(database_url_in_use, "SELECT * FROM app_user")
+    command.upgrade(config, "head")
+    assert admin.cookies["wellspent_session"] == session
+    assert admin.get(f"{PREFIX}/api/household-profile").json() == profile
+    assert query(database_url_in_use, "SELECT * FROM app_user") == users
+    assert len(opened(admin)["categories"]) == 9
