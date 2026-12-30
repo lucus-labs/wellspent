@@ -95,8 +95,8 @@ gate can't read, like `Design: 13` without the `#`.
    design's number.
 
 The pull request can change only guarded files inside the **Folders** of the story it
-closes, as they were when the owner locked it. The gate refuses a story that isn't
-locked, was unlocked, or was edited after its last lock, because then nobody has seen
+closes, as they were when the owner locked it. The gate refuses a story that the owner
+didn't lock, that was unlocked, or was edited after its last lock, because then nobody has seen
 those Folders. The design's **Folders** can be edited at any time, so they don't say what
 a story may change. They only help the reader: the report shows them next to the story's.
 If the pull request needs another guarded file, move that file out, or have the owner
@@ -523,8 +523,9 @@ appears, then comment `/factory-resume` and check that it passes again. Do the s
   Those are links on GitHub, not part of the text the owner approved.
 - **Anyone who can edit a design can change its Folders,** but that no longer widens
   what a story may change. The gate reads the story's own Folders, and only if the story
-  was locked after its last edit. Anyone who can edit issues can still edit and relock
-  one, so read the story's Folders in the gate's report.
+  was locked after its last edit. Only the owner's lock counts, but anyone who can edit
+  issues can still edit a story and wait for the owner to lock it unread, so read the
+  story's Folders in the gate's report.
 - **The gate doesn't stop two designs for the same feature.** Stories wait only
   for the ones linked to them, so both designs could build the same thing. When a new
   design replaces another, close the old one.

@@ -685,6 +685,13 @@ def test_a_story_unlocked_again_fails() -> None:
     assert_fails(github, "Story #50 isn't locked")
 
 
+def test_a_lock_by_someone_else_does_not_count() -> None:
+    github = story()
+    github.edited[50] = EARLIER
+    github.events[50] = [github.event("locked", LATER, actor="someone-else")]
+    assert_fails(github, "Story #50 isn't locked by @lucusc")
+
+
 def test_a_story_locked_again_after_an_edit_passes() -> None:
     github = story()
     github.edited[50] = LATER

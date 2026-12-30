@@ -317,7 +317,7 @@ def locked_story_folders(
 ) -> tuple[list[str], str | None]:
     """Return the folders a story listed when it was locked, or why they can't be used.
 
-    The owner's account files a story and locks it. Its Folders are what the owner
+    The owner files a story and locks it, and only the owner's lock counts. Its Folders are what the owner
     could see then, so an edit after the lock voids them. The design's Folders can be
     edited at any time, so they never say what a story may change.
     """
@@ -325,11 +325,15 @@ def locked_story_folders(
     locked = None
     for event in github.get_all(f"/issues/{story}/events"):
         if event["event"] == "locked":
-            locked = event["created_at"]
+            by_owner = same_login(event["actor"], policy.owner)
+            locked = event["created_at"] if by_owner else None
         elif event["event"] == "unlocked":
             locked = None
     if issue["locked"] is not True or locked is None:
-        return [], f"Story #{story} isn't locked. Ask the owner to check and lock it."
+        return [], (
+            f"Story #{story} isn't locked by @{policy.owner}. Ask the owner to check "
+            "it and lock it."
+        )
     edited = github.issue_last_edited(story)
     # Both times are whole seconds, so an edit in the same second counts as after.
     if edited is not None and edited >= locked:
