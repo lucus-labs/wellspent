@@ -7,8 +7,9 @@ haven't seen this project.
 ## Before you start
 
 You can sign in, manage your account, save the names and birth dates of one or two adults in
-the household profile and, as an administrator, manage other people's accounts. There are
-no planning features yet.
+the household profile, and save each adult's salary and pay schedule for 2026 or 2027.
+Pay shows each payday's full pay and the month and year totals, before deductions.
+Administrators can also manage other people's accounts.
 
 Know these limits first:
 
@@ -171,7 +172,7 @@ Open your address in a browser and sign in. The household profile opens by itsel
 time each person signs in. You don't have to fill it in. After that, signing in opens
 **Account**.
 
-The menu above the profile has **Account**, **Household profile** and **Administration**.
+The menu has **Account**, **Household profile**, **Pay** and **Administration**.
 **Administration** is only for administrators. Use it to create accounts for other people.
 
 ## Stop, start and update

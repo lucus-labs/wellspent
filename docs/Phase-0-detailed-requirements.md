@@ -52,7 +52,7 @@ Initial administrator bootstrap is one-time and transactional. Local deployment 
 
 ## Data model
 
-**Background, not approved requirements.** Only a basic household table and a household profile, with the names and birth dates of one or two adults, exist so far. The database grows one story at a time: each story adds only the tables and columns it uses, and its design decides their shape. Use this list for ideas, not as a schema to build first.
+**Background, not approved requirements.** So far, the database has a basic household table, a household profile with the names and birth dates of one or two adults, and saved pay for each adult and year. The database grows one story at a time: each story adds only the tables and columns it uses, and its design decides their shape. Use this list for ideas, not as a schema to build first.
 
 Store facts about the household separately from scenario assumptions, so one change never rewrites history.
 

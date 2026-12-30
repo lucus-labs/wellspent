@@ -90,8 +90,57 @@ function expectAccount() {
   expect(wrapper.get('h2').text()).not.toBe('Household profile')
   expect(wrapper.text()).toContain('Change password')
   expect(wrapper.text()).not.toContain('Loading…')
-  expect(menu().map((item) => item.text())).toEqual(['Account', 'Household profile'])
+  expect(menu().map((item) => item.text())).toEqual(['Account', 'Household profile', 'Pay'])
 }
+
+it.each(
+  ['load', 'save', 'delete'].flatMap((operation) => [200, 500, 401].map((status) => [operation, status])),
+)('Pay ignores a late %s response (%s) after another person signs in', async (operation, status) => {
+  const payPage = (name, pay = null) => ({
+    year: 2027,
+    years: [2026, 2027],
+    has_rules: true,
+    adults: [{ role: 'owner', id: null, name, age_note: null, pay, estimate: null }],
+  })
+  const pending = later()
+  haveSession()
+  answers[CLAIM] = () => json({ open: false })
+  answers['GET /api/pay'] = operation === 'load'
+    ? () => pending.promise : () => json(payPage('Alex Example', { no_salary: true }))
+  answers['PUT /api/pay/2027/owner'] = answers['DELETE /api/pay/2027/owner'] = () => pending.promise
+  await open()
+  await press('Pay')
+  if (operation === 'save') {
+    await press('Change')
+    await wrapper.get('input[aria-label*="salary option"]').setValue()
+    await wrapper.get('#pay-owner-salary').setValue('73500.08')
+    await wrapper.get('#pay-owner-schedule').setValue('monthly')
+    await wrapper.get('#pay-owner-month-day-0').setValue('15')
+    await wrapper.get('form').trigger('submit')
+  } else if (operation === 'delete') {
+    await press('Delete')
+    await press('Yes, delete')
+  }
+  expect(requests.at(-1).name).toBe({
+    load: 'GET /api/pay',
+    save: 'PUT /api/pay/2027/owner',
+    delete: 'DELETE /api/pay/2027/owner',
+  }[operation])
+  await press('Sign out')
+  await signIn('jordan')
+  answers['GET /api/pay'] = () => json(payPage('Jordan Sample'))
+  await press('Pay')
+
+  const calls = requests.length
+  const html = wrapper.html()
+  pending.resolve(status === 200
+    ? json(payPage('Alex Example', operation === 'delete' ? null : { no_salary: true })) : json({}, status))
+  await flushPromises()
+  expect(wrapper.get('h3').text()).toBe('Jordan Sample')
+  expect(wrapper.html()).toBe(html)
+  expect(wrapper.html()).not.toMatch(/Alex Example|73500\.08/)
+  expect(requests).toHaveLength(calls)
+})
 
 function expectWaiting() {
   expect(wrapper.text()).toContain('Loading…')
