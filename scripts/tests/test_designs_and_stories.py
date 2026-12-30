@@ -503,6 +503,33 @@ def test_two_guarded_areas_need_a_reason_and_three_are_always_split() -> None:
     assert "3 guarded areas" in problems_with("story", third)
 
 
+def test_a_calculation_its_tax_data_and_reference_pack_are_one_area() -> None:
+    draft = STORY.replace(
+        f"- {WEB}\n",
+        f"- {WEB}\n- src/engine/tax\n- src/taxdata/2026\n- tests/reference/tax\n",
+        1,
+    )
+    areas, _ = issues.derived_size(issues.Policy.load(), draft)
+    assert areas.count("calculation") == 1
+    assert not {"src/engine/tax", "src/taxdata/2026"} & set(areas)
+
+
+def test_a_dockerfile_dockerignore_and_image_check_are_one_area() -> None:
+    draft = STORY.replace(
+        f"- {WEB}\n",
+        f"- {WEB}\n- Dockerfile\n- .dockerignore\n- deploy/tests/test_start.py\n",
+        1,
+    )
+    areas, _ = issues.derived_size(issues.Policy.load(), draft)
+    assert areas.count("container image") == 1
+    assert ".dockerignore" not in areas
+
+
+def test_files_in_one_folder_are_one_area() -> None:
+    draft = STORY.replace(f"- {WEB}\n", f"- {WEB}\n- scripts/a.py\n- scripts/b.py\n", 1)
+    assert "3 guarded areas" not in problems_with("story", draft)
+
+
 def test_a_new_test_file_in_a_guarded_folder_is_not_a_guarded_area() -> None:
     draft = STORY.replace(
         f"- {WEB}\n", f"- {WEB}\n- src/web/src/App.opening.test.js\n", 1
@@ -568,6 +595,15 @@ def test_a_story_names_its_journey_step() -> None:
         none, "Outcome", "This only prepares for story 2: it adds a route."
     )
     assert "Journey step" not in problems_with("story", prepares)
+
+
+@pytest.mark.parametrize(
+    "step", ["J1, steps 1-3", "J1, step 2; J2, step 1", "J1, steps 1, 3", "J2, step 4"]
+)
+def test_a_journey_step_may_be_a_range_or_a_list(step: str) -> None:
+    assert "Journey step" not in problems_with(
+        "story", replaced(STORY, "Journey step", step)
+    )
 
 
 def test_size_card_values_must_have_the_documented_shape() -> None:
@@ -745,14 +781,10 @@ def test_a_story_that_was_dropped_can_be_filed_again(github: Fake) -> None:
     session(github).file_draft("story", STORY)
 
 
-def test_a_third_unfinished_story_is_refused(github: Fake) -> None:
+def test_stories_can_be_filed_ahead_of_the_ones_unfinished(github: Fake) -> None:
     github.add_story(14)
     github.add_story(15, title="[Story] Something else")
     github.issues[15]["body"] = github.issues[15]["body"].replace("story 1", "story 3")
-    with pytest.raises(issues.Stop, match="already has two unfinished stories"):
-        session(github).file_draft("story", SECOND)
-    assert github.changes == []
-    github.issues[15] |= {"state": "closed", "state_reason": "completed"}
     session(github).file_draft("story", SECOND)
 
 
@@ -1351,16 +1383,15 @@ def test_a_design_needs_no_label_to_have_its_stories_filed(
     assert waiting(github, capsys) == says
 
 
-def test_a_design_with_many_stories_files_two_at_a_time(
+def test_a_design_with_many_stories_files_them_all_up_front(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     github = approved(stories_of(6))
-    says = "Start: #13, file story 1 and story 2, then start story 1.\n"
+    says = (
+        "Start: #13, file story 1 and story 2 and story 3 and story 4 and story 5 "
+        "and story 6, then start story 1.\n"
+    )
     assert waiting(github, capsys) == says
-    first, second = github.add_story(14), github.add_story(15)
-    second["body"] = second["body"].replace("story 1", "story 2")
-    close(first)
-    assert waiting(github, capsys) == "Start: #13, file story 3.\n"
 
 
 def test_a_design_that_isnt_the_owners_or_isnt_linked_isnt_started(
@@ -1377,15 +1408,16 @@ def test_a_design_needs_its_stories_filed_as_the_earlier_ones_finish(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     github = approved(THREE_STORIES)
-    says = "Start: #13, file story 1 and story 2, then start story 1.\n"
+    says = "Start: #13, file story 1 and story 2 and story 3, then start story 1.\n"
     assert waiting(github, capsys) == says
     first = github.add_story(14)
-    says = "Start: #13, file story 2, then start #14, its first story.\n"
+    says = "Start: #13, file story 2 and story 3, then start #14, its first story.\n"
     assert waiting(github, capsys) == says
     second = github.add_story(15, draft=SECOND)
-    assert waiting(github, capsys) == "Start: #13, start #14, its first story.\n"
+    says = "Start: #13, file story 3, then start #14, its first story.\n"
+    assert waiting(github, capsys) == says
     github.add_pull(17, [], body="Closes #14")
-    assert waiting(github, capsys) == "Nothing is waiting.\n"
+    assert waiting(github, capsys) == "Start: #13, file story 3.\n"
     close(first)
     assert waiting(github, capsys) == "Start: #13, file story 3.\n"
     third_draft = (

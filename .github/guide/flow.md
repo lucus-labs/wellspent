@@ -71,7 +71,7 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | 2. Approve the feature | Owner | They're happy with the brief | It has `factory:feature-approved` |
 | 3. Check understanding | Product owner agent | The feature is approved | It has posted its [understanding check](#understanding-check) |
 | 4. Design it | Tech lead agent, then QA agent | The same run | QA finds no gaps, and the design is filed under the feature |
-| 5. File stories | Tech lead agent | The design is filed | The next two are filed, in order, or the last one |
+| 5. File stories | Tech lead agent | The design is filed | Every story is filed, in order, each waiting for the one before |
 | 6. Build | Implementer agent | Every story it waits for has merged, or it's [built early](#build-the-next-story-early) | It has opened a draft pull request that does what the story says |
 | 7. Check | QA and reviewer agents, and the security reviewer if the change needs one | The draft is open | The [checks](#check-a-draft) are done, QA has reported on the newest commit, and the draft is marked ready |
 | 8. Merge | Owner | It's marked ready, GitHub's checks pass and they've tried it | The [merge queue](#merge-with-the-queue) has merged it and the story has closed |
@@ -111,8 +111,9 @@ Whoever starts the implementer also runs step 7. Loops are bounded:
 3. **At most two fix rounds.** After the second failed round, stop and ask the owner. The
    owner may also have the work moved to a stronger model. Work started with `copilot
    --agent` uses that agent's `model:`, and coordinators start sessions on a 1× model.
-4. **The security reviewer reviews only when guarded areas change** (sign-in, saved personal
-   data, input or database handling, dependencies, workflows or scripts that run commands).
+4. **The security reviewer reviews only when guarded areas change** (sign-in, input or
+   database handling, changes to existing saved data, dependencies, deployment, workflows
+   or scripts that run commands). Saving new data of any kind isn't a reason on its own.
    It covers the whole change as it is then, and a later code change gets only its own
    check. A security fix gets another full review.
 5. **Take in `main` only for a real conflict,** or if the work needs something that merged or
@@ -192,7 +193,8 @@ If you can't tell, wait. The daily picker doesn't use this rule.
 Once a story's draft pull request is open, the Project can start the next story of the same
 design, on a branch from that one. The cost is some rework if the first story changes.
 
-- Go only one story ahead, and only if no issue with `factory:ready`, apart from these two
+- File every story up front, ordered by **Waits for**. Only the building is limited: go
+  only one story ahead, and only if no issue with `factory:ready`, apart from these two
   stories, uses its folders, unless it's a [small overlap](#small-overlaps).
 - Assign the issue to the owner's account when you start, so the daily picker doesn't start
   it too.

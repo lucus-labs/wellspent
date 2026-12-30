@@ -42,7 +42,7 @@ Stay within its folders. If you need a folder, table, route or behavior the desi
 cover, an example is wrong, or its **When to stop** applies, stop and say so. If work with no
 feature turns out to add something people can do, stop too.
 
-**Before you write code** that touches sign-in, saved personal data, input or database
+**Before you write code** that touches sign-in, existing saved data, input or database
 handling, dependencies, workflows, or scripts that run commands or delete things, read the
 parts of [Secure changes](../skills/secure-changes/SKILL.md) that apply. Start with the
 risks the design names. Write the tests for misuse along with the code, and check your own

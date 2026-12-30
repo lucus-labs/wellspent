@@ -65,7 +65,7 @@ by its length.
 
 **Story.** One thing someone can do or see, end to end. It must be ready to build.
 
-- **Journey step** names the feature journey step it delivers, like `J1, step 2`, and the
+- **Journey step** names the feature journey step it delivers, like `J1, step 2`, `J1, steps 1-3` or `J1, step 2; J2, step 1`, and the
   criteria it covers.
 - **Examples** are the story's functional criteria, each `- E1. Given ..., when ..., then
   ...`.
@@ -246,7 +246,7 @@ Reverting the pull requests is enough. No saved data changes.
 Navigation, Actions that delete or can't be undone
 ```
 
-The tech lead checks that the feature is approved, then files the first two stories. This is
+The tech lead checks that the feature is approved, then files every story. This is
 the first:
 
 ```markdown
@@ -357,9 +357,9 @@ command again.
 
 1. **Have QA check a design** before you file it. A feature that already has an open
    design can't have a second one.
-2. **File the first two stories** once the design is filed, in order, so the second can be
-   [built early](../../guide/flow.md#build-the-next-story-early). File the next each time one
-   merges. The script refuses a third unfinished one. Under **Waits for**, list the issue
+2. **File every story** once the design is filed, in order. Only building is limited to one
+   story ahead, so the second can be
+   [built early](../../guide/flow.md#build-the-next-story-early). Under **Waits for**, list the issue
    numbers of the stories the design says it waits for, including a story of another design. Add `--ask` if it has a question for
    the owner, who takes `factory:needs-owner` off once it's answered.
 3. **Run `sync`** after a story merges, a question is answered or the feature's approval
