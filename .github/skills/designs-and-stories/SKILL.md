@@ -24,7 +24,13 @@ Start with a title like `# [Feature] Sign out a device you no longer use`, then 
 the `###` headings below. They match the issue forms. If a part doesn't apply, say so and
 why.
 
-**Epic.** Who it's for, Outcome, Limits, Possible features. It only sets direction.
+**Epic.** Who it's for, Outcome, Limits, **User journeys**, **Constraints**, **Unknowns**,
+Possible features. It only sets direction.
+
+- A **user journey** (`- J1. ...`) says who is using it, what starts it, each step and what
+  they see at it, and where it ends.
+- **Constraints** are what must stay true. **Unknowns** are what nobody knows yet. Write
+  `None:` and why if there are none.
 
 **Feature.** The owner's short brief. It never says how.
 
@@ -32,11 +38,18 @@ why.
 - **What people enter and see** says what goes in and what comes out. A rough text sketch of
   the screen is welcome. Leave out folders, tables and routes.
 - **Not included** says what this feature leaves out.
-- **Examples** are two or three short cases with made-up people and amounts.
+- **User journeys** are the epic's journeys this covers or narrows (same `- J1. ...` form).
+- **Acceptance criteria** are numbered. Functional ones are `- F1. ...`. Non-functional ones
+  are `- N1 (kind). ...`, where the kind is access, privacy, security, speed, money accuracy
+  or failure handling. Use made-up people and amounts. Include what happens when something
+  goes wrong.
+- **Constraints** and **Unknowns** (write `None:` and why if there are none). An unknown the
+  factory can't safely settle goes to the owner, and holds only the stories it affects.
 - **Sources** links anything the factory may use, such as a CRA page or a calculator. It
   can say `None:` and why. The factory may research more.
 
-**Design.** Decisions only, about 1,500 words at most. It never changes what.
+**Design.** Decisions only. It never changes what. Judge its size by what it decides, never
+by its length.
 
 - **Stories** lists each one in order: its outcome ("After this merges, you can..."), its
   **Folders**, what it **Waits for**, and a short **Technical design**. A feature has as
@@ -52,13 +65,22 @@ why.
 
 **Story.** One thing someone can do or see, end to end. It must be ready to build.
 
-- **Examples** has one to five, each `- E1. Given ..., when ..., then ...`. More than
-  five means it is two stories.
+- **Journey step** names the feature journey step it delivers, like `J1, step 2`, and the
+  criteria it covers.
+- **Examples** are the story's functional criteria, each `- E1. Given ..., when ..., then
+  ...`.
+- **Non-functional criteria** are `- N1 (kind). ...`, or `None:` and why.
+- **Size card** has 15 lines, one per signal, which the tech lead fills in. Size is judged by
+  complexity, never by length. `issues.py` makes the story split when it has more than 5
+  functional criteria, more than 2 kinds of non-functional criteria, more than 2 extra screen
+  states, more than 1 guarded area, new saved data across more than 2 layers, or a blocking
+  question. The limits are `SIZE_LIMITS` in `issues.py`. [The design and split
+  skill](../design-and-split/SKILL.md#the-size-card) lists the signals.
 - **Not included**, **Sources and reference**, **Check** (the command to run) and **When to
   stop** are all required. See [the definition of
   ready](../design-and-split/SKILL.md#definition-of-ready).
-- The story's examples are its contract. It refers to the feature's examples by their position (the first, the second) if it
-  helps, and never copies them.
+- The story's examples are its contract. It refers to the feature's criteria by number (F1,
+  N1) and never copies them.
 
 ## Worked example
 
@@ -80,6 +102,20 @@ Nobody sees or changes someone else's plan by picking up the same device.
 ### Limits
 
 It can't protect a device that someone else controls.
+
+### User journeys
+
+- J1. Sam uses a library computer, then leaves. 1) Sam opens Sign-ins at home and sees the
+  library computer listed with when it was last used. 2) Sam signs it out and it leaves the
+  list. Ends when only Sam's own devices are listed.
+
+### Constraints
+
+Nobody can see another person's sign-ins. Signing out must work at once.
+
+### Unknowns
+
+None: the sign-ins are already saved.
 
 ### Possible features
 
@@ -107,16 +143,32 @@ You can sign out a device you no longer use.
 You open Sign-ins from the menu. It lists each place you're signed in and when it was last
 used. You choose Sign out beside the one you don't use, and it leaves the list.
 
+### User journeys
+
+- J1. Sam signs out a library computer. 1) Sam opens Sign-ins and sees each place signed in
+  and when it was last used. 2) Sam chooses Sign out beside the library computer. 3) It
+  leaves the list. Ends when only Sam's own devices are listed.
+
+### Acceptance criteria
+
+- F1. Sam sees each place signed in, newest first, with when it was last used.
+- F2. Sam can sign one out, and it leaves the list.
+- F3. The place Sam is using now is marked and has no Sign out button.
+- F4. If signing one out fails, it stays on the list and the page says so.
+- N1 (privacy). Sam never sees another person's sign-ins.
+- N2 (access). Every part works with only a keyboard.
+
+### Constraints
+
+Only the signed-in person's own sign-ins. No new saved data.
+
+### Unknowns
+
+None: the sign-ins are already saved with their start and last-used times.
+
 ### Not included
 
 Naming devices, showing where they are, or alerts about new sign-ins.
-
-### Examples
-
-- Sam signed in on a library computer and on a phone. Sam opens Sign-ins, signs out the
-  library computer, and it leaves the list.
-- The place Sam is using now is marked, and has no Sign out button.
-- If signing one out fails, it stays on the list and the page says so.
 
 ### Sources
 
@@ -202,15 +254,23 @@ the first:
 
 After this merges, you can see where you're signed in and when each was last used.
 
+### Journey step
+
+J1, step 1 (F1, F3, N1, N2)
+
 ### Examples
 
 - E1. Given Sam is signed in on two devices, when Sam opens Sign-ins, then both are listed,
   newest first, with when each was last used.
 - E2. Given Sam is using this device, when Sam opens Sign-ins, then this device is marked
   and has no Sign out button.
-- E3. Given Lee also has sign-ins, when Sam opens Sign-ins, then none of Lee's appear.
-- E4. Given Sam uses only a keyboard, when Sam opens Sign-ins, then every part can be
-  reached and read.
+
+### Non-functional criteria
+
+- N1 (privacy). Given Lee also has sign-ins, when Sam opens Sign-ins, then none of Lee's
+  appear.
+- N2 (access). Given Sam uses only a keyboard, when Sam opens Sign-ins, then every part can
+  be reached and read.
 
 ### Not included
 
@@ -222,13 +282,31 @@ None: it reads sign-ins the app already saves.
 
 ### Check
 
-`./scripts/build.sh`, plus API tests for E1 and E3 with two people, and a screen test for
-E2 and E4.
+`./scripts/build.sh`, plus API tests for E1 and N1 with two people, and a screen test for
+E2 and N2.
 
 ### When to stop
 
 If the saved sign-ins can't tell this device from others, or the route needs a folder
 outside the ones below, stop and say so.
+
+### Size card
+
+- Functional criteria: 2
+- Non-functional criteria: 2 (privacy, access)
+- Data movements: entered 0, shown 1, read 1, saved 0
+- Extra screen states: 0
+- Business rules and branches: 1 (mark the current sign-in)
+- Areas and layers: 2 (api, web)
+- Guarded areas: 1 (the sign-in module)
+- New and reused: new route and page; reuses the session table and menu
+- Shared code changed: the allowed routes list
+- Effects that can't be undone: none
+- Open questions: 0 blocking, 0 other
+- Domain certainty: not a calculation; the sign-ins are already saved
+- Dependencies: none
+- Kinds of test: API tests, one screen test, a keyboard check
+- Calibration: like past list pages; expect one fix round
 
 ### Technical design
 

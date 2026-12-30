@@ -34,7 +34,7 @@ Name the files you opened in your reply.
 
 ## Write the design
 
-About 1,500 words at most, and decisions only: data, routes, screens, risks. Add only what a
+Decisions only, and judge its size by complexity, never by length: data, routes, screens, risks. Add only what a
 story uses. Test cases, per-story folder lists and how each example is checked belong in the
 stories. Never change what the feature says. If it is wrong, stop and tell the owner.
 
@@ -43,8 +43,10 @@ Have QA check the draft once. Fix the gaps it finds, and have it check only thos
 ## Split it into stories
 
 - A story is **one thing someone can do or see, end to end**.
-- Give it at most about five acceptance examples (Given/When/Then).
-- **Split whenever a story has a second screen state, route or rule.**
+- It names the journey step it delivers (like `J1, step 2`), and the feature criteria
+  (F1, N1) it covers.
+- **Split when the size card passes a limit** (below). A second screen state, route or rule
+  usually means a second story, but the card decides.
 - A feature has as many stories as it needs. The first is a walking skeleton.
 - Don't split by layer. "Add the table" and "add the API" aren't stories. If one really
   can't be useful alone, start it "This only prepares for story 2:" and say what it makes
@@ -52,19 +54,48 @@ Have QA check the draft once. Fix the gaps it finds, and have it check only thos
 - Each story's **Folders** lists everything it changes, including docs. The design's own
   **Folders** lists only the guarded ones.
 
+## The size card
+
+Every story has a size card: one line per signal, `- <signal>: <value>`, in this order. Use
+counts or short values. Never judge size by words or lines.
+
+1. Functional criteria: the count of Examples.
+2. Non-functional criteria: the count, by kind (access, privacy, security, speed, money
+   accuracy, failure handling).
+3. Data movements: entered, shown, read and saved, like `entered 2, shown 3, read 1, saved 1`.
+4. Extra screen states: beyond the normal one (empty, error, loading, and so on).
+5. Business rules and branches.
+6. Areas and layers: how many (api, web, engine, database, docs) and which.
+7. Guarded areas touched.
+8. New and reused: table, route, package, shared component, pattern.
+9. Shared code changed.
+10. Effects that can't be undone.
+11. Open questions: like `0 blocking, 1 other`.
+12. Domain certainty: whether sources exist and agree, and the year and scope.
+13. Dependencies.
+14. Kinds of test, including any check only a person can do.
+15. Calibration: compare it with similar past stories (fix rounds, QA rounds, lead time).
+
+`issues.py` makes you split a story that has more than 5 functional criteria, more than 2
+kinds of non-functional criteria, more than 2 extra screen states, more than 1 guarded area,
+new saved data across more than 2 layers, or a blocking open question. The numbers are
+`SIZE_LIMITS` in `issues.py`, kept in one place so they can be tuned after the pilot.
+
 ## Definition of ready
 
 A story isn't filed until it has all of these. `check story` refuses it otherwise.
 
 1. **Outcome:** "After this merges, you can ...".
-2. **Examples:** one to five, Given/When/Then, with made-up people and amounts. Include the
-   case where something goes wrong, and a privacy or keyboard example if it applies.
+2. **Journey step, Examples and Non-functional criteria:** the step it delivers; functional
+   criteria as Given/When/Then with made-up people and amounts, including the case where
+   something goes wrong; and non-functional ones (privacy, access) tagged by kind.
 3. **Not included:** what a reader might expect and doesn't get.
 4. **Sources and reference:** for a calculation, the official source, the tax year and the
    [reference pack](../reference-packs/SKILL.md). Otherwise `None:` and why.
 5. **Check:** the command to run, and which test covers which example.
 6. **When to stop:** the surprises that mean the implementer must ask, such as a folder,
    table, route or rule the story doesn't cover.
+7. **Size card:** all 15 signals, within the limits above.
 
 ## Checklist
 

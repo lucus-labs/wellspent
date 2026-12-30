@@ -35,16 +35,19 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | Title starts with | Says | Written by | Approved by the owner with |
 |---|---|---|---|
 | **[Epic]** | What a large area is for, and what it might include | The owner, or the product owner agent on request | Nothing. It only sets direction. |
-| **[Feature]** | A short brief: the outcome, what people enter and see, what's left out, 2 or 3 examples, sources | The owner, from the feature form | `factory:feature-approved` |
+| **[Feature]** | A short brief: the outcome, what people enter and see, user journeys, acceptance criteria, constraints, unknowns, what's left out, sources | The owner, from the feature form | `factory:feature-approved` |
 | **[Design]** | Decisions only: data, routes, screens, risks, the stories in order | Tech lead agent | Nothing. The approved feature covers it. |
 | **[Story]** | One thing someone can do or see, built in one pull request | Tech lead agent | Nothing. The approved feature covers it. |
 
 - **A feature never says how.** A design never changes what. If the feature is wrong, the
   owner changes the feature first.
-- **A story is one thing, end to end,** with at most about five Given/When/Then examples. A
-  second screen state, route or rule is a second story. A feature has as many stories as it
-  needs, and the first is a walking skeleton. Pull requests and stories have no line limit;
-  judge size by content.
+- **A story is one thing, end to end,** and names the journey step it delivers. Size is
+  judged by complexity, never by length or word count. The tech lead fills in a size card of
+  15 signals, and `issues.py` refuses a story that passes the limits (`SIZE_LIMITS`): more
+  than 5 functional criteria, more than 2 kinds of non-functional criteria, more than 2
+  extra screen states, more than 1 guarded area, new saved data across more than 2 layers,
+  or a blocking question. A feature has as many stories as it needs, and the first is a
+  walking skeleton. Pull requests and stories have no line limit.
 - **Requirements live only in issues.** `docs/` describes what's built, and each story
   updates the docs it makes out of date.
 - **Build a feature only from approved work.** Anyone can open an issue titled "[Feature]",
@@ -77,10 +80,15 @@ story](#start-approved-work) and any story built early, itself. Nothing else sta
 
 ### Understanding check
 
-After the feature is approved, the product owner agent posts one comment on it, about ten
-lines: what it will build, in its own words; a rough text sketch of the screen; the list of
-slices; the sources it will use; and any open questions. It isn't an approval. Work goes on
-unless the owner stops it or a question blocks it.
+After the feature is approved, the product owner agent posts one comment on it: what it will
+build, in its own words; a rough text sketch of the screen; the list of slices; the sources
+it will use. It walks each user journey and marks every unknown "assumed: X, because ..." or
+"needs the owner". It isn't an approval. Work goes on unless the owner stops it. A "needs the
+owner" question holds only the stories it affects.
+
+Always escalate, never guess: what people enter or see beyond the journeys; the tax year or
+scope; what's saved, and privacy; effects that can't be undone; sources that disagree or are
+missing; a constraint that can't be met.
 
 ## Check a draft
 
@@ -235,10 +243,10 @@ and that **Factory result** failed. The owner then resumes with `/factory-resume
 
 ## Examples and people
 
-1. A story's examples are its contract. The feature's examples are copied nowhere; a story
-   may refer to them by position (the first, the second).
-2. Every feature example belongs to at least one story, and QA checks that on the finished
-   code.
+1. A story's examples are its contract. The feature's criteria (F1, N1) are copied nowhere;
+   a story refers to them by number.
+2. Every feature criterion belongs to at least one story, and QA checks that on the finished
+   code. QA also checks the journey step each story names.
 3. Privacy, access, accessibility and keeping existing data are examples too, where they
    apply.
 4. A few need a person, such as signing in with the owner's own provider. Agents check all
@@ -258,7 +266,7 @@ and that **Factory result** failed. The owner then resumes with `/factory-resume
 | The requirement was wrong | Stop. The owner changes the feature and approves it again. Then the tech lead updates the design and stories. |
 | The owner decides against a feature | Close it as not planned, along with its design, unfinished stories and open pull requests. |
 | The approach was wrong, but the requirement is right | Stop. The tech lead updates the design and the unfinished stories. No approval is needed. |
-| A story has two results, or more than about five examples | The tech lead splits it. |
+| A story has two results, or more than the size card allows | The tech lead splits it. |
 | A story needs a guarded folder the design doesn't list | Stop. The tech lead updates the design's Folders. |
 | Work with no design needs a guarded file | Carry on, and explain it in the pull request. If the work turns out to be a feature, stop and send it to the owner. |
 

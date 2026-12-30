@@ -39,7 +39,8 @@ EXAMPLES = dict(
     )
 )
 FEATURE, DESIGN, STORY = (EXAMPLES[kind] for kind in KINDS[1:])
-E4 = re.findall(r"(?ms)^- E4\. .*?(?=\n\n)", STORY)[0]
+E2 = re.findall(r"(?ms)^- E2\. .*?(?=\n\n|\n- E)", STORY)[0]
+CARD = "### Size card\n\n"
 # The design's second story, which waits for the first.
 SECOND = (
     STORY.replace(
@@ -203,11 +204,14 @@ def test_the_headings_are_the_new_ones() -> None:
         "Epic",
         "Outcome",
         "What people enter and see",
+        "User journeys",
+        "Acceptance criteria",
+        "Constraints",
+        "Unknowns",
         "Not included",
-        "Examples",
         "Sources",
     ]
-    assert "Acceptance criteria" not in str(issues.HEADINGS)
+    assert "Examples" not in issues.HEADINGS["feature"]
     assert "Tests" not in issues.HEADINGS["design"]
 
 
@@ -351,19 +355,52 @@ def test_a_story_must_leave_something_to_try(
 # The parts of a feature and a story
 
 
-def test_a_feature_has_two_or_three_examples() -> None:
-    items = re.findall(r"(?m)^- .*\n(?:  .*\n)*", FEATURE.split("### Examples")[1])
-    assert len(items) == 3
-    before, after = FEATURE.split("### Examples\n\n")
-    rest = after[after.index("### Sources") :]
-    for count, passes in ((1, False), (2, True), (3, True), (4, False)):
-        draft = f"{before}### Examples\n\n{''.join(items * 2)[:0]}"
-        draft += "".join((items * 2)[:count]) + f"\n{rest}"
-        found = problems_with("feature", draft)
-        assert (found == "") == passes, count
-        assert ("two or three" in found) == (not passes)
-    prose = f"{before}### Examples\n\nSam signs one out.\n\n{rest}"
-    assert "two or three" in problems_with("feature", prose)
+def replaced(draft: str, name: str, text: str) -> str:
+    return re.sub(
+        rf"(### {re.escape(name)}\n\n).*?(?=\n### )",
+        lambda m: m[1] + text,
+        draft,
+        flags=re.DOTALL,
+    )
+
+
+@pytest.mark.parametrize(
+    ("criteria", "problem"),
+    [
+        ("- F1. Sam signs out.\n- N1 (privacy). Lee's stay hidden.\n", ""),
+        ("- F1. Sam signs out.\n", ""),
+        ("Sam signs out.\n", "Write each acceptance criterion"),
+        ("- N1 (privacy). Hidden.\n", "at least one functional"),
+        ("- F1. Sam signs out.\n- N1. Hidden.\n", "N1 needs a kind"),
+        ("- F1. Sam signs out.\n- N1 (taste). Hidden.\n", "N1 needs a kind"),
+        ("- F1. Sam signs out.\n- F3. Lee does.\n", "Number the F criteria"),
+        ("- E1. Sam signs out.\n", "Write the criterion"),
+    ],
+)
+def test_a_feature_has_numbered_criteria(criteria: str, problem: str) -> None:
+    found = problems_with("feature", replaced(FEATURE, "Acceptance criteria", criteria))
+    assert (problem in found) if problem else found == ""
+
+
+def test_a_feature_has_no_cap_on_criteria() -> None:
+    many = "".join(f"- F{n}. Sam does thing {n}.\n" for n in range(1, 12))
+    assert (
+        problems_with("feature", replaced(FEATURE, "Acceptance criteria", many)) == ""
+    )
+
+
+def test_a_feature_needs_journeys_constraints_and_unknowns() -> None:
+    for name in ("User journeys", "Constraints", "Unknowns"):
+        assert f"{name} is empty." in problems_with("feature", without(FEATURE, name))
+    found = problems_with("feature", replaced(FEATURE, "User journeys", "- Sam.\n"))
+    assert "Write journey 1" in found
+
+
+def test_an_epic_needs_journeys_constraints_and_unknowns() -> None:
+    epic = EXAMPLES["epic"]
+    assert problems_with("epic", epic) == ""
+    for name in ("User journeys", "Constraints", "Unknowns"):
+        assert f"{name} is empty." in problems_with("epic", without(epic, name))
 
 
 def test_a_feature_may_say_it_has_no_sources() -> None:
@@ -373,8 +410,8 @@ def test_a_feature_may_say_it_has_no_sources() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["Outcome", "Examples", "Not included", "Sources and reference"]
-    + ["Check", "When to stop"],
+    ["Outcome", "Journey step", "Examples", "Non-functional criteria"]
+    + ["Not included", "Sources and reference", "Check", "When to stop", "Size card"],
 )
 def test_a_story_is_not_ready_without_each_part(name: str) -> None:
     assert f"{name} is empty." in problems_with("story", without(STORY, name))
@@ -385,15 +422,105 @@ def test_a_story_check_needs_a_command_in_backticks() -> None:
     assert "Check must give the command" in problems_with("story", draft)
 
 
-def test_a_story_has_at_most_five_examples() -> None:
-    extra = (
-        "\n- E5. Given Sam is signed out, when Sam opens Sign-ins, then Sam signs in."
-    )
-    five = STORY.replace(E4, E4 + extra)
+def with_card(draft: str, **changes: str) -> str:
+    """Return the story with those size card lines changed."""
+    for name, value in changes.items():
+        draft = re.sub(rf"(?m)^- {name}: .*$", f"- {name}: {value}", draft)
+    return draft
+
+
+def test_a_story_may_have_five_functional_criteria_but_not_six() -> None:
+    def extra(n: int) -> str:
+        return f"\n- E{n}. Given Sam is signed out, when Sam opens Sign-ins, then Sam signs in."
+
+    five = STORY.replace(E2, E2 + extra(3) + extra(4) + extra(5))
+    five = with_card(five, **{"Functional criteria": "5"})
     assert problems_with("story", five) == ""
-    six = five.replace(extra, extra + extra.replace("E5", "E6"))
+    six = five.replace(extra(5), extra(5) + extra(6))
+    six = with_card(six, **{"Functional criteria": "6"})
     found = problems_with("story", six)
-    assert "Examples has 6. A story has at most 5, so split the story." in found
+    assert "Split this story" in found and "6 functional criteria" in found
+
+
+def test_the_size_card_count_must_match_the_examples() -> None:
+    draft = with_card(STORY, **{"Functional criteria": "3"})
+    assert "must match the Examples" in problems_with("story", draft)
+
+
+def test_the_size_card_needs_every_signal_in_order() -> None:
+    draft = re.sub(r"(?m)^- Calibration: .*\n", "", STORY)
+    assert "Size card needs these lines" in problems_with("story", draft)
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"Extra screen states": "3 (empty, error, loading)"}, "extra screen states"),
+        ({"Guarded areas": "2 (auth, billing)"}, "more than 1 guarded area"),
+        (
+            {
+                "Data movements": "entered 1, shown 1, read 0, saved 1",
+                "Areas and layers": "3 (api, web, database)",
+            },
+            "new saved data across 3 layers",
+        ),
+        ({"Open questions": "1 blocking, 0 other"}, "an open question that blocks"),
+    ],
+)
+def test_a_story_that_passes_a_limit_is_split(
+    changes: dict[str, str], reason: str
+) -> None:
+    found = problems_with("story", with_card(STORY, **changes))
+    assert "Split this story" in found and reason in found
+
+
+def test_saved_data_across_two_layers_is_fine() -> None:
+    draft = with_card(
+        STORY, **{"Data movements": "entered 1, shown 1, read 0, saved 1"}
+    )
+    assert problems_with("story", draft) == ""
+
+
+def test_a_story_has_at_most_two_kinds_of_non_functional_criteria() -> None:
+    three = STORY.replace("N2 (access)", "N2 (security)") + ""
+    three = three.replace(
+        "### Not included",
+        "- N3 (speed). Given a slow link, when Sam opens it, then it shows at once.\n\n"
+        "### Not included",
+        1,
+    ).replace("be reached and read.\n\n- N3", "be reached and read.\n- N3")
+    found = problems_with("story", three)
+    assert "3 kinds of non-functional criteria" in found
+
+
+def test_a_story_names_its_journey_step() -> None:
+    assert "Journey step must start" in problems_with(
+        "story", replaced(STORY, "Journey step", "the first one")
+    )
+    none = replaced(STORY, "Journey step", "None: it only sets things up")
+    assert "Journey step must start" in problems_with("story", none)
+    prepares = replaced(
+        none, "Outcome", "This only prepares for story 2: it adds a route."
+    )
+    assert "Journey step" not in problems_with("story", prepares)
+
+
+def test_size_card_values_must_have_the_documented_shape() -> None:
+    for name, value, text in (
+        ("Data movements", "saved 1", "Data movements must read like"),
+        ("Open questions", "one blocking", "Open questions must start like"),
+        ("Areas and layers", "api and web", "Areas and layers must start"),
+    ):
+        assert text in problems_with("story", with_card(STORY, **{name: value}))
+
+
+def test_a_non_functional_criterion_needs_a_kind() -> None:
+    draft = STORY.replace("N1 (privacy)", "N1")
+    assert "Write N1 like" in problems_with("story", draft)
+    none = replaced(
+        STORY, "Non-functional criteria", "None: nothing is saved or secret"
+    )
+    assert problems_with("story", none) == ""
 
 
 @pytest.mark.parametrize(
