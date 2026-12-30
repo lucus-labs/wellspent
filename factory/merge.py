@@ -26,7 +26,12 @@ from factory.github import GitHub, GitHubError
 from factory.merge_evidence import NOTHING_PLANNED, ci_problem, qa_problem, ux_problem
 from factory.merge_files import FileCheck, file_problems
 from factory.policy import MergeRules, Policy, SettingsError, feature_names, is_under
-from factory.stories import closed_by_merging, numbers_after, planned_kind
+from factory.stories import (
+    closed_by_merging,
+    numbers_after,
+    open_designs,
+    planned_kind,
+)
 
 MENTION = re.compile(r"(?:#|\bGH-|/issues/)([0-9]{1,5})\b", re.IGNORECASE)
 MAX_MENTIONS = 50
@@ -127,8 +132,7 @@ def planned_work_problems(
         if kind := planned_kind(github, policy, issue):
             problems.append(f"it mentions {kind} #{number}, which is still open")
 
-    label = policy.labels["design_approved"]
-    for design in github.get_all(f"/issues?state=open&labels={label}"):
+    for design in open_designs(github, policy):
         number = design["number"]
         try:
             folders = folders_of(design)
