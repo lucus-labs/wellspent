@@ -15,6 +15,8 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 API = "https://api.invalid"
 QUEUED = "d" * 40
 AHEAD = "e" * 40
+PLAN = "docs/plan.md"
+OLD, NEW = "0" * 40, "1" * 40
 QUEUE_BRANCH = f"gh-readonly-queue/main/pr-30-{MAIN}"
 
 
@@ -36,7 +38,7 @@ def app_settings(monkeypatch: pytest.MonkeyPatch, private_key: str) -> None:
 def pull(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeGitHub:
     """A Tier 0 pull request, which passes, and the event that starts the gate."""
     github = FakeGitHub()
-    github.add_pull(30, [changed("docs/plan.md")])
+    github.add_pull(30, [changed(PLAN)])
     event = tmp_path / "event.json"
     event.write_text(
         json.dumps({"pull_request": {"number": 30, "head": {"sha": HEAD}}})
@@ -55,6 +57,7 @@ def queue(
 ) -> dict[str, Any]:
     """The same pull request in the merge queue, and the event that CI's start sends."""
     pull.parents[QUEUED] = [MAIN, HEAD]
+    pull.trees = {MAIN: {"README.md": OLD}, QUEUED: {"README.md": OLD, PLAN: NEW}}
     run = {"event": "merge_group", "head_sha": QUEUED, "head_branch": QUEUE_BRANCH}
     event = tmp_path / "queue.json"
     event.write_text(json.dumps({"workflow_run": run}))
@@ -285,13 +288,39 @@ def test_the_queue_judges_only_the_pull_requests_own_changes(
 ) -> None:
     pull.add_pull(29, [changed("factory/gate.py")], head={"sha": AHEAD})
     pull.parents[QUEUED] = [AHEAD, HEAD]
+    pull.trees[AHEAD] = {"README.md": OLD, "factory/gate.py": NEW}
+    pull.trees[QUEUED] = pull.trees[AHEAD] | {PLAN: NEW}
     assert gate.main() == 0
     assert fake_app.counted == "success"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # Main moved the file, so Git makes the change in its new place.
+        ({"factory/plan.md": OLD}, {"factory/plan.md": NEW}),
+        ({}, {PLAN: NEW, "factory/plan.md": NEW}),
+        ({"factory/plan.md": OLD}, {PLAN: NEW}),
+    ],
+)
+@pytest.mark.usefixtures("queue")
+def test_the_queue_refuses_a_merge_that_changes_other_files(
+    pull: FakeGitHub,
+    fake_app: FakeApp,
+    before: dict[str, str],
+    after: dict[str, str],
+) -> None:
+    pull.trees = {MAIN: before, QUEUED: after}
+    assert gate.main() == 1
+    [check] = fake_app.checks
+    assert (check["head_sha"], fake_app.counted) == (QUEUED, "failure")
+    assert "`factory/plan.md`" in check["output"]["summary"]
 
 
 @pytest.mark.usefixtures("queue")
 def test_the_queue_reads_approvals_again(pull: FakeGitHub, fake_app: FakeApp) -> None:
     pull.files[30] = [changed("factory/gate.py")]
+    pull.trees[QUEUED] = {"README.md": OLD, "factory/gate.py": NEW}
     assert gate.main() == 1
     assert (fake_app.checks[0]["head_sha"], fake_app.counted) == (QUEUED, "failure")
 
@@ -373,7 +402,9 @@ def test_the_queue_needs_an_open_pull_request_into_main(
     assert [check["conclusion"] for check in fake_app.checks] == ["failure"] * 2
 
 
-@pytest.mark.parametrize("failing", ["/pulls/30", "/git/commits/", "/compare/"])
+@pytest.mark.parametrize(
+    "failing", ["/pulls/30", "/git/commits/", "/compare/", f"/git/trees/{QUEUED}"]
+)
 @pytest.mark.usefixtures("queue")
 def test_the_queue_is_blocked_if_github_fails(
     pull: FakeGitHub, fake_app: FakeApp, failing: str

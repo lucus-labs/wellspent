@@ -160,8 +160,9 @@ The owner chooses **Merge when ready** once every check has passed. GitHub's mer
 then combines the pull request with the latest `main` and anything ahead of it in the
 queue, runs the checks on the result, and merges it if they pass.
 
-- **A branch doesn't need the latest `main` first.** Updating one adds a commit, so a Tier 3
-  pull request would need a new approval comment.
+- **A branch doesn't need the latest `main` first,** unless there's a conflict or the gate
+  asks for it. Updating one adds a commit, so a Tier 3 pull request would need a new approval
+  comment.
 - **Don't choose it before every check has passed.** That turns on GitHub's auto-merge,
   which also merges commits pushed later.
 - **The gate checks again in the queue.** It reads the pull request and its approvals as
@@ -302,6 +303,9 @@ source. Two jobs do the checking, and both take the rules from `main`:
 - **Factory gate for the merge queue** runs when CI starts in the queue, and reports on the
   commit the queue made. First it confirms that this commit merges the newest commit of the
   pull request it's for. That works only while the queue's merge method is **Merge commit**.
+  It also confirms that merging changes only files the pull request changes itself. If
+  `main` has moved one of them, Git would carry the change to the new place, so the branch
+  has to take in `main` first.
 
 Don't require either job. The first doesn't run in the queue, and the second runs only
 there.
@@ -413,8 +417,10 @@ at a time.
 
 - **The rules on `main` are repository settings.** Nothing here can tell if someone
   changes them. They should require a pull request, **Factory result**, every check in
-  `required_checks`, and the merge queue, with **Merge commit** as its method. They
-  shouldn't require branches to be up to date before merging.
+  `required_checks`, and the merge queue, with **Merge commit** as its method and **Only
+  merge non-failing pull requests** turned on. Without that last one, a pull request that
+  the gate refused could merge if the one behind it in the queue passed. They shouldn't
+  require branches to be up to date before merging.
 - **Taking an approval away doesn't stop a merge that the queue has already checked.** The
   gate runs once for each commit the queue makes. To stop the merge, take the pull request
   out of the queue.

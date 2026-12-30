@@ -136,15 +136,9 @@ def main_sha(github: GitHub) -> str:
     return sha
 
 
-def read_changes(github: GitHub, head_sha: str) -> list[Change]:
-    """List what a commit changes since it left main. A move is two changes.
-
-    The result counts for one commit, so compare that commit's files directly. Commit
-    hashes always give the same answer, and an incomplete list is an error.
-    """
-    compared = github.get(f"/compare/{main_sha(github)}...{head_sha}?per_page=1")
-    before = files_at(github, compared["merge_base_commit"]["sha"])
-    after = files_at(github, head_sha)
+def changes_between(github: GitHub, old_sha: str, new_sha: str) -> list[Change]:
+    """List how two commits' files differ. A move is two changes."""
+    before, after = files_at(github, old_sha), files_at(github, new_sha)
     changes = []
     for path in sorted(before.keys() | after.keys()):
         if path not in before:
@@ -154,6 +148,16 @@ def read_changes(github: GitHub, head_sha: str) -> list[Change]:
         elif before[path] != after[path]:
             changes.append(Change(path, "modified"))
     return changes
+
+
+def read_changes(github: GitHub, head_sha: str) -> list[Change]:
+    """List what a commit changes since it left main.
+
+    The result counts for one commit, so compare that commit's files directly. Commit
+    hashes always give the same answer, and an incomplete list is an error.
+    """
+    compared = github.get(f"/compare/{main_sha(github)}...{head_sha}?per_page=1")
+    return changes_between(github, compared["merge_base_commit"]["sha"], head_sha)
 
 
 def read_pull_request(
@@ -526,8 +530,8 @@ def check(
 
 def queued_pull_request(
     github: GitHub, queue_sha: str, queue_branch: str
-) -> tuple[int, str]:
-    """Return the pull request that a merge queue commit merges, and its newest commit.
+) -> tuple[int, str, str]:
+    """Return a queued pull request, its newest commit, and the commit it merges into.
 
     The branch name only says which one to look up. The commit's parents and the pull
     request have to agree with it.
@@ -546,7 +550,7 @@ def queued_pull_request(
         raise Rejected(
             f"The merge queue's commit doesn't merge the newest commit of #{number}."
         )
-    return number, head_sha
+    return number, head_sha, parents[0]
 
 
 def check_queued(
@@ -558,10 +562,20 @@ def check_queued(
     that are ahead of it in the queue, and each of those has its own check.
     """
     try:
-        number, head_sha = queued_pull_request(github, queue_sha, queue_branch)
+        number, head_sha, onto = queued_pull_request(github, queue_sha, queue_branch)
     except Rejected as error:
         return Report(problems=[str(error)])
     report = check(github, policy, number, head_sha)
+    # Git carries a change along when main has moved the file, so it could reach a file
+    # that the check above never saw.
+    judged = {change.path for _, change in report.files}
+    merged = {change.path for change in changes_between(github, onto, queue_sha)}
+    if report.passed and (extra := sorted(merged - judged)):
+        report.problems.append(
+            "Merging this would also change files that it doesn't change itself, "
+            f"probably because `{BASE}` moved them: {quote_paths(extra)}. Take in "
+            f"`{BASE}`, then check it again."
+        )
     report.notes.append(f"The merge queue is merging #{number} at commit {head_sha}.")
     return report
 

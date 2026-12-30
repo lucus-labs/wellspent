@@ -65,6 +65,8 @@ class FakeGitHub(GitHub):
         self.closes: dict[int, list[str]] = {}
         self.commits = ["Do the work"]
         self.parents: dict[str, list[str]] = {}
+        # Exact files for a commit, like {"docs/guide.md": "1" * 40}.
+        self.trees: dict[str, dict[str, str]] = {}
         self.author = person()
         self.unlisted = 0
         self.runs: list[dict[str, Any]] = []
@@ -223,7 +225,7 @@ class FakeGitHub(GitHub):
 
     def _tree(self, commit: str) -> dict[str, Any]:
         """List the files before or after the change to the commit just compared."""
-        assert commit in (MERGE_BASE, self.compared)
+        assert commit in (MERGE_BASE, self.compared, *self.trees)
         after = commit != MERGE_BASE
         paths = {path: ("100644", "0" * 40) for path in self.unchanged}
         for number, pull in self.pulls.items():
@@ -237,6 +239,8 @@ class FakeGitHub(GitHub):
                     changed_now = after and status == "modified"
                     mode = item.get("mode", "100644") if after else "100644"
                     paths[path] = (mode, ("1" if changed_now else "0") * 40)
+        if commit in self.trees:
+            paths = {p: ("100644", sha) for p, sha in self.trees[commit].items()}
         kinds = {"160000": "commit"}  # A submodule.
         folders = {path.rsplit("/", 1)[0] for path in paths if "/" in path}
         return {
