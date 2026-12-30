@@ -5,6 +5,7 @@ each test's database is copied from.
 """
 
 import os
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,8 +17,37 @@ from alembic import command
 from alembic.config import Config
 from psycopg import sql
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 ALEMBIC = Path(__file__).resolve().parent / "alembic.ini"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Take the password out of TEST_DATABASE_URL, so a failing test can't print it.
+
+    PostgreSQL's client library reads it from a private file instead. This runs before
+    pytest-xdist starts its workers, so they get both settings from here.
+    """
+    try:
+        url = make_url(os.getenv("TEST_DATABASE_URL") or "postgresql://")
+    except (ArgumentError, ValueError):
+        url = None
+    # Raised out here because the original error can include part of the password.
+    if url is None or "password" in url.query:
+        raise pytest.UsageError(
+            "TEST_DATABASE_URL must look like postgresql://user:password@host:port/name"
+        )
+    if url.password is None:
+        return
+
+    file, name = tempfile.mkstemp(prefix="wellspent_test_")
+    config.add_cleanup(lambda: Path(name).unlink(missing_ok=True))
+    with open(file, "w", encoding="utf-8") as passwords:
+        escaped = url.password.replace("\\", r"\\").replace(":", r"\:")
+        passwords.write(f"*:*:*:*:{escaped}\n")
+    os.environ["PGPASSFILE"] = name
+    os.environ.pop("PGPASSWORD", None)  # It would be used instead of the file.
+    os.environ["TEST_DATABASE_URL"] = url._replace(password=None).render_as_string()
 
 
 @contextmanager
@@ -49,7 +79,7 @@ def run(server: str, statement: sql.Composed) -> None:
 
 
 def url_for(server: str, name: str) -> str:
-    return make_url(server).set(database=name).render_as_string(hide_password=False)
+    return make_url(server).set(database=name).render_as_string()
 
 
 @pytest.fixture(scope="session")

@@ -150,6 +150,27 @@ async function chooseSettings(project, folder) {
   }
 }
 
+// A service can be reached without publishing a port if it's on a network that isn't the trial's
+// own, such as this computer's. So this lists the networks that are allowed.
+function checkNetworks({ services, networks }) {
+  for (const [name, { network_mode: mode }] of Object.entries(services)) {
+    if (mode !== undefined && !/^(none|service:.+)$/.test(mode)) {
+      throw new Error(
+        `Not started. The ${name} service has network_mode: ${mode}, which could let other ` +
+          "computers reach the trial. Use the trial's own networks.",
+      )
+    }
+  }
+  for (const [name, network] of Object.entries(networks ?? {})) {
+    if ((network?.driver ?? 'bridge') !== 'bridge' || network?.driver_opts) {
+      throw new Error(
+        `Not started. The ${name} network has its own driver or driver options, which could let ` +
+          'other computers reach the trial. Use an ordinary network.',
+      )
+    }
+  }
+}
+
 // Starts the code in the current checkout. If the trial exists, this updates it to that code
 // and keeps its data, even if the two have different services or networks.
 export async function startTrial(name) {
@@ -177,6 +198,7 @@ export async function startTrial(name) {
   if (ports.some((port) => port.host_ip !== '127.0.0.1')) {
     throw new Error('Not started. This checkout would let other computers reach the trial.')
   }
+  checkNetworks(plan)
 
   if (!Object.values(plan.services).some((service) => service.build)) {
     throw new Error("Not started. This checkout's Compose files don't build its own code.")

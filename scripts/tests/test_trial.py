@@ -199,6 +199,68 @@ def test_a_checkout_that_others_could_reach_is_not_started(
     assert not (docker.folder / "wellspent-try-story-79").exists()
 
 
+LOCAL_PORT = {"target": 80, "host_ip": "127.0.0.1"}
+
+
+@pytest.mark.parametrize(
+    ("service", "network", "problem"),
+    [
+        ({"network_mode": "host"}, {}, "web service has network_mode: host"),
+        # Compose still lists the port, but Docker ignores it.
+        (
+            {"network_mode": "host", "ports": [LOCAL_PORT]},
+            {},
+            "web service has network_mode: host",
+        ),
+        ({"network_mode": "container:other"}, {}, "network_mode: container:other"),
+        ({"network_mode": "some-network"}, {}, "network_mode: some-network"),
+        ({"network_mode": "xservice:api"}, {}, "network_mode: xservice:api"),
+        ({}, {"driver": "host"}, "data network has its own driver"),
+        ({}, {"driver": "macvlan"}, "data network has its own driver"),
+        (
+            {},
+            {
+                "driver": "bridge",
+                "driver_opts": {
+                    "com.docker.network.bridge.gateway_mode_ipv4": "nat-unprotected"
+                },
+            },
+            "data network has its own driver",
+        ),
+    ],
+)
+def test_a_checkout_that_uses_another_network_is_not_started(
+    docker: Docker, service: dict[str, object], network: dict[str, object], problem: str
+) -> None:
+    services = {**PLAN["services"], "web": {"build": {}, **service}}
+    plan = {**PLAN, "services": services, "networks": {"data": network}}
+    docker.answers(plan=json.dumps(plan))
+
+    result = docker.node(str(TRIAL), "start", "story-79")
+
+    assert result.returncode == 1
+    assert problem in result.stderr
+    assert "let other computers reach" in result.stderr
+    assert docker.calls[-1].endswith(" config --format json")
+
+
+def test_a_service_may_use_no_network_or_share_another_service_s(
+    docker: Docker,
+) -> None:
+    services = {
+        **PLAN["services"],
+        "job": {"network_mode": "none"},
+        "proxy": {"network_mode": "service:api"},
+    }
+    networks = {"data": {"driver": "bridge"}, "default": None}
+    plan = {**PLAN, "services": services, "networks": networks}
+    docker.answers(ports="127.0.0.1:8482->443/tcp", plan=json.dumps(plan))
+
+    result = docker.node(str(TRIAL), "start", "story-79")
+
+    assert result.returncode == 0, result.stderr
+
+
 def test_a_checkout_that_only_runs_a_published_image_is_not_started(
     docker: Docker,
 ) -> None:
