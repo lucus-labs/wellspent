@@ -16,6 +16,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from factory import cord
 from factory.app import Result, sign_in, sign_out
 from factory.approved_text import Unclear, feature_of, folders_of
 from factory.github import GitHub, GitHubError
@@ -443,7 +444,8 @@ def check_design(
     ]
     if outside:
         report.problems.append(
-            f"These guarded files aren't in a folder that design #{number} lists: "
+            f"Automatic stop: these guarded files aren't in a folder that design "
+            f"#{number} lists: "
             f"{quote_paths(outside)}. Move them out of this pull request, or have the "
             "owner add them to its Folders."
         )
@@ -511,6 +513,28 @@ def check_owner_approval(
     )
 
 
+def cord_problems(
+    github: GitHub, policy: Policy, pull: dict[str, Any], report: Report
+) -> list[str]:
+    """Return why a stopped line, a stopped item above this, or an automatic stop fails it."""
+    problems = []
+    if why := cord.line_stop(github, policy):
+        problems.append(f"{why} Nothing can merge until @{policy.owner} resumes it.")
+    designs = design_numbers(pull["body"])
+    design = feature = None
+    if len(designs) == 1:
+        design = github.get(f"/issues/{min(designs)}")
+        try:
+            feature = feature_of(design)
+        except Unclear:
+            pass
+    stories = numbers_after("closes", pull["body"])
+    problems += cord.stopped_above(github, policy, pull, stories, design, feature)
+    problems += cord.tier_problem(policy, report.tier, bool(designs))
+    problems += cord.check_failures(github, policy, pull)
+    return problems
+
+
 def check(
     github: GitHub, policy: Policy, number: int, head_sha: str, wait: float = 5
 ) -> Report:
@@ -543,6 +567,7 @@ def check(
         named = design_numbers(pull["body"])
         checks = check_design if named else check_without_design
         checks(github, policy, pull, report, wait)
+    report.problems += cord_problems(github, policy, pull, report)
     return report
 
 

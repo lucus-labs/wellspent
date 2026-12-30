@@ -195,8 +195,9 @@ Every pull request needs all of these:
 
 A Tier 3 pull request also can't close any issue when it merges.
 
-Everything waits while any issue has the `factory:paused` label, even a closed one, and
-until CI passes on the newest commit of `main`.
+Everything waits while the line is paused (see [Pull the cord](#pull-the-cord)), and
+until CI passes on the newest commit of `main`. It also waits if a revert is among the
+newest commits on `main`, until the owner resumes on the pause issue.
 
 ### Read the report
 
@@ -210,7 +211,8 @@ more requests that hour, the summary says so instead, and a later run makes the 
 - when `main` changes
 - when the owner adds, edits or deletes a comment on a pull request with `/qa-passed`,
   `/qa-failed` or `/factory-approve`
-- when `factory:paused` is added to an issue or removed
+- when `factory:paused` or `factory:stop` is added to an issue or removed
+- when the owner adds, edits or deletes a `/factory-stop` or `/factory-resume` comment
 - about once an hour
 - when someone chooses **Run workflow** on `main`
 
@@ -390,7 +392,9 @@ An issue qualifies when:
 - its **Folders** are all Tier 0 or 1
 - no open pull request covers the same feature or folder
 
-It chooses nothing while any issue has the `factory:paused` label, or while the limit on
+It chooses nothing while the line is paused or a revert is among the newest commits on
+`main`, and skips an issue that is stopped or under a stopped item. It also waits while
+the limit on
 open agent pull requests is reached. The limit is `picker.max_open_agent_prs` in the
 policy.
 
@@ -423,8 +427,70 @@ stops working.
 - **Actions policy "Allow the factory gate to start".** It allows `pull_request_target`
   and `workflow_run` to start `factory-gate.yml`, and nothing else. Without it the gate
   never runs, so **Factory result** is never reported.
+- **Labels `factory:stop` and `factory:paused`, and issue #1** as the pause issue. A
+  label that doesn't exist can't be added, so the cord doesn't work without them.
 - The rules on `main` and the merge queue settings, described in the first item of
   [Known gaps](#known-gaps).
+
+## Pull the cord
+
+Only the owner can stop work. A label or comment from anyone else does nothing. Trusted
+code checks this, not an agent's prompt.
+
+| To stop | Do this on it |
+|---|---|
+| One feature, story or pull request, and everything under it | Add `factory:stop`, or comment `/factory-stop <why>` |
+| The whole line | Add `factory:paused` to issue #1 (`cord.pause_issue`), or comment `/factory-stop all` on #1 |
+| Restart either | Comment `/factory-resume` on the same item |
+
+A command counts only on the first line of an owner's comment. A resume restarts an item
+only if it is newer than the stop. Removing the label also restarts it.
+
+### What a stop does
+
+- The picker and the approved-work checks start nothing that is stopped or under a stopped
+  item, and nothing at all while the line is paused.
+- **Factory result** fails for a pull request that is stopped, or whose story, design or
+  feature is stopped, or while the line is paused. So it can't merge or enter the queue. A
+  stop or resume starts the recheck of every open pull request.
+- The merge report checks again before it says anything could merge. Any later automatic
+  merging must do the same, right before acting.
+- Agents read the stop state before each step, stop work, and post a stop report.
+
+### Stop report
+
+Within about 10 minutes (`cord.report_minutes`) of a stop, the item gets a comment that
+starts with `## Stop report`. The template is in `.github/guide/stop-report.md`. It says
+what was asked, what the factory understood, what is built so far, why it stopped, and 2
+or 3 ways to continue. Agents write it. Trusted code can't write comments, so the merge
+report lists a stopped item that still has none.
+
+### Automatic stops
+
+Trusted code can't add a label or comment, so it records an automatic stop as a failing
+**Factory result** on the pull request, with a problem that starts "Automatic stop". The
+merge report shows it too. These stop by themselves, with the thresholds in `cord` in the
+policy:
+
+| Stop | Threshold |
+|---|---|
+| The same CI job fails | On the newest 3 commits of a pull request, which is 2 fix rounds (`fix_rounds`) |
+| A change reaches a tier its feature doesn't allow | A pull request names a design but changes Tier 3 files |
+| `main` goes red, or a revert lands | CI fails on `main`, or a commit that starts "Revert" is among the newest 10 (`revert_window`) |
+| A reference example doesn't match | A CI job named in `reference_checks` fails. It is empty until CI has a job for the reference examples. |
+
+A `/factory-resume` on the pull request starts the failure count again. A resume on #1
+clears a revert stop.
+
+Later, once there is data and a place to write: a spend limit, previews sent back twice,
+and bugs that escape to `main`. They aren't built.
+
+### Practice stop
+
+After this merges, the owner runs one on purpose: comment `/factory-stop practice` on a
+small open story or pull request, check that **Factory result** fails and a stop report
+appears, then comment `/factory-resume` and check that it passes again. Do the same for
+`/factory-stop all` on #1.
 
 ## Known gaps
 

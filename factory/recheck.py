@@ -11,16 +11,36 @@ import time
 from pathlib import Path
 from typing import Any
 
+from factory.cord import RESUME_COMMAND, STOP_COMMAND
 from factory.gate import BASE, design_numbers
 from factory.github import GitHub, GitHubError
+from factory.policy import Policy
 
 GATE_WORKFLOW = "factory-gate.yml"
 
 
+def is_cord_event(event: dict[str, Any], policy: Policy) -> bool:
+    """Return whether the event pulls or releases the andon cord."""
+    label = (event.get("label") or {}).get("name")
+    if label in (policy.labels["stop"], policy.labels["paused"]):
+        return True
+    texts = [
+        (event.get("comment") or {}).get("body"),
+        ((event.get("changes") or {}).get("body") or {}).get("from"),
+    ]
+    first_lines = [(text or "").strip().split("\n")[0].split() for text in texts]
+    return any(
+        words and words[0] in (STOP_COMMAND, RESUME_COMMAND) for words in first_lines
+    )
+
+
 def affected_pull_requests(
-    github: GitHub, event: dict[str, Any]
+    github: GitHub, event: dict[str, Any], policy: Policy | None = None
 ) -> list[dict[str, Any]]:
-    if "comment" in event:
+    if policy and is_cord_event(event, policy):
+        # A stop reaches everything under an item, so check every open pull request.
+        pulls = github.get_all(f"/pulls?state=open&base={BASE}")
+    elif "comment" in event:
         pulls = [github.get(f"/pulls/{int(event['issue']['number'])}")]
     else:
         # Every PR that names a design, not only this one. A feature's approval affects
@@ -70,7 +90,7 @@ def main() -> int:
     failed = False
     try:
         github = GitHub.from_environment()
-        pulls = affected_pull_requests(github, event)
+        pulls = affected_pull_requests(github, event, Policy.load())
     except GitHubError as error:
         print(f"Couldn't find the affected pull requests: {error}")
         return 1

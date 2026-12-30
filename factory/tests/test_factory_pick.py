@@ -24,7 +24,7 @@ def test_picks_the_first_ready_issue() -> None:
     ready_issue(github, 20)
     ready_issue(github, 21)
     assert pick(github, POLICY)["issue"] == 20
-    assert all(method == "GET" for method, _ in github.sent)
+    assert all(method == "GET" for method, path in github.sent if path != "/graphql")
 
 
 @pytest.mark.parametrize(
@@ -133,3 +133,16 @@ def test_assigned_issues_hold_their_place_until_their_pull_request_opens() -> No
 
     github.add_pull(30, guide, user=user("Copilot"), body="Fixes #19")
     assert pick(github, policy)["issue"] == 20
+
+
+def test_nothing_is_picked_while_the_owner_has_stopped_the_line_or_the_item() -> None:
+    github = FakeGitHub()
+    ready_issue(github, 20)
+    ready_issue(github, 21)
+    github.add_comment(20, "/factory-stop hold")
+    result = pick(github, POLICY)
+    assert result["issue"] == 21
+    assert "Stopped" in result["skipped"][20]
+    github.add_issue(1)
+    github.add_comment(1, "/factory-stop all")
+    assert pick(github, POLICY)["issue"] is None

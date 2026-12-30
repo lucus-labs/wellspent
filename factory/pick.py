@@ -9,6 +9,7 @@ import re
 import sys
 from typing import Any
 
+from factory.cord import line_stop, revert_stop, stop_with_parents
 from factory.gate import owner_labeled_at, same_login
 from factory.github import GitHub, GitHubError
 from factory.policy import Policy, feature_names, folders_in, is_plain_path, is_under
@@ -42,6 +43,8 @@ def _skip_reason(
     number = issue["number"]
     if not same_login(issue["user"], policy.owner):
         return "It wasn't written by the owner."
+    if why := stop_with_parents(github, policy, issue):
+        return f"Stopped: {why}"
     if owner_labeled_at(github, policy, number, policy.labels["ready"]) is None:
         return "The owner needs to add the ready label again."
     if issue["assignees"]:
@@ -74,8 +77,10 @@ def _skip_reason(
 
 
 def pick(github: GitHub, policy: Policy) -> dict[str, Any]:
-    if github.get_all(f"/issues?state=all&labels={policy.labels['paused']}"):
-        return _wait("Paused.")
+    if why := line_stop(github, policy):
+        return _wait(why)
+    if why := revert_stop(github, policy):
+        return _wait(why)
 
     # Forks can't merge here, so a stranger's pull request must not hold up the queue.
     pulls = [

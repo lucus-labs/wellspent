@@ -533,6 +533,7 @@ def test_a_design_without_a_feature_is_refused() -> None:
 
 def test_a_design_must_be_a_sub_issue_of_the_feature_it_names() -> None:
     github = story()
+    github.add_issue(41)
     github.sub_issues[41], github.sub_issues[40] = github.sub_issues[40], []
     assert_fails(github, "isn't a sub-issue of it")
     # An issue in another repository can have the same number.
@@ -761,6 +762,7 @@ def test_the_closed_issue_must_be_the_designs_story(number: int) -> None:
     github.closes[30] = [f"{REPO}#{number}"]
     github.add_issue(39)
     github.sub_issues[39] = [github.issues[40]]
+    github.add_issue(60)
     github.sub_issues[60] = [github.add_issue(52, locked=True)]
     problem = f"#{number} isn't a story linked to design #49"
     assert_fails(github, problem)
@@ -1132,3 +1134,35 @@ def test_file_names_cannot_inject_commands_or_markdown() -> None:
     assert "\n::" not in text
     assert "https:" not in text
     assert "<b>" not in text
+
+
+# The andon cord
+
+
+def test_a_stopped_feature_fails_its_story() -> None:
+    github = story()
+    github.add_comment(40, "/factory-stop hold on")
+    assert_fails(github, "Feature #40 is stopped")
+
+
+def test_a_stopped_pull_request_or_line_fails() -> None:
+    github = story()
+    github.add_comment(30, "/factory-stop wrong")
+    assert_fails(github, "This pull request is stopped")
+    github = story()
+    github.add_issue(1)
+    github.add_comment(1, "/factory-stop all")
+    assert_fails(github, "The factory is paused")
+
+
+def test_a_strangers_stop_does_not_fail_a_story() -> None:
+    github = story()
+    github.add_comment(40, "/factory-stop hold on", user={"login": "stranger"})
+    assert_passes(github)
+
+
+def test_a_story_that_changes_factory_files_stops() -> None:
+    github = FakeGitHub()
+    github.add_pull(30, [changed("factory/gate.py")], body="Design: #49")
+    github.add_issue(49, title=DESIGN)
+    assert_fails(github, "Automatic stop")

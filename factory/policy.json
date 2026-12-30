@@ -4,7 +4,15 @@
     "feature_approved": "factory:feature-approved",
     "design_approved": "factory:design-approved",
     "ready": "factory:ready",
-    "paused": "factory:paused"
+    "paused": "factory:paused",
+    "stop": "factory:stop"
+  },
+  "cord": {
+    "pause_issue": 1,
+    "fix_rounds": 2,
+    "report_minutes": 10,
+    "revert_window": 10,
+    "reference_checks": []
   },
   "tiers": {
     "0": ["docs/**", "**/README.md"],

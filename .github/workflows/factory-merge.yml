@@ -32,8 +32,15 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'issues' ||
-        github.event.label.name == 'factory:paused') &&
+        github.event.label.name == 'factory:paused' ||
+        github.event.label.name == 'factory:stop') &&
       (github.event_name != 'issue_comment' || (
+        github.event.comment.user.login == 'lucusc' && (
+          contains(github.event.comment.body, '/factory-stop') ||
+          contains(github.event.comment.body, '/factory-resume') ||
+          contains(github.event.changes.body.from, '/factory-stop') ||
+          contains(github.event.changes.body.from, '/factory-resume')
+      )) || (
         github.event.issue.pull_request &&
         github.event.comment.user.login == 'lucusc' && (
           contains(github.event.comment.body, '/qa-passed') ||

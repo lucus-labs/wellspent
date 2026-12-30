@@ -1,6 +1,7 @@
 import pytest
 
 from factory.github import GitHubError
+from factory.policy import Policy
 from factory.recheck import affected_pull_requests, rerun_gate
 from factory.tests.fakes import HEAD, REPO, FakeGitHub, changed
 
@@ -52,3 +53,18 @@ def test_a_running_check_is_waited_for() -> None:
 def test_a_commit_that_was_never_checked_is_reported() -> None:
     with pytest.raises(GitHubError):
         rerun_gate(FakeGitHub(), HEAD, wait=0)
+
+
+def test_a_stop_or_resume_rechecks_every_open_pull_request() -> None:
+    policy = Policy.load()
+    github = FakeGitHub()
+    github.add_pull(30, [])
+    github.add_pull(31, [])
+    for event in (
+        {"label": {"name": policy.labels["stop"]}},
+        {"label": {"name": policy.labels["paused"]}},
+        {"comment": {"body": "/factory-stop why"}, "issue": {"number": 5}},
+        {"comment": {"body": "ok"}, "changes": {"body": {"from": "/factory-resume"}}},
+    ):
+        found = affected_pull_requests(github, event, policy)
+        assert [p["number"] for p in found] == [30, 31]

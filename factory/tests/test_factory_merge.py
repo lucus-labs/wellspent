@@ -532,6 +532,7 @@ def test_a_factory_change_that_closes_any_issue_waits(
     github: Fake, written: bool
 ) -> None:
     approved_factory_change(github)
+    github.add_issue(51)
     if written:
         github.pull["body"] = "Closes #51"
     else:
