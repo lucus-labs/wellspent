@@ -13,10 +13,8 @@ from factory.stories import visible
 
 CI_WORKFLOW = "ci.yml"
 CI_PATH = f".github/workflows/{CI_WORKFLOW}"
-# These jobs in ci.yml only run for pull requests.
+# These jobs in ci.yml are skipped when `main` changes.
 PULL_REQUEST_ONLY = {"Clean-clone build", "Dependency review"}
-# The gate has its own workflow, and the merge check runs its rules again.
-GATE_CHECK = "Factory gate"
 
 QA_PASSED = "/qa-passed"
 QA_FAILED = "/qa-failed"
@@ -70,8 +68,6 @@ def ci_problem(
     answer = github.get(f"/actions/runs/{newest['id']}/jobs?filter=latest&per_page=100")
     jobs = _listed(answer, "jobs")
     for name in policy.required_checks:
-        if name == GATE_CHECK:
-            continue
         results = [job["conclusion"] for job in jobs if job["name"] == name]
         skipped = event == "push" and name in PULL_REQUEST_ONLY
         if results != ["success"] and not (skipped and results == ["skipped"]):

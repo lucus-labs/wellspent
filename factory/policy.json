@@ -191,8 +191,7 @@
     "Build container images",
     "Dependency scan",
     "Dependency review",
-    "Secret scan",
-    "Factory gate"
+    "Secret scan"
   ],
   "picker": {
     "max_open_agent_prs": 1,

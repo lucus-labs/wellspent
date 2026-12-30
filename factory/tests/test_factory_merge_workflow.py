@@ -1,4 +1,4 @@
-"""Check that the merge report's workflow can only read, and runs when it should."""
+"""Check the merge report's workflow, and whose comments start it and the recheck."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml  # type: ignore[import-untyped]
 
 from factory.policy import Policy
@@ -49,6 +50,16 @@ def test_runs_never_overlap_and_skipped_events_dont_replace_a_waiting_run() -> N
     assert "concurrency" not in WORKFLOW
 
 
+@pytest.mark.parametrize("name", ["factory-merge.yml", "factory-recheck.yml"])
+def test_only_the_owners_comments_start_a_run(name: str) -> None:
+    workflow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+    [job] = workflow["jobs"].values()
+    assert (
+        "github.event.issue.pull_request && "
+        f"github.event.comment.user.login == '{Policy.load().owner}' && ("
+    ) in " ".join(job["if"].split())
+
+
 def test_it_runs_when_something_it_reads_changes() -> None:
     assert set(TRIGGERS) == {
         "workflow_run",
@@ -68,10 +79,6 @@ def test_it_runs_when_something_it_reads_changes() -> None:
     assert set(TRIGGERS["issues"]["types"]) == {"labeled", "unlabeled"}
     paused = Policy.load().labels["paused"]
     assert f"github.event.label.name == '{paused}'" in CONDITION
-    assert (
-        "github.event.issue.pull_request && "
-        "github.event.comment.user.login == github.repository_owner && ("
-    ) in CONDITION
     assert set(TRIGGERS["issue_comment"]["types"]) == {"created", "edited", "deleted"}
     for command in ("/qa-passed", "/qa-failed", "/factory-approve"):
         for text in ("comment.body", "changes.body.from"):

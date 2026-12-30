@@ -9,10 +9,15 @@ import yaml  # type: ignore[import-untyped]
 
 from factory import app, gate
 from factory.github import GitHub, GitHubError
-from factory.tests.fakes import HEAD, REPO, FakeApp, FakeGitHub, changed
+from factory.tests.fakes import HEAD, MAIN, REPO, FakeApp, FakeGitHub, changed
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 API = "https://api.invalid"
+QUEUED = "d" * 40
+AHEAD = "e" * 40
+PLAN = "docs/plan.md"
+OLD, NEW = "0" * 40, "1" * 40
+QUEUE_BRANCH = f"gh-readonly-queue/main/pr-30-{MAIN}"
 
 
 @pytest.fixture(scope="module")
@@ -33,7 +38,7 @@ def app_settings(monkeypatch: pytest.MonkeyPatch, private_key: str) -> None:
 def pull(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeGitHub:
     """A Tier 0 pull request, which passes, and the event that starts the gate."""
     github = FakeGitHub()
-    github.add_pull(30, [changed("docs/plan.md")])
+    github.add_pull(30, [changed(PLAN)])
     event = tmp_path / "event.json"
     event.write_text(
         json.dumps({"pull_request": {"number": 30, "head": {"sha": HEAD}}})
@@ -44,6 +49,22 @@ def pull(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeGitHub:
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     monkeypatch.setattr(GitHub, "from_environment", lambda: github)
     return github
+
+
+@pytest.fixture
+def queue(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pull: FakeGitHub
+) -> dict[str, Any]:
+    """The same pull request in the merge queue, and the event that CI's start sends."""
+    pull.parents[QUEUED] = [MAIN, HEAD]
+    pull.branches = {"work": HEAD, QUEUE_BRANCH: QUEUED}
+    before = {"README.md": OLD, PLAN: OLD}
+    pull.trees = {MAIN: before, QUEUED: before | {PLAN: NEW}}
+    run = {"event": "merge_group", "head_sha": QUEUED, "head_branch": QUEUE_BRANCH}
+    event = tmp_path / "queue.json"
+    event.write_text(json.dumps({"workflow_run": run}))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    return run
 
 
 @pytest.fixture
@@ -251,7 +272,282 @@ def test_failing_to_sign_out_keeps_the_result(fake_app: FakeApp) -> None:
     assert fake_app.counted == "success"
 
 
+# The merge queue
+
+
+@pytest.mark.usefixtures("queue")
+def test_the_queue_gets_its_own_result(pull: FakeGitHub, fake_app: FakeApp) -> None:
+    assert gate.main() == 0
+    [check] = fake_app.checks
+    assert (check["head_sha"], check["conclusion"]) == (QUEUED, "success")
+    assert f"#30 at commit {HEAD}" in check["output"]["summary"]
+    assert pull.compared == HEAD
+
+
+@pytest.mark.usefixtures("queue")
+def test_the_queue_judges_only_the_pull_requests_own_changes(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    pull.add_pull(29, [changed("factory/gate.py")], head={"sha": AHEAD})
+    pull.parents[QUEUED] = [AHEAD, HEAD]
+    pull.trees[AHEAD] = pull.trees[MAIN] | {"factory/gate.py": NEW}
+    pull.trees[QUEUED] = pull.trees[AHEAD] | {PLAN: NEW}
+    assert gate.main() == 0
+    assert fake_app.counted == "success"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # Main moved the file, so Git makes the change in its new place.
+        ({"factory/plan.md": OLD}, {"factory/plan.md": NEW}),
+        ({PLAN: OLD}, {PLAN: NEW, "factory/plan.md": NEW}),
+        ({PLAN: OLD, "factory/plan.md": OLD}, {PLAN: NEW}),
+    ],
+)
+@pytest.mark.usefixtures("queue")
+def test_the_queue_refuses_a_change_that_the_gate_did_not_check(
+    pull: FakeGitHub,
+    fake_app: FakeApp,
+    before: dict[str, str],
+    after: dict[str, str],
+) -> None:
+    pull.trees = {MAIN: before, QUEUED: after}
+    assert gate.main() == 1
+    [check] = fake_app.checks
+    assert (check["head_sha"], fake_app.counted) == (QUEUED, "failure")
+    assert "`factory/plan.md`" in check["output"]["summary"]
+
+
+@pytest.mark.usefixtures("queue")
+def test_the_queue_refuses_an_edit_that_was_checked_as_a_new_file(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    test = "src/engine/tests/test_new.py"
+    pull.files[30] = [changed(test, "added")]
+    pull.trees = {MAIN: {}, QUEUED: {test: NEW}}
+    assert gate.main() == 0
+
+    pull.trees[MAIN] = {test: OLD}
+    assert gate.main() == 1
+    assert fake_app.counted == "failure"
+
+
+@pytest.mark.usefixtures("queue")
+def test_the_queue_reads_approvals_again(pull: FakeGitHub, fake_app: FakeApp) -> None:
+    pull.files[30] = [changed("factory/gate.py")]
+    pull.trees = {MAIN: {"factory/gate.py": OLD}, QUEUED: {"factory/gate.py": NEW}}
+    assert gate.main() == 1
+    assert (fake_app.checks[0]["head_sha"], fake_app.counted) == (QUEUED, "failure")
+
+    pull.add_comment(30, f"/factory-approve {HEAD}")
+    assert gate.main() == 0
+    assert fake_app.counted == "success"
+
+    pull.comments[30] = []
+    assert gate.main() == 1
+    assert fake_app.counted == "failure"
+
+
+@pytest.mark.parametrize(
+    "parents",
+    [
+        [],
+        [HEAD],
+        [MAIN],
+        [HEAD, MAIN],
+        [MAIN, AHEAD],
+        [MAIN, HEAD, AHEAD],
+        [MAIN, AHEAD, HEAD],
+    ],
+)
+@pytest.mark.usefixtures("queue")
+def test_the_queue_must_merge_the_newest_commit(
+    pull: FakeGitHub, fake_app: FakeApp, parents: list[str]
+) -> None:
+    pull.parents[QUEUED] = parents
+    assert gate.main() == 1
+    assert (fake_app.checks[0]["head_sha"], fake_app.counted) == (QUEUED, "failure")
+
+
+@pytest.mark.usefixtures("queue")
+def test_a_push_after_the_queue_starts_fails(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    pull.pulls[30]["head"]["sha"] = AHEAD
+    assert gate.main() == 1
+    assert fake_app.counted == "failure"
+
+
+@pytest.mark.parametrize(
+    "branch",
+    [
+        "main",
+        f"x/{QUEUE_BRANCH}",
+        f"{QUEUE_BRANCH}0",
+        f"{QUEUE_BRANCH}\n",
+        QUEUE_BRANCH.replace("/main/", "/other/"),
+        QUEUE_BRANCH.replace("pr-30", "pr-030"),
+        QUEUE_BRANCH.replace("pr-30", "pr-30/files?x="),
+        QUEUE_BRANCH.replace("pr-30", "pr-31"),
+    ],
+)
+def test_the_queue_branch_must_name_a_pull_request(
+    queue: dict[str, Any],
+    fake_app: FakeApp,
+    branch: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    event = tmp_path / "other.json"
+    event.write_text(json.dumps({"workflow_run": queue | {"head_branch": branch}}))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    assert gate.main() == 1
+    assert (fake_app.checks[0]["head_sha"], fake_app.counted) == (QUEUED, "failure")
+
+
+@pytest.mark.usefixtures("queue")
+def test_the_queue_needs_an_open_pull_request_into_main(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    pull.pulls[30]["state"] = "closed"
+    assert gate.main() == 1
+    pull.pulls[30]["state"] = "open"
+    pull.pulls[30]["base"]["ref"] = "other"
+    assert gate.main() == 1
+    assert [check["conclusion"] for check in fake_app.checks] == ["failure"] * 2
+
+
+@pytest.mark.parametrize(
+    "failing", ["/pulls/30", "/git/commits/", "/compare/", f"/git/trees/{QUEUED}"]
+)
+@pytest.mark.usefixtures("queue")
+def test_the_queue_is_blocked_if_github_fails(
+    pull: FakeGitHub, fake_app: FakeApp, failing: str
+) -> None:
+    pull.failing = failing
+    assert gate.main() == 1
+    assert fake_app.counted == "failure"
+
+
+@pytest.mark.usefixtures("queue")
+def test_the_queue_is_blocked_if_the_check_crashes(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    pull.parents = {}
+    with pytest.raises(KeyError):
+        gate.main()
+    assert fake_app.counted is None
+
+
+# Only the queue's own job reports on a commit that the queue made
+
+
+@pytest.fixture
+def ordinary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pull: FakeGitHub
+) -> dict[str, Any]:
+    """The ordinary job's event for the queue's commit."""
+    pull.pulls[30]["head"]["sha"] = QUEUED
+    event = tmp_path / "ordinary.json"
+    event.write_text(json.dumps({"pull_request": pull.pulls[30]}))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    return pull.pulls[30]
+
+
+@pytest.mark.usefixtures("ordinary")
+def test_a_commit_that_the_queue_did_not_make_is_reported(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    # Only the start of a branch's name says that it's the queue's.
+    pull.branches = {f"x/{QUEUE_BRANCH}": QUEUED, QUEUE_BRANCH: HEAD}
+    assert gate.main() == 0
+    assert fake_app.counted == "success"
+
+
+@pytest.mark.parametrize("newest", [QUEUED, AHEAD])
+def test_the_ordinary_job_leaves_the_queues_commit_alone(
+    queue: dict[str, Any],
+    ordinary: dict[str, Any],
+    pull: FakeGitHub,
+    fake_app: FakeApp,
+    newest: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # When an older run starts again, the event still has the commit it had then.
+    ordinary["head"]["sha"] = newest
+    pull.branches = {QUEUE_BRANCH: QUEUED}
+    assert gate.main() == 1
+    assert fake_app.checks == []
+    assert "only the queue's own job reports on it" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("ordinary")
+def test_an_older_run_that_starts_again_leaves_the_queues_result(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    app.Result(fake_app, QUEUED, "").finish(False, "Refused", "")
+    pull.branches = {QUEUE_BRANCH: QUEUED}
+    assert gate.main() == 1
+    assert [check["conclusion"] for check in fake_app.checks] == ["failure"]
+
+
+@pytest.mark.usefixtures("ordinary")
+def test_nothing_is_reported_if_the_queues_branches_cannot_be_read(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    pull.failing = "/git/matching-refs/"
+    assert gate.main() == 1
+    assert fake_app.checks == []
+
+
+@pytest.mark.parametrize("failing", [None, "/git/matching-refs/"])
+@pytest.mark.usefixtures("ordinary")
+def test_the_queues_branches_are_read_again_before_the_result(
+    monkeypatch: pytest.MonkeyPatch,
+    pull: FakeGitHub,
+    fake_app: FakeApp,
+    failing: str | None,
+) -> None:
+    check = gate.check
+
+    def change_during_check(*args: Any) -> gate.Report:
+        report = check(*args)
+        pull.branches = {QUEUE_BRANCH: QUEUED}
+        pull.failing = failing
+        return report
+
+    monkeypatch.setattr(gate, "check", change_during_check)
+    assert gate.main() == 1
+    assert fake_app.counted is None
+
+
 # The workflow
+
+
+def test_only_the_real_queue_starts_the_queue_job() -> None:
+    text = (WORKFLOWS / "factory-gate.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    # YAML reads "on" as true.
+    assert set(workflow[True]) == {"pull_request_target", "workflow_run"}
+    assert workflow[True]["workflow_run"] == {
+        "workflows": ["CI"],
+        "types": ["requested"],
+        "branches": ["gh-readonly-queue/main/**"],
+    }
+    jobs = workflow["jobs"]
+    assert jobs["gate"]["if"] == "github.event_name == 'pull_request_target'"
+    assert jobs["queue"]["if"] == (
+        "github.event_name == 'workflow_run' && "
+        "github.event.workflow_run.event == 'merge_group'"
+    )
+    assert jobs["queue"]["steps"] == jobs["gate"]["steps"]
+    # A shared group would cancel a waiting check, and that merge would never finish.
+    assert workflow["concurrency"] == {
+        "group": "factory-gate-${{ github.event.pull_request.number || "
+        "github.event.workflow_run.head_sha }}",
+        "cancel-in-progress": False,
+    }
 
 
 def test_only_the_gate_step_can_read_the_key() -> None:
@@ -268,10 +564,10 @@ def test_only_the_gate_step_can_read_the_key() -> None:
                 users.append(path.name)
         if path.name != "factory-gate.yml":
             assert app.KEY_VARIABLE not in text
-    assert users == ["factory-gate.yml"]
-
     text = (WORKFLOWS / "factory-gate.yml").read_text(encoding="utf-8")
-    steps = yaml.safe_load(text)["jobs"]["gate"]["steps"]
-    assert text.count(f"secrets.{app.KEY_VARIABLE}") == 1
-    assert app.KEY_VARIABLE in steps[-1]["env"]
-    assert steps[-1]["run"] == "python -m factory.gate"
+    jobs = yaml.safe_load(text)["jobs"].values()
+    assert users == ["factory-gate.yml"] * len(jobs)
+    assert text.count(f"secrets.{app.KEY_VARIABLE}") == len(jobs)
+    for job in jobs:
+        assert app.KEY_VARIABLE in job["steps"][-1]["env"]
+        assert job["steps"][-1]["run"] == "python -m factory.gate"
