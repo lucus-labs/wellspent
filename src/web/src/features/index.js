@@ -1,4 +1,5 @@
 import { householdProfileScreen } from './household_profile'
+import { payScreen } from './pay'
 
 // Screens shown to signed-in users, in navigation order.
 //
@@ -14,4 +15,4 @@ import { householdProfileScreen } from './household_profile'
 // app calls it once for each session, after any required password change, and opens the
 // screen if it returns true. If it fails, Account opens. The API must record the claim
 // before it answers, so that only one tab or device is told to open the screen.
-export const screens = [householdProfileScreen]
+export const screens = [householdProfileScreen, payScreen]
