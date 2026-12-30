@@ -13,7 +13,7 @@ const emit = defineEmits(['session-error'])
 const screen = useTemplateRef('screen')
 const heading = useTemplateRef('heading')
 
-const { page, running, loadFailed, monthError, newest, typing, entryFor, load, choose, action, type, save } = useSpending({
+const { page, running, loadFailed, monthError, newest, typing, entryFor, load, choose, action, type, save, remove } = useSpending({
   session: () => props.session,
   sessionEnded: () => emit('session-error', { status: 401 }),
   focusAfter,
@@ -116,6 +116,7 @@ onMounted(load)
         @action="action(category, $event)"
         @type="type(category, $event)"
         @save="save(category)"
+        @remove="remove(category)"
       />
     </template>
   </section>

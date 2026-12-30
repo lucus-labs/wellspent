@@ -473,10 +473,138 @@ def test_e4_another_member_of_the_household_sees_and_changes_the_same_totals(adm
     assert category(check_shape(admin.get(MONTH)), "Food")["total"]["amount"] == "7.00"
 
 
+def remove(client, category_id, month=MONTH, headers=None):
+    return client.delete(
+        f"{month}/totals/{category_id}",
+        headers=session_headers(client) if headers is None else headers,
+    )
+
+
+def test_e1_delete_clears_only_that_total_and_survives_a_reload(
+    admin, database_url_in_use
+):
+    page = opened(admin)
+    food, housing = category(page, "Food")["id"], category(page, "Housing")["id"]
+    check_shape(save(admin, food, "1,150.00", "Dinner", f"{SPENDING}/2027-06"))
+    check_shape(save(admin, food, "1,150.00", "Dinner"))
+    check_shape(save(admin, housing, "900.00"))
+    page = check_shape(remove(admin, food))
+    assert category(page, "Food")["total"] is None
+    assert category(page, "Housing")["total"]["amount"] == "900.00"
+    assert check_shape(admin.get(MONTH)) == page
+    # The earlier month keeps its own total.
+    june = check_shape(admin.get(f"{SPENDING}/2027-06"))
+    assert category(june, "Food")["total"]["amount"] == "1150.00"
+    assert len(rows(database_url_in_use, "spending_total")) == 2
+
+
+def test_e1_a_zero_total_can_be_deleted(admin, database_url_in_use):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food, "0"))
+    assert category(check_shape(remove(admin, food)), "Food")["total"] is None
+    assert rows(database_url_in_use, "spending_total") == []
+
+
+def test_e3_deleting_a_total_that_is_already_gone_is_not_an_error(admin):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food))
+    first = check_shape(remove(admin, food))
+    assert check_shape(remove(admin, food)) == first
+    # A category that never had a total behaves the same.
+    housing = category(first, "Housing")["id"]
+    assert check_shape(remove(admin, housing)) == first
+
+
+def test_e3_two_deletes_at_once_both_succeed(admin, database_url_in_use):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food))
+    headers = session_headers(admin)
+
+    def delete(_):
+        return remove(admin, food, headers=headers).status_code
+
+    with ThreadPoolExecutor(4) as pool:
+        assert set(pool.map(delete, range(8))) == {200}
+    assert rows(database_url_in_use, "spending_total") == []
+
+
+def test_n1_delete_checks_month_and_id(admin, database_url_in_use):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food))
+    before = rows(database_url_in_use, "spending_total")
+    assert remove(admin, "not-an-id").status_code == 422
+    assert remove(admin, "{" + str(uuid4()) + "}").status_code == 422
+    for month in ("2027-08", "1999-12", "2027-7", "2027-07%20", "2027-13"):
+        assert remove(admin, food, f"{SPENDING}/{month}").status_code == 404
+    response = remove(admin, uuid4())
+    assert (response.status_code, response.json()) == (
+        404,
+        {"detail": "category_not_found"},
+    )
+    assert rows(database_url_in_use, "spending_total") == before
+
+
+def test_n1_lee_cannot_delete_alexs_total_and_lees_totals_are_unaffected(
+    admin, database_url_in_use
+):
+    alex_food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, alex_food, "100.00", "Alex's"))
+    neighbour = neighbour_in_another_household(admin, database_url_in_use)
+    lee_food = category(opened(neighbour), "Food")["id"]
+    check_shape(save(neighbour, lee_food, "5.00"))
+    before = rows(database_url_in_use, "spending_total")
+    response = remove(neighbour, alex_food)
+    assert (response.status_code, response.json()) == (
+        404,
+        {"detail": "category_not_found"},
+    )
+    assert rows(database_url_in_use, "spending_total") == before
+    # Alex deleting Alex's own total leaves Lee's alone.
+    check_shape(remove(admin, alex_food))
+    assert category(check_shape(neighbour.get(MONTH)), "Food")["total"] == {
+        "amount": "5.00",
+        "description": None,
+    }
+
+
+def test_n1_another_member_can_delete_the_households_total(admin):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food))
+    add_member(admin, "sam")
+    member = new_client(admin.app)
+    assert local_signin(member, "sam").status_code == 200
+    change_password(member, "another made-up password for tests")
+    assert (
+        local_signin(member, "sam", "another made-up password for tests").status_code
+        == 200
+    )
+    assert category(check_shape(remove(member, food)), "Food")["total"] is None
+    assert category(check_shape(admin.get(MONTH)), "Food")["total"] is None
+
+
+def test_e4_a_delete_that_fails_in_the_database_changes_nothing(
+    admin, database_url_in_use, caplog
+):
+    food = category(opened(admin), "Food")["id"]
+    check_shape(save(admin, food, "10.00", "Kept"))
+    client = TestClient(admin.app, base_url=ORIGIN, raise_server_exceptions=False)
+    signin(client)
+    query(database_url_in_use, "ALTER TABLE spending_total RENAME COLUMN month TO x")
+    response = remove(client, food)
+    query(database_url_in_use, "ALTER TABLE spending_total RENAME COLUMN x TO month")
+    assert response.status_code == 500
+    assert "Kept" not in response.text + caplog.text
+    assert category(check_shape(admin.get(MONTH)), "Food")["total"] == {
+        "amount": "10.00",
+        "description": "Kept",
+    }
+
+
 def every_route(client, headers):
     return [
         client.post(f"{SPENDING}/open", headers=headers),
         client.get(MONTH),
+        client.delete(f"{MONTH}/totals/{uuid4()}", headers=headers),
         client.put(
             f"{MONTH}/totals/{uuid4()}",
             headers=headers,
@@ -538,6 +666,7 @@ def test_e4_writes_need_csrf_and_origin(admin, database_url_in_use):
                 headers=rejected,
                 json={"amount": "9", "description": None},
             ),
+            admin.delete(f"{MONTH}/totals/{food}", headers=rejected),
         ]
         assert {r.status_code for r in responses} == {403}
     assert rows(database_url_in_use, "spending_total") == before

@@ -52,6 +52,18 @@ SAVE = """WITH category AS (
     SET amount = excluded.amount, description = excluded.description
     RETURNING category_id"""
 
+# One statement keyed by the household, category and month. It answers with the category
+# whether or not a total was there, so a total deleted a moment ago is not an error, and
+# an id from another household finds nothing.
+DELETE = """WITH category AS (
+        SELECT id FROM spending_category WHERE household_id = %s AND id = %s
+    ), removed AS (
+        DELETE FROM spending_total
+        WHERE household_id = %s AND category_id = %s AND month = %s
+        AND EXISTS (SELECT 1 FROM category)
+    )
+    SELECT id FROM category"""
+
 router = APIRouter(prefix="/api/spending")
 
 # A valid save is a few hundred bytes. Stop reading well before parsing gets costly.
@@ -145,5 +157,15 @@ def save_total(
     category = details.check_id(sent_id)
     amount, description = read_total(body)
     if not run_query(SAVE, (household, category, month, amount, description)):
+        raise HTTPException(status_code=404, detail="category_not_found")
+    return whole_month(household, month)
+
+
+@router.delete("/{sent_month}/totals/{sent_id}")
+def delete_total(request: Request, sent_month: str, sent_id: str) -> dict[str, Any]:
+    household = household_id(request)
+    month = check_month(sent_month)
+    category = details.check_id(sent_id)
+    if not run_query(DELETE, (household, category, household, category, month)):
         raise HTTPException(status_code=404, detail="category_not_found")
     return whole_month(household, month)
