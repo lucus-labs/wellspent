@@ -53,8 +53,12 @@ verification has passed. For deployment changes, at least run:
 
 ```sh
 docker compose -f deploy/docker-compose.yml config --quiet
-docker compose -f deploy/docker-compose.yml up --build
+docker compose -p wellspent-check -f deploy/docker-compose.yml up --build
 ```
+
+Name your own project with `-p`, as above, in every Docker Compose command that starts or
+removes something, such as `up`, `down`, `down -v` or `rm`. Without it, the command can
+replace or remove the owner's own installation and its data.
 
 Where behavior crosses the reverse proxy or browser, verify an actual HTTP
 request in addition to unit tests. Check the public origin, path prefix,
@@ -364,8 +368,8 @@ add `factory:feature-approved`, `factory:design-approved` or `factory:ready`, or
 `designs-and-stories` skill's script may add `factory:ready`, but only where
 `factory/README.md` allows it.
 
-Only the owner creates or publishes a release. Agents never do, even when signed in as the
-owner.
+Only the owner creates or publishes a release, pushes a version tag, publishes or deletes a
+package, or changes who can see one. Agents never do, even when signed in as the owner.
 
 Never print the whole environment, because it can hold live secrets and session logs keep
 what you print. That includes `env`, `printenv`, `set`, and commands that show it as part of

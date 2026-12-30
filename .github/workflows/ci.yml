@@ -85,6 +85,8 @@ jobs:
           POSTGRES_DB: wellspent_test
           POSTGRES_USER: wellspent_test
           POSTGRES_PASSWORD: test-only
+          # Faster, but a crash could lose data. Only for this throwaway database.
+          POSTGRES_INITDB_ARGS: -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         ports:
           - 5432:5432
         options: >-
@@ -100,18 +102,16 @@ jobs:
           python-version-file: .python-version
           cache: pip
 
+      # Some tests run Node scripts, which need no packages.
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: src/web/package-lock.json
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.lock
           python -m pip install --no-deps -e ./src/api -e ./src/engine -e ./src/taxdata
-          npm ci --prefix src/web
 
       - name: Run tests
         env:
