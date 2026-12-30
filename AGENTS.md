@@ -158,9 +158,9 @@ Whoever starts the implementer also runs step 7:
    any other reason, such as a request from the owner, the reviewer reads only that change,
    and QA tries any criterion or serious risk it could affect. If the description says
    something new about the change or its risks, the reviewer checks it.
-3. **Take in `main` only for a real conflict,** or if the work needs something that merged. QA
-   covers this update in the next step. If there was a conflict, the reviewer reads only how
-   it was resolved.
+3. **Take in `main` only for a real conflict,** or if the work needs something that merged or
+   the gate asks for it. QA covers this update in the next step. If there was a conflict, the
+   reviewer reads only how it was resolved.
 4. **Last checks, together.** The security review, if the change needs one, covers the whole
    change as it is now. QA looks at what changed since the commit it tested, and tries again
    any criterion or serious risk those changes could affect. A security problem's fix gets
@@ -184,8 +184,9 @@ contain the latest `main` first.
 - **Never push to one that's marked ready without telling the owner first,** whatever the
   reason. They may be trying it, or about to merge it.
 - **If the queue removes one,** its session finds out why. If the pull request has to change,
-  fix it, then follow points 2 to 4 of [step 7](#check-a-draft) for that change. If the gate
-  asks for the latest `main`, take it in. Then the owner adds it again.
+  or the gate asks for the latest `main`, do that, then follow points 2 to 4 of [step
+  7](#check-a-draft). The reviewer also reads any file that the update adds to the pull
+  request's changes. Then the owner adds it again.
 
 ### A bug that was already there
 
@@ -298,8 +299,9 @@ owner never has to say that they approved or merged something.
   if it's now a [small overlap](#small-overlaps).
 - **Never update a branch only because `main` moved,** and don't tell other sessions that it
   did. The [queue](#merge-with-the-queue) covers that. Take in `main` only for a real
-  conflict, or if the work needs something that merged. On a Tier 3 branch, do that before
-  you ask the owner to approve its commit, because any new commit cancels that approval.
+  conflict, or if the work needs something that merged or the gate asks for it. On a Tier 3
+  branch, do that before you ask the owner to approve its commit, because any new commit
+  cancels that approval.
 - **Ask the owner only for what's theirs:** agreeing to a draft, approving, merging, trying
   the result or answering a question. Ask once, with a link.
 
