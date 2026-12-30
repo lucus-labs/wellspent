@@ -18,6 +18,29 @@ export function monthName(month) {
   return `${MONTHS[Number(number) - 1]} ${year}`
 }
 
+export const FIRST_YEAR = 2000
+
+// The months offered in a year, from January 2000 up to and including the newest month.
+export function yearsUpTo(newest) {
+  const last = Number(newest.slice(0, 4))
+  return Array.from({ length: last - FIRST_YEAR + 1 }, (_, index) => last - index)
+}
+
+export function monthsIn(year, newest) {
+  const [last, lastMonth] = newest.split('-').map(Number)
+  return MONTHS.slice(0, year === last ? lastMonth : 12).map((name, index) => ({
+    number: String(index + 1).padStart(2, '0'),
+    name,
+  }))
+}
+
+// Keep the chosen month number when the year changes, but never go past the newest month.
+export function monthFor(year, number, newest) {
+  const [last, lastMonth] = newest.split('-').map(Number)
+  const capped = year === last ? Math.min(Number(number), lastMonth) : Number(number)
+  return `${year}-${String(capped).padStart(2, '0')}`
+}
+
 // Format the API's cents as text; the browser never converts an amount to a number.
 export function money(amount) {
   const [dollars, cents] = amount.split('.')
@@ -58,6 +81,9 @@ async function ask(path, options) {
 
 // Opening adds the starting categories the first time, and always answers this month.
 export const openSpending = (csrfToken) => ask('api/spending/open', { method: 'POST', csrfToken })
+
+// An earlier month is only read. Nothing is saved by looking at it.
+export const readMonth = (month) => ask(`api/spending/${month}`, { method: 'GET' })
 
 export const saveTotal = (month, id, body, csrfToken) => (
   ask(`api/spending/${month}/totals/${encodeURIComponent(id)}`, { method: 'PUT', body, csrfToken })

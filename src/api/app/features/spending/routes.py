@@ -81,12 +81,15 @@ def month_text(month: date) -> str:
 
 
 def check_month(sent_month: str) -> date:
-    """Only this month, written as YYYY-MM, can be read or changed."""
-    month = this_month()
-    if re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", sent_month) and (
-        sent_month == month_text(month)
+    """January 2000 to this month, written as YYYY-MM, can be read or changed."""
+    # [0-9] and fullmatch: no other digits, no space or line break around it.
+    if (
+        re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", sent_month)
+        and sent_month >= "2000-01"
     ):
-        return month
+        month = date(int(sent_month[:4]), int(sent_month[5:]), 1)
+        if month <= this_month():
+            return month
     raise HTTPException(status_code=404, detail="month_not_offered")
 
 
