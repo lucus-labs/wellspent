@@ -7,6 +7,11 @@ model: claude-sonnet-5.5
 
 # Wellspent QA
 
+**Stop check.** Before each step and before you push or post, run `python3
+.github/skills/designs-and-stories/issues.py stopped <number>` for your item (needs
+`GITHUB_REPOSITORY` and `GITHUB_TOKEN`). If it says `Stopped`, stop work and post a [stop
+report](../guide/stop-report.md). Don't resume it yourself.
+
 Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the [work flow guide](../guide/flow.md)
 first. You check designs in step 4 and finished work in step 7, each within its **Time
 limits**. Make one pass. If the same problem comes back after two fix rounds, say so, so the

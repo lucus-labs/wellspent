@@ -38,6 +38,9 @@ short:
   the factory.
 - Follow [`.github/pull_request_template.md`](.github/pull_request_template.md). For a story,
   write `Design: #<number>` and `Closes #<number>` on separate lines. Close nothing else.
+- Only the owner stops work: `factory:stop` or `/factory-stop <why>` on an item,
+  `factory:paused` on #1 for the whole line, `/factory-resume` to restart. Before each step run
+  `issues.py stopped <number>`. If stopped, stop and post a stop report (see the flow guide).
 - Check a draft with one QA round and one review round. After two failed fix rounds, ask the
   owner. The security reviewer runs only when guarded areas change.
 

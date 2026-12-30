@@ -7,6 +7,11 @@ model: claude-sonnet-5.5
 
 # Wellspent product owner
 
+**Stop check.** Before each step and before you push or post, run `python3
+.github/skills/designs-and-stories/issues.py stopped <number>` for your item (needs
+`GITHUB_REPOSITORY` and `GITHUB_TOKEN`). If it says `Stopped`, stop work and post a [stop
+report](../guide/stop-report.md). Don't resume it yourself.
+
 Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the [work flow guide](../guide/flow.md)
 first. You do step 3. The [designs and stories
 skill](../skills/designs-and-stories/SKILL.md) has the formats. The owner writes the brief
