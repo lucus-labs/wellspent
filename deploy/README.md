@@ -4,18 +4,27 @@ To install wellspent for the first time, follow the
 [installation guide](../docs/install.md). This page is the reference for its
 settings, sign-in methods, proxy rules and limits.
 
-Compose runs the Vue frontend and FastAPI BFF in separate `web` and `api`
-containers, alongside PostgreSQL and the one-off migration job. The web
-container serves static files and forwards API requests to the API container.
-An external reverse proxy is optional; no specific proxy is required.
+Compose runs two containers: `app` and `db`, which is PostgreSQL. In `app`, Nginx
+serves the Vue frontend and forwards API requests to the FastAPI BFF, which runs
+beside it. An external reverse proxy is optional; no specific proxy is required.
 
-The API is not published to the host. PostgreSQL and migrations remain on the
-private `data` network, while the web/API connection remains on the private
-`gateway` network. Only the API joins `api-egress` for outbound identity
-provider discovery, token exchange and JWKS retrieval. This is network
-separation, **not** a destination firewall: a normal Docker bridge does not
-restrict which destinations the API can reach. Apply outbound filtering
-outside Compose if destination restrictions are required.
+Each time `app` starts, it updates the database before it answers any request. If
+an update fails, the database stays as it was, the app doesn't answer, and its
+log names the update and the kind of error. The log leaves out the error's own
+text, because that can contain private values.
+
+The API listens only inside the container, so no other container or computer can
+reach it directly. Only Nginx's port is published. PostgreSQL is on the private
+`data` network, which only `app` and `db` join. The app reaches an identity
+provider through the `frontend` network, which an external proxy container can
+join too. This is network separation, **not** a destination firewall: a normal
+Docker bridge does not restrict which destinations the app can reach. Apply
+outbound filtering outside Compose if destination restrictions are required.
+
+Nginx handles requests as a user without root's rights, and gets none of the app's
+settings or passwords. It still shares a container with the API, so someone who
+broke into Nginx could reach the database's network. On Linux, let only root or
+the owner read your secret files (`chmod 600`), so that Nginx can't read them.
 
 Isolation between these networks is enforced by the container engine. Docker
 Engine on Linux does so; OrbStack routes between all container networks, so
@@ -26,9 +35,9 @@ running stack with the same options used to start it:
 ./scripts/check_network_isolation.sh -f deploy/docker-compose.yml
 ```
 
-Docker restarts `db`, `api` and `web` if they fail, and starts them again when
-Docker itself starts, unless you stopped them. The migration job runs only when
-you start the stack with Compose.
+Docker restarts `db` and `app` if they fail, and starts them again when Docker
+itself starts, unless you stopped them. If either Nginx or the API stops, the
+whole `app` container stops, so that Docker restarts both.
 
 ## Start the stack
 
@@ -70,7 +79,7 @@ matching environment variable. The example `deploy/docker-compose.secrets.exampl
 mounts file-backed Compose secrets for PostgreSQL, the database URL, the CSRF
 secret, and the OIDC client secret. Create those files under `deploy/secrets/`,
 then add `-f deploy/docker-compose.secrets.example.yml` to the normal Compose
-command. If OIDC is not enabled, remove the OIDC client secret from the API
+command. If OIDC is not enabled, remove the OIDC client secret from the app's
 environment and `secrets` list and from the top-level `secrets` declarations.
 Compose database credentials are development defaults only. With any
 authentication mode enabled, the API refuses to start while `DATABASE_URL`
@@ -103,7 +112,7 @@ enabled mode:
   `AUTH_ABSOLUTE_SECONDS` to 43200 (12 hours).
 - For `oidc` or `both`, set `OIDC_ISSUER` to the exact HTTPS issuer,
   `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET` or `OIDC_CLIENT_SECRET_FILE`.
-  The provider must be reachable from the API egress network.
+  The provider must be reachable from the app container.
   Configure authentik's OAuth2 provider with an asymmetric signing key, PKCE
   S256, the exact callback URL `<PUBLIC_BASE_URL>/api/auth/oidc/callback`,
   and support for `max_age=30` and the signed `auth_time` claim. The IdP may
@@ -114,7 +123,7 @@ enabled mode:
   trustworthy verification process. An explicitly linked identity can sign
   in without an email claim.
 - If the provider's certificate comes from a private CA, mount the CA's PEM
-  file into the API container and set `OIDC_CA_FILE` to its path. It is
+  file into the app container and set `OIDC_CA_FILE` to its path. It is
   trusted in addition to the public CAs, for provider requests only.
 
 Switching `AUTH_MODE` ends sessions created by a method that is no longer
@@ -123,7 +132,7 @@ everyone out once.
 
 The application does not configure HTTPS itself. Use an **HTTPS reverse proxy**
 with a certificate trusted by the browser and forward to the Compose-published
-web port. To test without one, see
+app port. To test without one, see
 [Try it on your own computer](#try-it-on-your-own-computer). Do not enable
 insecure cookies or use plain HTTP as a local-auth workaround. Preserve the proxy
 contract below.
@@ -149,7 +158,7 @@ securely. Run the bootstrap with the example override:
 docker compose --env-file .env \
   -f deploy/docker-compose.yml \
   -f deploy/docker-compose.oidc-bootstrap.example.yml \
-  run --rm api python -m app.modules.auth.bootstrap oidc
+  run --rm app python -m app.modules.auth.bootstrap oidc
 ```
 
 After confirming bootstrap succeeded, remove the override from any subsequent
@@ -173,7 +182,7 @@ of an installed copy.
 
 1. If you've installed a copy, or a port or network range is taken, choose others
    first. A stopped copy still holds its network range. `export` any of
-   `APP_PORT`, `GATEWAY_SUBNET`, `LOCAL_HTTPS_PORT`, `LOCAL_PROXY_SUBNET`,
+   `APP_PORT`, `LOCAL_HTTPS_PORT`, `LOCAL_PROXY_SUBNET`,
    `LOCAL_PROXY_POOL` and `LOCAL_PROXY_IP`. The proxy address must belong to the
    subnet but be outside the dynamic pool.
 
@@ -196,7 +205,7 @@ of an installed copy.
    docker compose -p wellspent-try -f deploy/docker-compose.yml \
      -f deploy/docker-compose.local-https.yml up --build -d --wait
    docker compose -p wellspent-try -f deploy/docker-compose.yml \
-     -f deploy/docker-compose.local-https.yml run --rm api \
+     -f deploy/docker-compose.local-https.yml run --rm app \
      python -m app.modules.auth.bootstrap local
    ```
 
@@ -209,8 +218,8 @@ of an installed copy.
 
    ```sh
    docker compose -p wellspent-try -f deploy/docker-compose.yml \
-     -f deploy/docker-compose.local-https.yml down --volumes
-   unset POSTGRES_PASSWORD APP_PORT GATEWAY_SUBNET
+     -f deploy/docker-compose.local-https.yml down --volumes --remove-orphans
+   unset POSTGRES_PASSWORD APP_PORT
    ```
 
 If you've closed the terminal, run step 2's `export` line again before step 5.
@@ -264,31 +273,31 @@ revoked or expires; disabling the application account/revoking its sessions
 is the immediate control. Verify sign-in, authorization, proxy behavior and
 recovery procedures before calling a deployment ready.
 
-The default published web port is `127.0.0.1:8000`. `APP_BIND_ADDRESS` and
+The default published port is `127.0.0.1:8000`. `APP_BIND_ADDRESS` and
 `APP_PORT` can change the host-side binding when needed. A containerized
 proxy can instead [join the `frontend` network](#a-proxy-in-a-container). Do
-not publish the web port to untrusted networks. The API has no published host
+not publish that port to untrusted networks. The API has no published host
 port.
 
 ## Reverse proxy contract
 
 This works with Traefik, Caddy, Nginx, or another HTTP reverse proxy:
 
-1. Terminate HTTPS at the proxy and forward requests to the web container.
+1. Terminate HTTPS at the proxy and forward requests to the app container.
 2. Set `PUBLIC_BASE_URL` to the complete external URL, for example
    `https://example.com/wellspent`. The default is `http://localhost:8000`.
    A path prefix must consist of plain URL path segments.
 3. Forward the **entire path unchanged**, including the prefix: for example,
-   `/wellspent/api/health` must reach the web container unchanged.
+   `/wellspent/api/health` must reach the app container unchanged.
    Do not use Traefik `StripPrefix`, Caddy `handle_path`, or a URI-rewriting
    Nginx `proxy_pass` for this route.
 4. Preserve the public `Host` header, including any non-default port. Validate
-   the public hostname at the proxy. The gateway does not use
+   the public hostname at the proxy. The app's Nginx does not use
    `X-Forwarded-Host` or `X-Forwarded-Prefix`.
 5. Set `X-Forwarded-Proto` to the original request scheme and sanitize
    `X-Forwarded-For` at the trusted proxy; do not pass through arbitrary
    client-provided forwarding headers.
-6. Set `FORWARDED_ALLOW_IPS` to the proxy's address as seen by the web
+6. Set `FORWARDED_ALLOW_IPS` to the proxy's address as seen by the app
    container. It defaults to loopback only, which matches neither proxy below.
    - **On the same server, not in a container:** the first address in
      `FRONTEND_SUBNET`, which is `172.30.58.1` by default. Docker uses it as the
@@ -298,13 +307,12 @@ This works with Traefik, Caddy, Nginx, or another HTTP reverse proxy:
    - **In a container:** the [fixed address you give it](#a-proxy-in-a-container).
 
    For more than one proxy, separate the addresses with commas. Trust only
-   proxies you control, and never the whole range or `*`. The gateway ignores
+   proxies you control, and never the whole range or `*`. The app ignores
    forwarding headers from other peers.
 
-The web container forwards sanitized headers to the API over a private
-`gateway` network. The API trusts only that network, whose default subnet is
-`172.30.57.0/24`. Set `GATEWAY_SUBNET` if it overlaps another network; do not
-attach the external proxy or other untrusted containers to `gateway` or `data`.
+Nginx forwards sanitized headers to the API inside the app container, and the API
+trusts only that. Do not attach the external proxy or other untrusted containers
+to `data`.
 An external proxy container belongs on `frontend` instead. That network's
 default subnet is `172.30.58.0/24`. If you change it with `FRONTEND_SUBNET`,
 change the proxy's address to match.
@@ -322,15 +330,16 @@ and `/api/` routes use that same origin and prefix.
 
 `GET /health` is the API liveness endpoint and `GET /ready` checks database
 connectivity. Both also exist under `/api/`; restrict health endpoints at the
-external proxy if they should not be public. The migration job applies the
+external proxy if they should not be public. At each start, the app applies the
 Alembic revisions in `src/api/app/modules/migrations/versions`, and the
 `postgres-data` volume persists the database across restarts.
 
 ### A proxy in a container
 
 Attach the proxy to the `frontend` network, which Docker names
-`deploy_frontend`, and forward requests to `web:80`. Give it a fixed address, so
-the app can trust that one address:
+`deploy_frontend`, and forward requests to `app:80`. A proxy that still
+uses the older name, `web:80`, works too. Give the proxy a fixed address, so the
+app can trust that one address:
 
 1. In `.env`, set `FORWARDED_ALLOW_IPS=172.30.58.254`. If you changed
    `FRONTEND_SUBNET`, use an address near the end of your range, because Docker
@@ -371,7 +380,7 @@ data, and also works if an update has already failed that way.
 
    ```sh
    docker network disconnect deploy_frontend your-proxy
-   docker compose --env-file .env -f deploy/docker-compose.yml down
+   docker compose --env-file .env -f deploy/docker-compose.yml down --remove-orphans
    ```
 
 2. Add `FRONTEND_SUBNET=172.30.58.0/24` to `.env`.
@@ -379,15 +388,15 @@ data, and also works if an update has already failed that way.
 
 ## Request logging
 
-The web gateway's Nginx access log and Uvicorn's API access log are disabled
+The app's Nginx access log and Uvicorn's API access log are disabled
 so request targets and query strings (including OIDC authorization codes)
 are not written to those logs. Nginx and application operational error logs
 remain enabled. Any external reverse proxy or hosting platform has its own
 logging configuration; disable or redact query strings there as well, and
 never log credentials, session tokens or financial request values.
 
-The API logs sign-in, throttling, linking and administrator actions to its
-container log using account IDs, never usernames, credentials or tokens.
+The API logs sign-in, throttling, linking and administrator actions to the app
+container's log using account IDs, never usernames, credentials or tokens.
 
 **Security:** Compose database credentials are development defaults. HTTPS
 alone does not make this stack safe to expose publicly.

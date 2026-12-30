@@ -10,7 +10,7 @@ Phase 0 delivers a running skeleton, sign-in and five hand-checked answers. It c
 | --- | --- | --- |
 | PLT-1 | One repo with `src/web/`, `src/api/`, `src/engine/`, `src/taxdata/`, `tests/`, `deploy/` | Each builds from a clean clone |
 | PLT-2 | Pin versions: Python 3.14, PostgreSQL 18 or later, [Node 26 LTS](https://dev.to/its2pawan/the-latest-nodejs-packages-worth-updating-in-december-2026-nlk), [Vue 3.5 and Vite 8.4](https://dev.to/digitechgenai/whats-new-in-front-end-december-2026-j9n) | Lock files committed |
-| PLT-3 | Compose services: web, api, db, one-off migration job | `docker compose up` yields healthy services |
+| PLT-3 | Compose services: app, db. The app updates the database before it serves requests. | `docker compose up` yields healthy services |
 | PLT-4 | Health and readiness endpoints; db has a persistent volume | Data survives a restart |
 | PLT-5 | Runs behind a reverse proxy with configurable base URL and trusted proxy headers | Redirects use the public HTTPS URL |
 | PLT-6 | Config through environment variables or secret files | No secrets in the repo; `.env.example` provided |
@@ -33,7 +33,7 @@ This is built, except for what the [exit checklist](#exit-checklist) says is mis
 | SEC-7 | Logout invalidates server-side session state and expires the browser cookie | The logged-out cookie cannot be used to access an authenticated route |
 | SEC-8 | Every data API route requires an authenticated session and household authorization; only explicitly documented health/readiness and necessary authentication-flow routes are public | Automated tests cover route inventory and authorization requirements, including fail-closed behavior for future routes |
 | SEC-9 | No SIN or bank account numbers stored; no financial values in logs | Schema and log review pass |
-| SEC-10A | The database and migration job are private; only the BFF has a private database connection, and the BFF's dedicated OIDC egress network is isolated from Postgres and the untrusted host network. | Compose inspection and network tests confirm database isolation and that no API container port or untrusted proxy container has private database access |
+| SEC-10A | The database is private: only the app container, which runs the BFF and the database updates, shares a network with it. The BFF listens only inside that container, behind its Nginx. | Compose inspection and network tests confirm that the database publishes no port, and that the network an external proxy joins can reach neither the database nor the BFF's own port |
 | SEC-10B | Encrypted backup and restore is moved to the independently prioritized feature specification in [`encrypted-backup-restore.md`](encrypted-backup-restore.md); it is not an acceptance requirement for Phase 0. | The standalone feature has unresolved destination/key decisions and explicit acceptance criteria, while Phase 0 remains limited to database isolation |
 
 OIDC identity linking is deliberately strict:

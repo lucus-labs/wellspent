@@ -126,7 +126,7 @@ Build the projection engine and prove it before any UI polish or bank sync.
 **Stack**
 
 - **Front end:** Vue 3 with Vite, English only.
-- **BFF and API:** FastAPI acts as the BFF for Vue in a separate API container. The web container serves Vue and forwards same-origin API requests; a compatible external reverse proxy can route both without a separate browser-facing API origin.
+- **BFF and API:** FastAPI acts as the BFF for Vue. Both are in one app container, where Nginx serves Vue and forwards same-origin API requests; a compatible external reverse proxy can route both without a separate browser-facing API origin.
 - **Sign-in and sessions:** FastAPI handles OIDC. The browser receives only an opaque `HttpOnly`, `Secure`, `SameSite` session cookie; session state and provider tokens remain server-side. Configure idle and absolute expiry, invalidate server-side state on logout, protect state-changing requests against CSRF, and authorize the household on every data route.
 - **Projection engine:** A separate pure Python package.
 - **Data:** Postgres, with tax parameters as versioned files loaded by year and province.

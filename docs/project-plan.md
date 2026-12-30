@@ -19,7 +19,7 @@ Build the engine first and prove it against hand-checked cases, then add UI, tra
 ## Architecture
 
 - **Web:** Vue 3 and Vite, shadcn-vue, Tailwind.
-- **BFF and API:** FastAPI acts as the backend for frontend (BFF), with Pydantic models and Alembic migrations. A separate web container serves Vue and forwards same-origin API requests to FastAPI; any compatible external reverse proxy can route requests to the web container.
+- **BFF and API:** FastAPI acts as the backend for frontend (BFF), with Pydantic models and Alembic migrations. One app container runs FastAPI beside Nginx, which serves Vue and forwards same-origin API requests to FastAPI; any compatible external reverse proxy can route requests to the app container.
 - **Authentication:** FastAPI supports configurable local-only, OIDC-only, or both modes and performs OIDC sign-in through authentik or another provider. Local users are administrator-provisioned; local password MFA is not provided in Phase 0.
 - **Identity linking:** A trusted OIDC issuer may auto-match a provider-verified email to one unique, administrator-verified email on an active household account. Ambiguous, unverified or conflicting identities require separate administrator-approved linking, which proves issuer/subject control before approval and never merges accounts.
 - **Sessions:** FastAPI issues an opaque `HttpOnly`, `Secure`, `SameSite` session cookie. Session state and provider tokens stay server-side.
