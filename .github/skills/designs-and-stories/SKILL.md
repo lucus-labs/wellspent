@@ -528,7 +528,7 @@ three sizes: desktop (1280×800), phone (390×844) and small phone (360×640). A
 check that messages appear on the screen without scrolling.
 
 1. From a checkout of the commit you're trying, start a copy of the app with a name of its
-   own. It gets made-up secrets, a certificate, and ports and network ranges that nothing
+   own. It gets made-up secrets, a certificate, and ports and a network range that nothing
    else uses:
 
    ```sh
