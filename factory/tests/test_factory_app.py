@@ -57,6 +57,7 @@ def queue(
 ) -> dict[str, Any]:
     """The same pull request in the merge queue, and the event that CI's start sends."""
     pull.parents[QUEUED] = [MAIN, HEAD]
+    pull.branches = {"work": HEAD, QUEUE_BRANCH: QUEUED}
     before = {"README.md": OLD, PLAN: OLD}
     pull.trees = {MAIN: before, QUEUED: before | {PLAN: NEW}}
     run = {"event": "merge_group", "head_sha": QUEUED, "head_branch": QUEUE_BRANCH}
@@ -436,6 +437,88 @@ def test_the_queue_is_blocked_if_the_check_crashes(
     pull.parents = {}
     with pytest.raises(KeyError):
         gate.main()
+    assert fake_app.counted is None
+
+
+# Only the queue's own job reports on a commit that the queue made
+
+
+@pytest.fixture
+def ordinary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pull: FakeGitHub
+) -> dict[str, Any]:
+    """The ordinary job's event for the queue's commit."""
+    pull.pulls[30]["head"]["sha"] = QUEUED
+    event = tmp_path / "ordinary.json"
+    event.write_text(json.dumps({"pull_request": pull.pulls[30]}))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    return pull.pulls[30]
+
+
+@pytest.mark.usefixtures("ordinary")
+def test_a_commit_that_the_queue_did_not_make_is_reported(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    # Only the start of a branch's name says that it's the queue's.
+    pull.branches = {f"x/{QUEUE_BRANCH}": QUEUED, QUEUE_BRANCH: HEAD}
+    assert gate.main() == 0
+    assert fake_app.counted == "success"
+
+
+@pytest.mark.parametrize("newest", [QUEUED, AHEAD])
+def test_the_ordinary_job_leaves_the_queues_commit_alone(
+    queue: dict[str, Any],
+    ordinary: dict[str, Any],
+    pull: FakeGitHub,
+    fake_app: FakeApp,
+    newest: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # When an older run starts again, the event still has the commit it had then.
+    ordinary["head"]["sha"] = newest
+    pull.branches = {QUEUE_BRANCH: QUEUED}
+    assert gate.main() == 1
+    assert fake_app.checks == []
+    assert "only the queue's own job reports on it" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("ordinary")
+def test_an_older_run_that_starts_again_leaves_the_queues_result(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    app.Result(fake_app, QUEUED, "").finish(False, "Refused", "")
+    pull.branches = {QUEUE_BRANCH: QUEUED}
+    assert gate.main() == 1
+    assert [check["conclusion"] for check in fake_app.checks] == ["failure"]
+
+
+@pytest.mark.usefixtures("ordinary")
+def test_nothing_is_reported_if_the_queues_branches_cannot_be_read(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    pull.failing = "/git/matching-refs/"
+    assert gate.main() == 1
+    assert fake_app.checks == []
+
+
+@pytest.mark.parametrize("failing", [None, "/git/matching-refs/"])
+@pytest.mark.usefixtures("ordinary")
+def test_the_queues_branches_are_read_again_before_the_result(
+    monkeypatch: pytest.MonkeyPatch,
+    pull: FakeGitHub,
+    fake_app: FakeApp,
+    failing: str | None,
+) -> None:
+    check = gate.check
+
+    def change_during_check(*args: Any) -> gate.Report:
+        report = check(*args)
+        pull.branches = {QUEUE_BRANCH: QUEUED}
+        pull.failing = failing
+        return report
+
+    monkeypatch.setattr(gate, "check", change_during_check)
+    assert gate.main() == 1
     assert fake_app.counted is None
 
 

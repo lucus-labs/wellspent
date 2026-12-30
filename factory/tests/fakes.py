@@ -67,6 +67,8 @@ class FakeGitHub(GitHub):
         self.parents: dict[str, list[str]] = {}
         # Exact files for a commit, like {"docs/guide.md": "1" * 40}.
         self.trees: dict[str, dict[str, str]] = {}
+        # Branches other than main, and the commit each one points to.
+        self.branches: dict[str, str] = {}
         self.author = person()
         self.unlisted = 0
         self.runs: list[dict[str, Any]] = []
@@ -161,6 +163,14 @@ class FakeGitHub(GitHub):
 
         if url.path == "/git/ref/heads/main":
             return {"ref": "refs/heads/main", "object": {"sha": MAIN}}
+        if url.path.startswith("/git/matching-refs/heads/"):
+            start = url.path.removeprefix("/git/matching-refs/heads/")
+            # GitHub sends the whole list, whatever page is asked for.
+            return [
+                {"ref": f"refs/heads/{name}", "object": {"sha": sha, "type": "commit"}}
+                for name, sha in self.branches.items()
+                if name.startswith(start)
+            ]
         if url.path.startswith("/compare/"):
             main, self.compared = url.path.removeprefix("/compare/").split("...")
             assert main == MAIN

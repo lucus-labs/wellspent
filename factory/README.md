@@ -304,12 +304,15 @@ source. Two jobs do the checking, and both take the rules from `main`:
 - **Factory gate for the merge queue** runs when CI starts in the queue, and reports on the
   commit the queue made. First it confirms that this commit merges the newest commit of the
   pull request it's for. That works only while the queue's merge method is **Merge commit**.
-  It also confirms that merging makes only changes that the gate checked. If `main` has
-  moved a file that the pull request edits, for example, Git makes the edit in the new
-  place, so the branch has to take in `main` first.
+  It also confirms that merging changes only the files that the gate checked, and in the
+  same way: added, edited or removed. If `main` has moved a file that the pull request
+  edits, for example, Git makes the edit in the new place, so the branch has to take in
+  `main` first.
 
-Don't require either job. The first doesn't run in the queue, and the second runs only
-there.
+Only the queue's own job reports on a commit that the queue made.
+
+While the queue is on, don't require either job. The first doesn't run in the queue, and
+the second runs only there.
 
 Every run starts a new **Factory result** as in progress, then finishes it. The newest
 one replaces the ones before it. If a run crashes or is cancelled after that, its result
@@ -421,7 +424,8 @@ at a time.
 - **The rules on `main` are repository settings.** Nothing here can tell if someone
   changes them. They should require a pull request, **Factory result**, every check in
   `required_checks`, and the merge queue. They shouldn't require branches to be up to date
-  before merging, unless the queue is off. The queue needs:
+  before merging. If you turn the queue off, require **Factory gate** and up-to-date
+  branches in the same settings change. The queue needs:
   - **Merge commit** as its method.
   - **Only merge non-failing pull requests** turned on. Without it, a pull request that the
     gate refused could merge if the one behind it in the queue passed.

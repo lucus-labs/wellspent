@@ -30,6 +30,7 @@ from factory.stories import (
 
 GUIDE = "factory/README.md"
 BASE = "main"
+QUEUE_BRANCHES = "gh-readonly-queue/"
 QUEUE_BRANCH = re.compile(
     rf"gh-readonly-queue/{BASE}/pr-([1-9][0-9]{{0,9}})-[0-9a-f]{{40}}"
 )
@@ -622,18 +623,34 @@ def run_url() -> str:
     return f"{server}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run}"
 
 
+def leave_to_the_queue(github: GitHub, commit: str) -> None:
+    """Stop if the merge queue made this commit, because its own job reports on it."""
+    branches = github.get_all(f"/git/matching-refs/heads/{QUEUE_BRANCHES}")
+    if any(branch["object"]["sha"] == commit for branch in branches):
+        raise Rejected(
+            "The merge queue made this commit, so only the queue's own job reports on it."
+        )
+
+
 def check_and_report(
-    commit: str, run_check: Callable[[GitHub, Policy], Report]
+    commit: str,
+    run_check: Callable[[GitHub, Policy], Report],
+    may_report: Callable[[GitHub, str], None] = lambda github, commit: None,
 ) -> Report:
-    """Run a check, with the App's result blocking the commit until that's done."""
+    """Run a check, with the App's result blocking the commit until that's done.
+
+    `may_report` runs before each report, and raises an error to stop it.
+    """
     github = GitHub.from_environment()
     app = sign_in(github.repo, github.api_url)
     try:
+        may_report(github, commit)
         result = Result(app, commit, run_url())
         try:
             report = run_check(github, Policy.load())
         except GitHubError as error:
             report = unfinished(error)
+        may_report(github, commit)
         result.finish(report.passed, report.title, render(report))
     finally:
         sign_out(app)
@@ -654,7 +671,9 @@ def check_event(event: dict[str, Any]) -> Report:
     pull = event["pull_request"]
     number, commit = int(pull["number"]), str(pull["head"]["sha"])
     return check_and_report(
-        commit, lambda github, policy: check(github, policy, number, commit)
+        commit,
+        lambda github, policy: check(github, policy, number, commit),
+        leave_to_the_queue,
     )
 
 
@@ -666,6 +685,8 @@ def main() -> int:
         # The App couldn't report. The merge queue's commit has no older result to go by,
         # so nothing can merge from it.
         report = unfinished(error)
+    except Rejected as error:
+        report = Report(problems=[str(error)])
 
     text = render(report)
     print(text)
