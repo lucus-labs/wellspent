@@ -189,7 +189,6 @@ def decide(
     merge_base = compared["merge_base_commit"]["sha"]
     commits = github.commit_texts(main, commit)
     waits += [
-        f"it needs updating from `{BASE}`" if merge_base != main else None,
         reused_commit_problem(github, pull),
         ci_problem(github, policy, commit, branch, "pull_request"),
     ]

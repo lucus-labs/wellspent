@@ -5,6 +5,7 @@ each test's database is copied from.
 """
 
 import os
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,8 +17,50 @@ from alembic import command
 from alembic.config import Config
 from psycopg import sql
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 ALEMBIC = Path(__file__).resolve().parent / "alembic.ini"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Take the password out of TEST_DATABASE_URL, so a failing test can't print it.
+
+    PostgreSQL's client library reads it from a private file instead. This runs before
+    pytest-xdist starts its workers, so they get both settings from here.
+    """
+    address = os.getenv("TEST_DATABASE_URL")
+    if not address:
+        return
+    try:
+        url = make_url(address)
+    except (ArgumentError, ValueError):
+        url = None
+    # The only @ allowed is the one that ends the user and password. Any other means that
+    # part of the password was read as the host or database name.
+    misplaced = url is not None and (
+        address.count("@") > (url.username is not None)
+        or any("password" in key.lower() for key in url.query)
+    )
+    # Raised out here because the original error can include part of the password.
+    if url is None or misplaced:
+        del address, url  # --showlocals would print them.
+        raise pytest.UsageError(
+            "TEST_DATABASE_URL must look like postgresql://user:password@host:port/name,"
+            " with special characters in the password encoded, such as %40 for @"
+        )
+    # PGPASSWORD would be used instead of the file, so it can't stay set.
+    inherited = os.environ.pop("PGPASSWORD", None)
+    password = url.password or inherited
+    if not password:
+        return
+
+    file, name = tempfile.mkstemp(prefix="wellspent_test_")
+    config.add_cleanup(lambda: Path(name).unlink(missing_ok=True))
+    with open(file, "w", encoding="utf-8") as passwords:
+        escaped = password.replace("\\", r"\\").replace(":", r"\:")
+        passwords.write(f"*:*:*:*:{escaped}\n")
+    os.environ["PGPASSFILE"] = name
+    os.environ["TEST_DATABASE_URL"] = url._replace(password=None).render_as_string()
 
 
 @contextmanager
@@ -49,7 +92,7 @@ def run(server: str, statement: sql.Composed) -> None:
 
 
 def url_for(server: str, name: str) -> str:
-    return make_url(server).set(database=name).render_as_string(hide_password=False)
+    return make_url(server).set(database=name).render_as_string()
 
 
 @pytest.fixture(scope="session")

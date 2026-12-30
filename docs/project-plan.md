@@ -26,7 +26,7 @@ Build the engine first and prove it against hand-checked cases, then add UI, tra
 - **Request security:** Protect state-changing requests against CSRF. Recheck account status and enforce household authorization on every data route; expire sessions according to explicitly configured idle and absolute timeouts, and invalidate server-side state on logout or relevant account changes. Sensitive administrator operations require reauthentication within five minutes. OIDC operations persist validated `auth_time` in server session state and derive the deadline from it, not session issuance time; future timestamps are limited to 30 seconds of clock skew and clamped, while timestamps older than 30 seconds are rejected at sign-in.
 - **Engine:** pure Python package with no web or database imports, so it can be tested alone.
 - **Data:** Postgres; tax parameters as versioned files by year and province.
-- **Deploy and sign-in:** Docker Compose behind a reverse proxy with HTTPS. Keep the database and migration job private and the API unpublished. Local sign-in and local MFA risk must be documented; OIDC MFA remains at the identity provider.
+- **Deploy and sign-in:** Docker Compose behind a reverse proxy with HTTPS. Keep the database private and the API unpublished. Local sign-in and local MFA risk must be documented; OIDC MFA remains at the identity provider.
 
 ## Phase 0: Design and foundations
 
@@ -38,7 +38,7 @@ Outcome: a secure app that runs, and the correct answers agreed before writing c
 - [x] Verified-email auto-matching and separate administrator-approved OIDC linking ([matching and linking tests](../src/api/app/modules/auth/tests/test_auth.py#L287), [explicit-link test](../src/api/app/modules/auth/tests/test_auth.py#L449))
 - [ ] One-household authorization rechecked on every data route — Missing: a test with two households covers the household profile ([two-household test](../src/api/app/features/household_profile/tests/test_routes.py#L178)), but no test like it covers the household and account routes.
 - [x] Opaque server-backed session cookie, CSRF protection, configured expiry, and logout invalidation ([session tests](../src/api/app/modules/auth/tests/test_auth.py#L138), [expiry test](../src/api/app/modules/auth/tests/test_auth.py#L224))
-- [x] Private database and migration network isolation; no Phase 0 backup implementation ([network isolation check](../scripts/check_network_isolation.sh#L27), [backup status](encrypted-backup-restore.md#L3))
+- [x] Private database network isolation; no Phase 0 backup implementation ([network isolation check](../scripts/check_network_isolation.sh#L27), [backup status](encrypted-backup-restore.md#L3))
 - [ ] Tax parameter schema and 2026/2027 federal and Alberta files, verified against CRA — Missing: the 2026/2027 files are empty placeholders with no source or checked date, and schema/CRA verification is absent.
 - [ ] 5 reference households calculated by hand, including one with a rental — Missing: there are no hand-checked reference cases; owner sign-off is still needed.
 

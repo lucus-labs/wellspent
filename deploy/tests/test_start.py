@@ -18,6 +18,7 @@ RUN = """
 here=$(dirname "$0")
 say() { echo "$*" >> "$here/events"; }
 trap 'say "$name stopped"; exit 0' TERM
+[ ! -e "$here/$name-ignores-stop" ] || trap 'say "$name was asked to stop"' TERM
 say "$name started"
 while [ ! -e "$here/end-$name" ]; do sleep 0.05; done
 say "$name ended"
@@ -118,6 +119,22 @@ def test_a_stop_signal_reaches_both_programs(
     process.send_signal(name)
     assert process.wait(20) == 0
     assert {"api stopped", "nginx stopped"} <= set(container.events)
+
+
+@pytest.mark.parametrize("name", ["api", "nginx"])
+def test_a_program_that_ignores_the_stop_signal_is_an_error(
+    container: Container, name: str
+) -> None:
+    container.has(f"{name}-ignores-stop")
+    process = container.start()
+    container.wait_for("nginx started")
+    process.send_signal(signal.SIGTERM)
+    assert process.wait(30) == 1
+    assert f"{name} was asked to stop" in container.events
+    # Reading the messages waits for the stand-in that's still running.
+    container.has(f"end-{name}")
+    assert process.stderr is not None
+    assert "didn't stop when asked" in process.stderr.read()
 
 
 @pytest.mark.parametrize(

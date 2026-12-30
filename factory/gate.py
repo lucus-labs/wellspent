@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from itertools import pairwise
@@ -29,6 +30,10 @@ from factory.stories import (
 
 GUIDE = "factory/README.md"
 BASE = "main"
+QUEUE_BRANCHES = "gh-readonly-queue/"
+QUEUE_BRANCH = re.compile(
+    rf"gh-readonly-queue/{BASE}/pr-([1-9][0-9]{{0,9}})-[0-9a-f]{{40}}"
+)
 APPROVE_COMMAND = "/factory-approve"
 TIER_NAMES = {
     0: "Tier 0 (open)",
@@ -132,15 +137,9 @@ def main_sha(github: GitHub) -> str:
     return sha
 
 
-def read_changes(github: GitHub, head_sha: str) -> list[Change]:
-    """List what a commit changes since it left main. A move is two changes.
-
-    The result counts for one commit, so compare that commit's files directly. Commit
-    hashes always give the same answer, and an incomplete list is an error.
-    """
-    compared = github.get(f"/compare/{main_sha(github)}...{head_sha}?per_page=1")
-    before = files_at(github, compared["merge_base_commit"]["sha"])
-    after = files_at(github, head_sha)
+def changes_between(github: GitHub, old_sha: str, new_sha: str) -> list[Change]:
+    """List how two commits' files differ. A move is two changes."""
+    before, after = files_at(github, old_sha), files_at(github, new_sha)
     changes = []
     for path in sorted(before.keys() | after.keys()):
         if path not in before:
@@ -150,6 +149,16 @@ def read_changes(github: GitHub, head_sha: str) -> list[Change]:
         elif before[path] != after[path]:
             changes.append(Change(path, "modified"))
     return changes
+
+
+def read_changes(github: GitHub, head_sha: str) -> list[Change]:
+    """List what a commit changes since it left main.
+
+    The result counts for one commit, so compare that commit's files directly. Commit
+    hashes always give the same answer, and an incomplete list is an error.
+    """
+    compared = github.get(f"/compare/{main_sha(github)}...{head_sha}?per_page=1")
+    return changes_between(github, compared["merge_base_commit"]["sha"], head_sha)
 
 
 def read_pull_request(
@@ -520,6 +529,59 @@ def check(
     return report
 
 
+def queued_pull_request(
+    github: GitHub, queue_sha: str, queue_branch: str
+) -> tuple[int, str, str]:
+    """Return a queued pull request, its newest commit, and the commit it merges into.
+
+    The branch name only says which one to look up. The commit's parents and the pull
+    request have to agree with it.
+    """
+    name = QUEUE_BRANCH.fullmatch(queue_branch)
+    if not name:
+        raise Rejected("The merge queue's branch doesn't name one pull request.")
+    number = int(name[1])
+    pull = github.get(f"/pulls/{number}")
+    if pull["number"] != number or pull["state"] != "open":
+        raise Rejected(f"The merge queue's branch names #{number}, which isn't open.")
+    commit = github.get(f"/git/commits/{queue_sha}")
+    parents = [parent["sha"] for parent in commit["parents"]]
+    head_sha: str = pull["head"]["sha"]
+    if len(parents) != 2 or parents[1] != head_sha:
+        raise Rejected(
+            f"The merge queue's commit doesn't merge the newest commit of #{number}."
+        )
+    return number, head_sha, parents[0]
+
+
+def check_queued(
+    github: GitHub, policy: Policy, queue_sha: str, queue_branch: str
+) -> Report:
+    """Check the pull request that a merge queue commit merges, as it is now.
+
+    This judges only that pull request's own changes. The commit can also contain others
+    that are ahead of it in the queue, and each of those has its own check.
+    """
+    try:
+        number, head_sha, onto = queued_pull_request(github, queue_sha, queue_branch)
+    except Rejected as error:
+        return Report(problems=[str(error)])
+    report = check(github, policy, number, head_sha)
+    # The check above compares with where the branch left main, and main can have changed
+    # since. Git edits a file where main moved it, and a file that's new on the branch can
+    # be on main already, so it's an edit now.
+    judged = {change for _, change in report.files}
+    merged = changes_between(github, onto, queue_sha)
+    if report.passed and (other := [c.path for c in merged if c not in judged]):
+        report.problems.append(
+            "Merging this would change files in a way that the gate didn't check, "
+            f"because `{BASE}` has changed: {quote_paths(other)}. Take in `{BASE}`, "
+            "then check it again."
+        )
+    report.notes.append(f"The merge queue is merging #{number} at commit {head_sha}.")
+    return report
+
+
 def safe(text: str) -> str:
     """Make a file name harmless in logs, Markdown and workflow commands."""
     return "".join(
@@ -561,16 +623,34 @@ def run_url() -> str:
     return f"{server}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run}"
 
 
-def check_and_report(number: int, head_sha: str) -> Report:
-    """Check a pull request, with the App's result blocking it until that's done."""
+def leave_to_the_queue(github: GitHub, commit: str) -> None:
+    """Stop if the merge queue made this commit, because its own job reports on it."""
+    branches = github.get_all(f"/git/matching-refs/heads/{QUEUE_BRANCHES}")
+    if any(branch["object"]["sha"] == commit for branch in branches):
+        raise Rejected(
+            "The merge queue made this commit, so only the queue's own job reports on it."
+        )
+
+
+def check_and_report(
+    commit: str,
+    run_check: Callable[[GitHub, Policy], Report],
+    may_report: Callable[[GitHub, str], None] = lambda github, commit: None,
+) -> Report:
+    """Run a check, with the App's result blocking the commit until that's done.
+
+    `may_report` runs before each report, and raises an error to stop it.
+    """
     github = GitHub.from_environment()
     app = sign_in(github.repo, github.api_url)
     try:
-        result = Result(app, head_sha, run_url())
+        may_report(github, commit)
+        result = Result(app, commit, run_url())
         try:
-            report = check(github, Policy.load(), number, head_sha)
+            report = run_check(github, Policy.load())
         except GitHubError as error:
             report = unfinished(error)
+        may_report(github, commit)
         result.finish(report.passed, report.title, render(report))
     finally:
         sign_out(app)
@@ -581,14 +661,32 @@ def unfinished(error: GitHubError) -> Report:
     return Report(problems=[f"Couldn't finish the check: {safe(str(error))}"])
 
 
+def check_event(event: dict[str, Any]) -> Report:
+    if "workflow_run" in event:
+        run = event["workflow_run"]
+        commit, branch = str(run["head_sha"]), str(run["head_branch"])
+        return check_and_report(
+            commit, lambda github, policy: check_queued(github, policy, commit, branch)
+        )
+    pull = event["pull_request"]
+    number, commit = int(pull["number"]), str(pull["head"]["sha"])
+    return check_and_report(
+        commit,
+        lambda github, policy: check(github, policy, number, commit),
+        leave_to_the_queue,
+    )
+
+
 def main() -> int:
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
-    pull = event["pull_request"]
     try:
-        report = check_and_report(int(pull["number"]), str(pull["head"]["sha"]))
+        report = check_event(event)
     except GitHubError as error:
-        # The App couldn't report, so this job's own failure has to block the merge.
+        # The App couldn't report. The merge queue's commit has no older result to go by,
+        # so nothing can merge from it.
         report = unfinished(error)
+    except Rejected as error:
+        report = Report(problems=[str(error)])
 
     text = render(report)
     print(text)

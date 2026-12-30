@@ -101,7 +101,11 @@ class Image:
         )
 
     def update(self, **settings: str) -> tuple[int, list[str]]:
-        kept = {name: os.environ[name] for name in ("PATH",) if name in os.environ}
+        kept = {
+            name: os.environ[name]
+            for name in ("PATH", "PGPASSFILE")
+            if name in os.environ
+        }
         result = subprocess.run(
             [sys.executable, "update_database.py"],
             cwd=self.folder,

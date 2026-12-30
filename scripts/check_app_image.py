@@ -635,6 +635,7 @@ class ImageCheck:
         with self.step("Docker's stop signal ends both programs"):
             docker("stop", "-t", "60", self.app())
             code = self.state(".State.ExitCode")
+            # It's 1 if start.sh had to give up on a program that didn't stop.
             expect(code == "0", f"The app stopped with {code} instead of 0.")
         with self.step("forwarding headers count only from the trusted address"):
             self.check_forwarding()
@@ -677,6 +678,11 @@ class ImageCheck:
         status, headers, _ = browser.ask(PUBLIC_PATH)
         expect(status == 308, f"The path without its last slash answered {status}.")
         expect(headers["Location"] == f"{PUBLIC_PATH}/", "It redirects somewhere else.")
+        # The API writes this address itself, from what Nginx tells it about the request.
+        status, headers, _ = browser.ask(f"{PUBLIC_PATH}/api/health/")
+        expect(status == 307, f"The API's redirect answered {status}.")
+        found, right = headers["Location"], f"{self.address}{PUBLIC_PATH}/api/health"
+        expect(found == right, f"The API redirects to {found}, not {right}.")
         for path in ("/", "/index.html", "/health", "/api/health", "/other/"):
             status = browser.ask(path)[0]
             expect(
@@ -775,12 +781,17 @@ class ImageCheck:
             return
         for name in ("database_url", "auth_csrf", "oidc_client_secret"):
             file = f"/run/secrets/{name}"
-            self.in_app("test", "-r", file)
-            try:
-                docker("exec", "--user", "www-data", self.app(), "test", "-r", file)
-            except CheckFailed:
-                continue
-            raise CheckFailed(f"Nginx's user can read {name}.")
+            expect(self.can_read(0, file), f"The API can't read {name}.")
+            for user in {worker["user"] for worker in workers}:
+                expect(not self.can_read(user, file), f"Nginx's user can read {name}.")
+
+    def can_read(self, user: int, file: str) -> bool:
+        """Say whether this user can read a file in the app's container."""
+        # Docker's own failures can also exit with 1, so "test" has to print its answer.
+        ask = ["sh", "-c", 'test -r "$1"; echo "$?"', "sh", file]
+        answer = docker("exec", "--user", str(user), self.app(), *ask)
+        expect(answer in ("0", "1"), f"Asking who can read {file} gave {answer!r}.")
+        return answer == "0"
 
     def check_restart(self, program: str, signal_name: str) -> None:
         before = int(self.state(".RestartCount"))

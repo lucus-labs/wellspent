@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from factory.github import GitHub, GitHubError
 
-REPO = "lucusc/wellspent"
+REPO = "lucus-labs/wellspent"
 OWNER = "lucusc"
 HEAD = "f5842bce316855fe153ab8bf5c26b38c8c03b6a3"
 MAIN = "a" * 40
@@ -64,6 +64,11 @@ class FakeGitHub(GitHub):
         # What GitHub says merging each pull request closes, like "owner/repo#50".
         self.closes: dict[int, list[str]] = {}
         self.commits = ["Do the work"]
+        self.parents: dict[str, list[str]] = {}
+        # Exact files for a commit, like {"docs/guide.md": "1" * 40}.
+        self.trees: dict[str, dict[str, str]] = {}
+        # Branches other than main, and the commit each one points to.
+        self.branches: dict[str, str] = {}
         self.author = person()
         self.unlisted = 0
         self.runs: list[dict[str, Any]] = []
@@ -158,6 +163,14 @@ class FakeGitHub(GitHub):
 
         if url.path == "/git/ref/heads/main":
             return {"ref": "refs/heads/main", "object": {"sha": MAIN}}
+        if url.path.startswith("/git/matching-refs/heads/"):
+            start = url.path.removeprefix("/git/matching-refs/heads/")
+            # GitHub sends the whole list, whatever page is asked for.
+            return [
+                {"ref": f"refs/heads/{name}", "object": {"sha": sha, "type": "commit"}}
+                for name, sha in self.branches.items()
+                if name.startswith(start)
+            ]
         if url.path.startswith("/compare/"):
             main, self.compared = url.path.removeprefix("/compare/").split("...")
             assert main == MAIN
@@ -169,6 +182,9 @@ class FakeGitHub(GitHub):
                 "total_commits": len(commits) + self.unlisted,
                 "commits": self._page(commits, {"page": "1"} | query),
             }
+        if url.path.startswith("/git/commits/"):
+            sha = url.path.removeprefix("/git/commits/")
+            return {"sha": sha, "parents": [{"sha": p} for p in self.parents[sha]]}
         if url.path.startswith("/git/trees/"):
             assert query == {"recursive": "1"}
             return self._tree(url.path.removeprefix("/git/trees/"))
@@ -219,7 +235,7 @@ class FakeGitHub(GitHub):
 
     def _tree(self, commit: str) -> dict[str, Any]:
         """List the files before or after the change to the commit just compared."""
-        assert commit in (MERGE_BASE, self.compared)
+        assert commit in (MERGE_BASE, self.compared, *self.trees)
         after = commit != MERGE_BASE
         paths = {path: ("100644", "0" * 40) for path in self.unchanged}
         for number, pull in self.pulls.items():
@@ -233,6 +249,8 @@ class FakeGitHub(GitHub):
                     changed_now = after and status == "modified"
                     mode = item.get("mode", "100644") if after else "100644"
                     paths[path] = (mode, ("1" if changed_now else "0") * 40)
+        if commit in self.trees:
+            paths = {p: ("100644", sha) for p, sha in self.trees[commit].items()}
         kinds = {"160000": "commit"}  # A submodule.
         folders = {path.rsplit("/", 1)[0] for path in paths if "/" in path}
         return {

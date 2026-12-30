@@ -250,6 +250,34 @@ def test_something_left_behind_is_an_error(monkeypatch: pytest.MonkeyPatch) -> N
         check.remove_labelled("wellspent.image-check=made-up")
 
 
+def test_only_a_clear_no_means_a_user_cant_read_a_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[tuple[str, ...]] = []
+    answer = ""
+
+    def docker(*arguments: str) -> str:
+        calls.append(arguments)
+        return answer
+
+    image = check.ImageCheck("made-up-image", tmp_path)
+    monkeypatch.setattr(image, "app", lambda: "container-app")
+    monkeypatch.setattr(check, "docker", docker)
+    for answer, expected in (("0", True), ("1", False)):
+        assert image.can_read(33, "/run/secrets/auth_csrf") is expected
+    assert calls[0][:4] == ("exec", "--user", "33", "container-app")
+    for answer in ("", "2", "127", "1\n1"):
+        with pytest.raises(check.CheckFailed, match="Asking who can read"):
+            image.can_read(33, "/run/secrets/auth_csrf")
+
+    def fails(*_: str) -> str:
+        raise check.CheckFailed("docker exec failed: no such container")
+
+    monkeypatch.setattr(check, "docker", fails)
+    with pytest.raises(check.CheckFailed, match="docker exec failed"):
+        image.can_read(33, "/run/secrets/auth_csrf")
+
+
 def test_a_network_range_in_use_is_never_chosen(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -9,7 +9,7 @@ import pytest
 from factory.approved_text import Unclear, feature_of, folders_of
 from factory.github import GitHub, GitHubError
 
-ISSUES = "https://github.com/lucusc/wellspent/issues"
+ISSUES = "https://github.com/lucus-labs/wellspent/issues"
 LINK = f'<a class="issue-link js-issue-link" href="{ISSUES}/53">#53</a>'
 FEATURE = f'<h3 dir="auto">Feature</h3>\n<p dir="auto">{LINK}</p>\n'
 FOLDERS = '<h3 dir="auto">Folders</h3>\n<p dir="auto">scripts</p>\n'
@@ -56,7 +56,7 @@ def test_a_design_names_its_feature_or_says_why_it_has_none(
         '<p dir="auto"><a href="https://example.invalid" rel="nofollow">#53</a></p>',
         f'<p dir="auto"><a href="{ISSUES}/54">#53</a></p>',
         '<p dir="auto"><a href="https://github.com/cli/cli/issues/53">#53</a></p>',
-        '<p dir="auto"><a href="https://github.com/lucusc/wellspent/pull/53">#53</a>',
+        '<p dir="auto"><a href="https://github.com/lucus-labs/wellspent/pull/53">#53</a>',
         '<p dir="auto"><a href="https://github.com/cli/cli/pull/1">cli/cli#1</a></p>',
         f'<p dir="auto">{LINK} and {LINK}</p>',
         f'<p dir="auto">Part of {LINK}</p>',
@@ -227,7 +227,7 @@ def test_github_is_asked_for_the_html_of_issues_only(
         return io.BytesIO(b"{}")
 
     monkeypatch.setattr(urllib.request, "urlopen", answer)
-    github = GitHub("token", "lucusc/wellspent", "https://api.invalid")
+    github = GitHub("token", "lucus-labs/wellspent", "https://api.invalid")
     github.get("/issues/12")
     github.get("/pulls/30")
     assert asked == ["application/vnd.github.full+json", "application/vnd.github+json"]

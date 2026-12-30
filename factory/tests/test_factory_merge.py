@@ -74,7 +74,6 @@ def ci_jobs(*skipped: str) -> list[dict[str, Any]]:
     return [
         {"name": name, "conclusion": "skipped" if name in skipped else "success"}
         for name in POLICY.required_checks
-        if name != "Factory gate"
     ]
 
 
@@ -297,10 +296,6 @@ def change_run(**changes: Any) -> Callable[[Fake], object]:
     return lambda github: github.runs[0].update(changes)
 
 
-def _behind(github: Fake) -> None:
-    github.merge_base = MERGE_BASE
-
-
 def _older_pass(github: Fake) -> None:
     newer = ci_run(9, "pull_request", HEAD, "work") | {"conclusion": "failure"}
     github.runs.insert(0, newer)
@@ -331,12 +326,16 @@ def _job(conclusion: str | None, *, twice: bool = False) -> Callable[[Fake], obj
     return change
 
 
+def test_it_does_not_wait_for_a_branch_behind_main(github: Fake) -> None:
+    github.merge_base = MERGE_BASE
+    assert decide(github, POLICY, RULES, 7, wait=0).merges
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
         (change_pull(draft=True), "draft"),
         (change_pull(base={"ref": "other", "repo": {"full_name": REPO}}), "gate"),
-        (_behind, "needs updating"),
         (_same_commit, "same commit"),
         (_other_pull(HEAD, "x&y"), "same commit"),
         (_other_pull("d" * 40, "work"), "same branch"),
@@ -454,7 +453,7 @@ def test_web_code_without_screens_can_say_nothing_visible_changed(
     ("place", "text"),
     [
         ("title", "Do part of #50"),
-        ("body", UX + "\nSee https://github.com/lucusc/wellspent/issues/50."),
+        ("body", UX + "\nSee https://github.com/lucus-labs/wellspent/issues/50."),
         ("commits", "Work on GH-50"),
     ],
 )
