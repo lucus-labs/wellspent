@@ -49,6 +49,7 @@ case "$*" in
     for name in container-app network-data volume-data; do
       echo "$name $label" >> "$here/things"
     done
+    echo "network-default com.docker.compose.project=$2" >> "$here/things"
     cat secrets/postgres-password > "$here/password"
     cp .env override.json "$here"
     dirname "$PWD" > "$here/folder"

@@ -4,8 +4,8 @@ Build the image first, then name it: python scripts/check_app_image.py wellspent
 
 It sets up a folder as someone who installs a release does, with the published Compose file,
 then starts the image there. It has a project name, ports and networks of its own. Everything
-it creates in Docker has its label, and it removes only what has that label. It never removes
-the image, and never downloads a release.
+it creates in Docker has its label or its project name, and it removes only what has one of
+those. It never removes the image, and never downloads a release.
 """
 
 from __future__ import annotations
@@ -511,6 +511,8 @@ class ImageCheck:
                 "labels": labels,
                 "command": ["sleep", "infinity"],
                 "init": True,
+                # Otherwise, Compose makes it a network of its own.
+                "network_mode": "none",
             }
             self.write(
                 f"installed/{OLD_FILE}", json.dumps({"services": {"old-part": old}})
@@ -898,11 +900,13 @@ def main(arguments: Sequence[str]) -> int:
         # Nothing may interrupt this part, or it would leave things behind.
         for number in (signal.SIGINT, signal.SIGTERM):
             signal.signal(number, signal.SIG_IGN)
-        try:
-            remove_labelled(check.label)
-        except (CheckFailed, subprocess.SubprocessError) as error:
-            print(f"FAIL: cleaning up\n{error}", file=sys.stderr)
-            result = 1
+        # Compose can make something that no file names, so it has only the project's name.
+        for label in (check.label, f"com.docker.compose.project={check.project}"):
+            try:
+                remove_labelled(label)
+            except (CheckFailed, subprocess.SubprocessError) as error:
+                print(f"FAIL: cleaning up\n{error}", file=sys.stderr)
+                result = 1
         shutil.rmtree(folder)
     if result == 0:
         print("The app image works.")
