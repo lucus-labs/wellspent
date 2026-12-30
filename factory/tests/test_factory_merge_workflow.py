@@ -1,4 +1,4 @@
-"""Check that the merge report's workflow can only read, and runs when it should."""
+"""Check the merge report's workflow, and whose comments start it and the recheck."""
 
 from __future__ import annotations
 
