@@ -12,11 +12,12 @@ from typing import Any
 from uuid import UUID
 
 from app.features.pay import read_year
+from engine.pay import Pay
 
 logger = logging.getLogger(__name__)
 
 
-def pay_amount(pay: Any) -> Decimal:
+def pay_amount(pay: Pay) -> Decimal:
     """The amount of one pay. It's the pay before anything comes off."""
     amount: Decimal = pay.full
     return amount

@@ -43,7 +43,7 @@ function why(adult) {
           </p>
           <p v-if="why(adult) && adult.state !== 'estimated'" class="text-muted-foreground">Nothing is counted for this adult.</p>
           <ul v-if="adult.pays.length" class="mt-1 flex flex-col gap-1">
-            <li v-for="pay in adult.pays" :key="pay.payday">
+            <li v-for="(pay, at) in adult.pays" :key="`${at}-${pay.payday}`">
               {{ dayName(pay.payday) }}: <span class="tabular-nums">{{ money(pay.amount) }}</span>, {{ pay.arrived ? 'arrived' : 'not arrived' }}
             </li>
           </ul>

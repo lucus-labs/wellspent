@@ -1,7 +1,8 @@
 import asyncio
 import traceback
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -713,7 +714,8 @@ def test_e5_failed_saves_and_loads_say_nothing_private(
     with pytest.raises(DatabaseError, match="UndefinedTable") as failed:
         routes.whole_month(
             next(iter(query(database_url_in_use, "SELECT id FROM household")))["id"],
-            routes.this_month(),
+            date(2027, 7, 1),
+            date(2027, 7, 1),
         )
     captured = capfd.readouterr()
     output = "".join(response.text for response in responses)
@@ -890,12 +892,56 @@ def test_e3_adults_without_pay_say_why_and_count_nothing(admin, clock):
     assert page["arrived_total"] == "0.00"
 
 
-def test_e3_a_year_without_pay_rules_reads_as_not_entered(admin, clock):
+def test_e3_a_year_with_no_pay_saved_reads_as_not_entered(admin, clock):
     clock(at((2026, 12, 1)))
     alex_and_sam(admin)
     page = month_page(admin, "2025-06")
     assert [a["state"] for a in page["adults"]] == ["not_entered", "not_entered"]
     assert page["arrived_total"] == "0.00"
+
+
+def test_e3_the_no_rules_state_reads_as_not_entered(monkeypatch):
+    adult = SimpleNamespace(
+        role="owner",
+        name=None,
+        result=SimpleNamespace(state="no_rules", estimate=None),
+    )
+    monkeypatch.setattr(
+        pay_month, "read_year", lambda *_, **__: SimpleNamespace(adults=[adult])
+    )
+    page = pay_month.pay_for_month(uuid4(), date(2026, 11, 1), date(2026, 12, 1))
+    assert page["pay_error"] is False and page["arrived_total"] == "0.00"
+    assert page["adults"] == [
+        {"role": "owner", "name": None, "state": "not_entered", "pays": []}
+    ]
+
+
+def alberta(*when):
+    """An Alberta wall-clock time as the instant the API's clock would read."""
+    return datetime(*when, tzinfo=routes.details.ALBERTA).astimezone(UTC)
+
+
+def test_e1_one_clock_reading_is_used_at_midnight_at_the_end_of_the_month(
+    admin, clock, monkeypatch
+):
+    before, after = alberta(2026, 11, 30, 23, 59), alberta(2026, 12, 1, 0, 1)
+    clock(before)
+    readings = iter([before])
+    # The first reading is still November 30; every later one is December 1.
+    monkeypatch.setattr(routes.details, "now", lambda: next(readings, after))
+    page = opened(admin)
+    assert page["month"] == "2026-11" and page["month_over"] is False
+
+
+def test_e1_late_evening_on_the_last_day_is_still_the_month_and_not_over(admin, clock):
+    clock(alberta(2026, 11, 30, 23, 30))
+    alex_and_sam(admin)
+    page = opened(admin)
+    assert page["month"] == "2026-11" and page["month_over"] is False
+    assert admin.get(f"{SPENDING}/2026-12").status_code == 404
+    clock(alberta(2026, 12, 1, 0, 30))
+    assert opened(admin)["month"] == "2026-12"
+    assert month_page(admin, "2026-11")["month_over"] is True
 
 
 def test_e5_a_pay_that_cannot_be_read_is_an_error_not_an_empty_list(
@@ -928,3 +974,42 @@ def test_n1_pay_stays_in_its_household_and_needs_sign_in(
     response = signed_out.get(f"{SPENDING}/2026-11")
     assert response.status_code == 401
     assert "2150" not in response.text and "Alex" not in response.text
+
+
+def test_e3_a_save_still_returns_the_new_total_when_pay_cannot_be_read(
+    admin, clock, monkeypatch, database_url_in_use
+):
+    clock(at((2026, 12, 1)))
+    food = category(opened(admin), "Food")["id"]
+
+    def broken(*_, **__):
+        raise RuntimeError("Alex Example 2150.00")
+
+    monkeypatch.setattr(pay_month, "read_year", broken)
+    page = check_shape(save(admin, food, "321.00", month=f"{SPENDING}/2026-12"))
+    assert page["pay_error"] is True and page["adults"] is None
+    assert category(page, "Food")["total"] == {"amount": "321.00", "description": None}
+    assert [row["amount"] for row in rows(database_url_in_use, "spending_total")] == [
+        321
+    ]
+    page = check_shape(remove(admin, food, month=f"{SPENDING}/2026-12"))
+    assert page["pay_error"] is True
+    assert category(page, "Food")["total"] is None
+
+
+@pytest.mark.parametrize("state", ["disabled", "off"])
+def test_n1_pay_needs_a_current_account_and_sign_in(
+    admin, clock, database_url_in_use, monkeypatch, state
+):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+    client = admin
+    if state == "disabled":
+        query(database_url_in_use, "UPDATE app_user SET active = false")
+    else:
+        monkeypatch.setenv("AUTH_MODE", "disabled")
+        client = new_client(create_app(f"{ORIGIN}{PREFIX}"))
+    response = client.get(f"{SPENDING}/2026-11")
+    assert response.status_code == (503 if state == "off" else 401)
+    assert "2150" not in response.text and "Alex" not in response.text
+    assert "arrived_total" not in response.text

@@ -668,3 +668,50 @@ it('S4 N1: a month answer replaces the pay with that month\'s pay', async () => 
   expect(paySection().text()).toContain('June 5: $100.00, arrived')
   expect(paySection().text()).toContain('June 2027')
 })
+
+it('S4 E3: an adult with no name is called by role, and an estimated adult with no pay in the month says so', async () => {
+  const answer = november()
+  answer.arrived_total = '0.00'
+  answer.adults = [
+    { role: 'owner', name: null, state: 'estimated', pays: [] },
+    { role: 'other_adult', name: 'Sam', state: 'estimated', pays: [] },
+  ]
+  answers[open] = () => json(answer)
+  await show()
+  const text = paySection().text()
+  expect(text).not.toContain('null')
+  expect(text).toContain('The owner: no pay in November 2026.')
+  expect(text).toContain('Sam: no pay in November 2026.')
+  expect(text).toContain('$0.00')
+  expect(text).not.toContain("isn't entered")
+})
+
+it('S4: two pays on one payday are both listed', async () => {
+  const answer = november()
+  answer.arrived_total = '4300.00'
+  answer.adults = [{ role: 'owner', name: 'Alex', state: 'estimated', pays: [
+    { payday: '2026-11-06', arrived: true, amount: '2150.00' },
+    { payday: '2026-11-06', arrived: true, amount: '2150.00' },
+  ] }]
+  answers[open] = () => json(answer)
+  const warn = vi.spyOn(console, 'warn')
+  await show()
+  expect(paySection().text().match(/November 6: \$2,150\.00, arrived/g)).toHaveLength(2)
+  expect(warn).not.toHaveBeenCalled()
+  warn.mockRestore()
+})
+
+it('S3/S4: a save keeps its new total on screen when the answer says pay could not be loaded', async () => {
+  const answer = withFood({ amount: '321.00', description: null })
+  answer.pay_error = true
+  answer.adults = null
+  answer.arrived_total = null
+  answers[putFood] = () => json(answer)
+  await show()
+  await press('Enter Food, July 2027')
+  await wrapper.get(`${FOOD}-amount`).setValue('321.00')
+  await press('Save Food, July 2027')
+  expect(wrapper.get(FOOD).text()).toContain('$321.00')
+  expect(wrapper.text()).not.toContain("This total wasn't saved")
+  expect(paySection().text()).toContain("Pay can't be loaded.")
+})
