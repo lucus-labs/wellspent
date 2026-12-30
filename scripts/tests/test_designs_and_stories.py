@@ -39,11 +39,7 @@ EXAMPLES = dict(
     )
 )
 FEATURE, DESIGN, STORY = (EXAMPLES[kind] for kind in KINDS[1:])
-F1 = "- F1. You can see each place you're signed in and when it was last used, newest first.\n"
-F2 = "- F2. The one you're using now is marked, and has no Sign out button.\n"
-F3_AND_F4 = """- F3. After you sign one out, that device has to sign in again.
-- F4. If signing one out fails, it stays on the list and the page says so.
-"""
+E4 = re.findall(r"(?ms)^- E4\. .*?(?=\n\n)", STORY)[0]
 # The design's second story, which waits for the first.
 SECOND = (
     STORY.replace(
@@ -54,59 +50,31 @@ SECOND = (
         "you can see where you're signed in and when each was last used.",
         "you can sign one of them out.",
     )
-    .replace(F1, "")
-    .replace(F2, F2 + F3_AND_F4)
     .replace("- src/web/src/features/index.js\n", "")
     .replace("### Waits for\n\nNothing", "### Waits for\n\n#14")
 )
-ALONE = """# [Design] Update the packages
 
-### Feature
 
-None: this changes no behavior.
+def stories_of(count: int) -> str:
+    """Return a design with that many stories, none of which waits for another."""
+    before, _, rest = DESIGN.partition("#### 1. ")
+    after = rest[rest.index("### Technical design") :]
+    stories = "".join(
+        f"#### {number}. Story {number}\n\n"
+        f"After this merges, you can do part {number}.\n\n"
+        f"- **Folders:** {AUTH}, {WEB}\n"
+        "- **Waits for:** Nothing\n"
+        "- **Technical design:** A page.\n\n"
+        for number in range(1, count + 1)
+    )
+    return before + stories + after
 
-### What and why
 
-Updates the packages.
-
-### Acceptance criteria
-
-**Functional**
-
-- F1. Every check still passes.
-
-**Non-functional**
-
-None: nothing else changes.
-
-### Technical design
-
-Update the lock file.
-
-### Folders
-
-requirements.lock
-
-### Risks
-
-A package could behave differently.
-
-### Tests
-
-The existing ones.
-
-### Checks CI can't do
-
-None.
-
-### How to undo it
-
-Revert it.
-
-### UX review
-
-None of these
-"""
+def without(draft: str, name: str) -> str:
+    """Return the draft with that part left empty."""
+    return re.sub(
+        rf"(### {re.escape(name)}\n\n).*?(?=\n### )", r"\1", draft, flags=re.DOTALL
+    )
 
 
 def opened(draft: str) -> str:
@@ -179,12 +147,15 @@ def problems_with(kind: str, draft: str) -> str:
 
 
 def approved(design: str) -> Fake:
-    """GitHub with an epic, an approved feature and an approved design under it."""
+    """GitHub with an epic, an approved feature and a design under it.
+
+    The design has no label, because only the feature needs approval.
+    """
     fake = Fake()
     fake.add_draft(11, "epic", EXAMPLES["epic"])
     fake.add_draft(12, "feature", FEATURE, FEATURE_YES)
     fake.events[12][0]["created_at"] = EARLIER
-    fake.add_draft(13, "design", design, DESIGN_YES)
+    fake.add_draft(13, "design", design)
     fake.sub_issues = {11: [fake.issues[12]], 12: [fake.issues[13]], 13: []}
     return fake
 
@@ -227,14 +198,26 @@ def test_headings_match_the_issue_form(kind: str) -> None:
     assert options == ([issues.UX_OPTIONS] if asks_ux else [])
 
 
+def test_the_headings_are_the_new_ones() -> None:
+    assert issues.HEADINGS["feature"] == [
+        "Epic",
+        "Outcome",
+        "What people enter and see",
+        "Not included",
+        "Examples",
+        "Sources",
+    ]
+    assert "Acceptance criteria" not in str(issues.HEADINGS)
+    assert "Tests" not in issues.HEADINGS["design"]
+
+
 def test_a_part_left_empty_in_a_form_counts_as_missing() -> None:
     """GitHub writes "_No response_" for those."""
-    form = ALONE.replace(
-        "### Technical", "### Stories\n\n_No response_\n\n### Technical"
+    empty = FEATURE.replace(
+        "None: the sign-ins are already saved with their start and last-used times.",
+        "_No response_",
     )
-    assert problems_with("design", form) == problems_with("design", ALONE) == ""
-    empty = FEATURE.replace("None\n", "_No response_\n")
-    assert "Open decisions is empty" in problems_with("feature", empty)
+    assert "Sources is empty" in problems_with("feature", empty)
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -253,14 +236,16 @@ def test_a_draft_needs_its_own_kind_of_title(draft: str) -> None:
 @pytest.mark.parametrize(
     ("kind", "old", "new", "problem"),
     [
-        ("feature", "longer use.\n\n### Who", "use. It ends.\n\n### Who", "one sen"),
+        (
+            "feature",
+            "no longer use.\n\n### What",
+            "no longer use. It ends.\n\n### What",
+            "one sen",
+        ),
         ("feature", "#11", "Later", "Epic must be a number"),
-        ("feature", "- F2. ", "- F1. ", "F1 is used twice"),
-        ("feature", "- F2. ", "- ", "Write each criterion like"),
-        ("feature", "**Functional**", "Functional", "Acceptance criteria needs"),
-        ("feature", "Nothing new.", "<!-- hi --> x", "hidden comments"),
-        ("feature", "Nothing new.", "> ### Folders", "Use exactly these"),
-        ("feature", "Nothing new.", "- #### Folders\n\n", "Rename the heading"),
+        ("feature", "Naming devices", "<!-- hi --> x", "hidden comments"),
+        ("feature", "Naming devices", "> ### Folders", "Use exactly these"),
+        ("feature", "Naming devices", "- #### Folders\n\n", "Rename the heading"),
         (
             "design",
             "\n\n### Tech",
@@ -276,13 +261,8 @@ def test_a_draft_needs_its_own_kind_of_title(draft: str) -> None:
             f"\n\n{AUTH}\nwww.example.com\n",
             "one path on its",
         ),
-        (
-            "design",
-            "**Criteria:** F2, F3, F4, N1",
-            "**Criteria:** N1",
-            "needs at least one",
-        ),
         ("design", "#12", "#12 and #15", "Feature must be a number"),
+        ("design", "#12", "None: no feature.", "Feature must be a number"),
         ("design", f"\n\n{AUTH}\n", f"\n\n{AUTH}\n{WEB}\n", "mixes guarded and open"),
         ("design", f"\n\n{AUTH}\n", f"\n\n{AUTH}\nscripts\n", "No story uses `scrip"),
         ("design", f"\n\n{AUTH}\n", "\n\nscripts\n", f"needs `{AUTH}`"),
@@ -293,13 +273,12 @@ def test_a_draft_needs_its_own_kind_of_title(draft: str) -> None:
         ("design", "#### 2. ", "#### 3. ", "numbered in order"),
         ("design", "- **Waits for:** story 1\n", "", "Story 2 needs its outcome"),
         ("design", "for:** story 1", "for:** story 2", "only wait for an earlier"),
-        ("design", "**Criteria:** F2, F3", "**Criteria:** F2, F9", "lists F9"),
-        ("design", "**Criteria:** F2, F3", "**Criteria:** F2", "No story has F3"),
         ("design", "After this merges, you can sign", "Add a table", "must start with"),
         ("design", "### Technical", "#### Folders\n\n### Technical", "Rename the head"),
         ("story", "After this merges, you can", "Someone can", "must start with"),
         ("story", "#13, story 1", "#13", "which story this is"),
-        ("story", "Nothing\n", "The first one\n", "Waits for must be"),
+        ("story", "#13, story 1", "#13, part of story 1", "which story this is"),
+        ("story", "### Waits for\n\nNothing", "### Waits for\n\nThe first", "must be"),
         ("story", f"- {AUTH}", "- factory", "Tier 3"),
         ("story", "Navigation\n", "None of these, Navigation\n", "goes on its own"),
         ("story", "Navigation\n", "Colours\n", "UX review must be"),
@@ -310,50 +289,34 @@ def test_broken_rules_are_named(kind: str, old: str, new: str, problem: str) -> 
     assert problem in problems_with(kind, EXAMPLES[kind].replace(old, new))
 
 
-def test_an_empty_list_of_functional_criteria_is_refused() -> None:
-    draft = re.sub(r"(?m)^- F\d+\. .*$", "", FEATURE)
-    assert "The Functional list is empty" in problems_with("feature", draft)
+@pytest.mark.parametrize("count", [1, 2, 3, 6, 9])
+def test_a_design_can_have_any_number_of_stories(count: int) -> None:
+    assert problems_with("design", stories_of(count)) == ""
 
 
-def test_a_story_needs_both_kinds_of_criteria_or_a_reason() -> None:
-    start, rest = STORY.split("**Non-functional**\n\n")
-    after = rest[rest.index("### Technical design") :]
-    for text, passes in (
-        ("", False),
-        ("None\n\n", False),
-        ("None: this only changes wording.\n\n", True),
-        ("None: this only changes wording.\n\n- N9. It's fast.\n\n", False),
-        ("None: this only changes wording.\nN9. It's fast.\n\n", False),
-        ("None: this only changes the wording\n(F3) asks for.\n\n", True),
-        ("None: this only changes the wording\nF3. asks for.\n\n", False),
-        ("- N9. It's fast.\n  N8. It's small.\n\n", False),
-    ):
-        problems = problems_with("story", f"{start}**Non-functional**\n\n{text}{after}")
-        assert (problems == "") == passes, text
-    assert "Acceptance criteria" in problems_with("story", start + after)
+def test_a_design_needs_a_story() -> None:
+    assert "at least one story" in problems_with("design", stories_of(0))
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "N9 It's fast.",
-        "N9 - It's fast.",
-        "  N9 It's fast.",
-        "- N9 It's fast.",
-        "**N9** It's fast.",
-        "_N9_ It's fast.",
-        "(N9) It's fast.",
-        "> N9 It's fast.",
-        "> 1. N9 It's fast.",
-        "| N9 | It's fast. |",
-    ],
-)
-def test_a_criterion_cant_hide_under_none(line: str) -> None:
-    start, rest = STORY.split("**Non-functional**\n\n")
-    after = rest[rest.index("### Technical design") :]
-    reason = f"None: this only changes wording.\n{line}\n\n"
-    draft = f"{start}**Non-functional**\n\n{reason}{after}"
-    assert "Write each criterion like" in problems_with("story", draft)
+def test_a_story_number_can_go_past_four() -> None:
+    draft = STORY.replace("#13, story 1", "#13, story 6")
+    assert issues.story_ref(issues.read_draft("story", draft)[1]) == (13, 6)
+
+
+def test_the_first_story_is_not_checked_for_being_thin() -> None:
+    assert "skeleton" not in problems_with("design", DESIGN).lower()
+
+
+def test_only_one_story_can_just_prepare_and_only_for_a_later_one() -> None:
+    first = DESIGN.replace(
+        "After this merges, you can see", "This only prepares for story 2: see"
+    )
+    assert problems_with("design", first) == ""
+    both = first.replace(
+        "After this merges, you can sign", "This only prepares for story 1: sign"
+    )
+    assert "Only one story" in problems_with("design", both)
+    assert "Story 2 must prepare for a later" in problems_with("design", both)
 
 
 @pytest.mark.parametrize(
@@ -385,43 +348,80 @@ def test_a_story_must_leave_something_to_try(
     assert problems_with("story", prepares) == ""
 
 
-def test_only_one_story_can_just_prepare_and_only_for_a_later_one() -> None:
-    first = DESIGN.replace(
-        "After this merges, you can see", "This only prepares for story 2: see"
+# The parts of a feature and a story
+
+
+def test_a_feature_has_two_or_three_examples() -> None:
+    items = re.findall(r"(?m)^- .*\n(?:  .*\n)*", FEATURE.split("### Examples")[1])
+    assert len(items) == 3
+    before, after = FEATURE.split("### Examples\n\n")
+    rest = after[after.index("### Sources") :]
+    for count, passes in ((1, False), (2, True), (3, True), (4, False)):
+        draft = f"{before}### Examples\n\n{''.join(items * 2)[:0]}"
+        draft += "".join((items * 2)[:count]) + f"\n{rest}"
+        found = problems_with("feature", draft)
+        assert (found == "") == passes, count
+        assert ("two or three" in found) == (not passes)
+    prose = f"{before}### Examples\n\nSam signs one out.\n\n{rest}"
+    assert "two or three" in problems_with("feature", prose)
+
+
+def test_a_feature_may_say_it_has_no_sources() -> None:
+    assert "None:" in FEATURE.split("### Sources")[1]
+    assert problems_with("feature", FEATURE) == ""
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Outcome", "Examples", "Not included", "Sources and reference"]
+    + ["Check", "When to stop"],
+)
+def test_a_story_is_not_ready_without_each_part(name: str) -> None:
+    assert f"{name} is empty." in problems_with("story", without(STORY, name))
+
+
+def test_a_story_check_needs_a_command_in_backticks() -> None:
+    draft = STORY.replace("`./scripts/build.sh`", "the build")
+    assert "Check must give the command" in problems_with("story", draft)
+
+
+def test_a_story_has_at_most_five_examples() -> None:
+    extra = (
+        "\n- E5. Given Sam is signed out, when Sam opens Sign-ins, then Sam signs in."
     )
-    assert problems_with("design", first) == ""
-    both = first.replace(
-        "After this merges, you can sign", "This only prepares for story 1: sign"
-    )
-    assert "Only one story" in problems_with("design", both)
-    assert "Story 2 must prepare for a later" in problems_with("design", both)
+    five = STORY.replace(E4, E4 + extra)
+    assert problems_with("story", five) == ""
+    six = five.replace(extra, extra + extra.replace("E5", "E6"))
+    found = problems_with("story", six)
+    assert "Examples has 6. A story has at most 5, so split the story." in found
 
 
-@pytest.mark.parametrize("count", range(6))
-def test_a_design_with_a_feature_has_two_to_four_stories(count: int) -> None:
-    before, _, rest = DESIGN.partition("#### 1. ")
-    after = rest[rest.index("### Technical design") :]
-    stories = "".join(
-        f"#### {number}. Story\n\nAfter this merges, you can do part {number}.\n\n"
-        "- **Criteria:** F1, F2, F3, F4, N1, N2, N3\n"
-        f"- **Folders:** {AUTH}, {WEB}\n"
-        "- **Waits for:** Nothing\n"
-        "- **Technical design:** A page.\n\n"
-        for number in range(1, count + 1)
-    )
-    found = problems_with("design", before + stories + after)
-    assert (found == "") == (count in (2, 3, 4))
-    assert ("two to four stories" in found) == (count not in (2, 3, 4))
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        ("- E1. Given", "- E1 Given", "Write example 1"),
+        ("- E1. Given", "- F1. Given", "Write example 1"),
+        ("- E2. Given", "- E3. Given", "Write example 2"),
+        ("- E1. Given", "- Given", "Write example 1"),
+        ("Given Sam is signed in", "Sam is signed in", "E1 needs Given, when"),
+        ("then both are listed", "both are listed", "E1 needs Given, when"),
+        ("when Sam opens Sign-ins, then both", "then both", "E1 needs Given, when"),
+        ("then this device", "THEN this device", ""),
+        ("Given Sam is using", "GIVEN Sam is using", ""),
+        ("### Examples\n\n", "### Examples\n\nSome words.\n\n", "Write each example"),
+    ],
+)
+def test_story_examples_are_given_when_then(old: str, new: str, problem: str) -> None:
+    assert old in STORY
+    found = problems_with("story", STORY.replace(old, new))
+    assert (problem in found) if problem else found == ""
 
 
-def test_a_design_without_a_feature_has_criteria_but_no_stories() -> None:
-    stories = DESIGN[DESIGN.index("### Stories") : DESIGN.index("### Technical design")]
-    draft = ALONE.replace("### Technical", f"{stories}### Technical")
-    assert "has no stories" in problems_with("design", draft)
-    draft = ALONE.replace("requirements.lock", "docs")
-    assert "needs no design" in problems_with("design", draft)
-    draft = ALONE.replace("- F1. Every check still passes.", "It works.")
-    assert "Write each criterion like" in problems_with("design", draft)
+def test_a_story_cant_use_the_old_criteria() -> None:
+    draft = STORY.replace("### Examples", "### Acceptance criteria")
+    assert "Use exactly these ### headings" in problems_with("story", draft)
+    draft = STORY.replace("- E1. ", "- F1. ")
+    assert "Write example 1" in problems_with("story", draft)
 
 
 # Filing
@@ -440,7 +440,7 @@ def test_nothing_is_sent_without_apply(github: Fake, open_github: Fake) -> None:
 
 
 def test_filing_each_kind() -> None:
-    """File all four, in order, with the owner approving two of them in between."""
+    """File all four, in order. The owner approves only the feature."""
     github = Fake()
     github.add_issue(10)
     for number, kind in enumerate(KINDS, 11):
@@ -452,23 +452,29 @@ def test_filing_each_kind() -> None:
         assert filed["title"].startswith(f"[{kind.capitalize()}] ") and filed["locked"]
         if number > 11:
             assert github.sub_issues[number - 1] == [filed]
-        if kind in ("feature", "design"):
+        if kind == "feature":
             assert github.labels(number) == {"factory:needs-owner"}
-            label = {"feature": FEATURE_YES, "design": DESIGN_YES}[kind]
-            filed["labels"].append({"name": label})
-            at = EARLIER if kind == "feature" else LATER
-            github.events[number] = [github.event("labeled", at, label=label)]
-    assert github.labels(11) == set()
+            filed["labels"].append({"name": FEATURE_YES})
+            github.events[number] = [github.event("labeled", EARLIER, FEATURE_YES)]
+    assert github.labels(11) == github.labels(13) == set()
     assert github.labels(14) == {"factory:guarded"}
     design = github.shown(github.issues[13])
     assert (feature_of(design), folders_of(design)) == (12, [AUTH])
 
 
-def test_a_design_without_a_feature_is_filed_on_its_own() -> None:
+def test_a_design_needs_no_approval_of_its_own(github: Fake) -> None:
+    assert github.labels(13) == set()
+    session(github).file_draft("story", STORY)
+    assert github.sub_issues[13] == [github.issues[14]]
+
+
+def test_a_design_with_no_feature_is_refused() -> None:
+    draft = DESIGN.replace("#12", "None: this changes no behavior.")
+    assert "Feature must be a number" in problems_with("design", draft)
     github = Fake()
-    session(github).file_draft("design", ALONE)
-    assert github.issues[1]["locked"] and github.sub_issues == {}
-    assert github.labels(1) == {"factory:needs-owner"}
+    with pytest.raises(issues.Stop, match="Feature must be a number"):
+        session(github).file_draft("design", draft)
+    assert github.changes == []
 
 
 def test_filing_the_next_story_links_it_and_isnt_repeated(github: Fake) -> None:
@@ -508,33 +514,21 @@ def test_a_design_can_be_finished_after_filing_it_stopped(github: Fake) -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "old", "new", "problem"),
+    ("old", "new", "problem"),
     [
-        ("design", F2, "- F2. The one you're using is marked.\n", "rewords F2"),
-        ("design", F2, "", "leaves out F2 from the feature"),
-        ("design", F2, f"{F2}- F5. You can name them.\n", "This adds F5"),
-        ("story", F2, "- F2. The one you're using is marked.\n", "rewords F2"),
-        ("story", F2, "", "leaves out F2 from the design"),
-        ("story", F2, f"{F2}- F5. You can name them.\n", "doesn't give F5"),
-        ("story", F2, F2 + F3_AND_F4, "doesn't give F3 to story 1"),
-        ("story", "# [Story] See", "# [Story] Look", "calls this story `See"),
-        ("story", "you can see where", "you can find where", "outcome for this is"),
-        ("story", f"- {WEB}", f"- {WEB}\n- docs", "doesn't give `docs`"),
-        ("story", "Nothing\n", "#99\n", "can only name other stories of its design"),
-        ("story", "story 1", "story 3", "has no story 3"),
-        ("story", "#13, story", "#13, part of story", "not part of it"),
+        ("# [Story] See", "# [Story] Look", "calls this story `See"),
+        ("you can see where", "you can find where", "outcome for this is"),
+        (f"- {WEB}", f"- {WEB}\n- docs", "doesn't give `docs`"),
+        ("### Waits for\n\nNothing", "### Waits for\n\n#99", "can only name other"),
+        ("story 1", "story 3", "has no story 3"),
     ],
 )
-def test_nothing_that_differs_from_its_parent_is_filed(
-    github: Fake, kind: str, old: str, new: str, problem: str
+def test_a_story_that_differs_from_its_design_is_refused(
+    github: Fake, old: str, new: str, problem: str
 ) -> None:
-    assert old in EXAMPLES[kind]
-    draft = EXAMPLES[kind].replace(old, new)
-    # Give every criterion to both stories, so the only thing wrong is the difference.
-    listed = issues.criteria_in(issues.read_draft(kind, draft)[1])[0]
-    draft = re.sub(r"(\*\*Criteria:\*\*) .+", rf"\1 {', '.join(listed)}", draft)
+    assert old in STORY
     with pytest.raises(issues.Stop, match=re.escape(problem)):
-        session(github).file_draft(kind, draft)
+        session(github).file_draft("story", STORY.replace(old, new))
     assert github.changes == []
 
 
@@ -548,76 +542,16 @@ def test_a_story_waits_for_what_the_design_says(github: Fake) -> None:
     assert github.changes == []
 
 
-def test_a_story_can_be_split_but_not_filed_twice(
-    github: Fake, capsys: pytest.CaptureFixture[str]
-) -> None:
-    part = STORY.replace("#13, story 1", "#13, part of story 1").replace(F1, "")
-    session(github).file_draft("story", part.replace("] See", "] Mark"))
-    assert "Story 1 still needs another part for F1." in capsys.readouterr().out
+def test_a_story_cant_be_filed_twice(github: Fake) -> None:
+    github.add_story(14)
     with pytest.raises(issues.Stop, match="Story 1 is already filed as #14"):
-        session(github).file_draft("story", STORY)
-    with pytest.raises(issues.Stop, match="already have every criterion"):
-        session(github).file_draft("story", part.replace("] See", "] Mark again"))
-    rest = part.replace(F2, F1).replace("Nothing\n", "#14\n")
-    session(github).file_draft("story", rest.replace("] See", "] List"))
-    assert "still needs" not in capsys.readouterr().out
-    assert [item["number"] for item in github.sub_issues[13]] == [14, 15]
-
-
-def test_a_story_waits_for_every_part_of_an_earlier_one(github: Fake) -> None:
-    done = {"state": "closed", "state_reason": "completed"}
-    part = STORY.replace("#13, story 1", "#13, part of story 1")
-    github.add_story(14, draft=part.replace(F1, ""), **done)
-    with pytest.raises(issues.Stop, match="Story 1 still needs another part for F1"):
-        session(github).file_draft("story", SECOND)
-    github.add_story(15, draft=part.replace(F2, ""))
-    with pytest.raises(issues.Stop, match="must also wait for #15, part of story 1"):
-        session(github).file_draft("story", SECOND)
+        session(github).file_draft("story", STORY.replace("] See", "] Again"))
     assert github.changes == []
-    session(github).file_draft("story", SECOND.replace("#14", "#14, #15"))
-    assert [item["number"] for item in github.blocked_by[16]] == [14, 15]
 
 
-def test_a_part_can_take_the_last_criterion_with_one_already_covered(
-    github: Fake,
-) -> None:
-    part = STORY.replace("#13, story 1", "#13, part of story 1")
-    n2 = "- N2. You can do all of this with only a keyboard.\n"
-    assert n2 in part
-    session(github).file_draft("story", part.replace(n2, ""))
-    session(github).file_draft("story", part.replace(F1, "").replace("] See", "] Use"))
-    waits = SECOND.replace("#14", "#14, #15")
-    github.issues[14] |= {"state": "closed", "state_reason": "completed"}
-    session(github).file_draft("story", waits)
-    assert [item["number"] for item in github.blocked_by[16]] == [14, 15]
-
-
-def test_a_story_with_one_functional_criterion_can_be_split(github: Fake) -> None:
-    for number in (12, 13):
-        issue = github.issues[number]
-        body = issue["body"].replace(F2, "")
-        issue["body"] = body.replace("F1, F2", "F1").replace("F2, F3", "F3")
-    part = STORY.replace("#13, story 1", "#13, part of story 1").replace(F2, "")
-    first = re.sub(r"(?m)^- N\d+\. .*\n(  .*\n)*", "", part)
-    first = first.replace(
-        "**Non-functional**\n", "**Non-functional**\n\nNone: later.\n"
-    )
-    session(github).file_draft("story", first)
-    session(github).file_draft("story", part.replace("] See", "] Use"))
-    # Filing the first part again changes nothing.
-    changes = list(github.changes)
-    session(github).file_draft("story", first)
-    assert github.changes == changes
-    assert [item["number"] for item in github.sub_issues[13]] == [14, 15]
-
-
-def test_a_criterion_added_after_a_story_finished_needs_a_later_one(
-    github: Fake,
-) -> None:
-    done = {"state": "closed", "state_reason": "completed"}
-    github.add_story(14, draft=STORY.replace(F2, ""), **done)
-    with pytest.raises(issues.Stop, match="must give it to a later story"):
-        session(github).file_draft("story", SECOND)
+def test_a_story_that_was_dropped_can_be_filed_again(github: Fake) -> None:
+    github.add_story(14, state="closed", state_reason="not_planned")
+    session(github).file_draft("story", STORY)
 
 
 def test_a_third_unfinished_story_is_refused(github: Fake) -> None:
@@ -637,7 +571,6 @@ THREE_STORIES = DESIGN.replace(
 
 After this merges, you can see when each sign-in ends.
 
-- **Criteria:** F1, N1
 - **Folders:** src/web/src/features/sign_ins
 - **Waits for:** story 1
 - **Technical design:** Each row shows the end time.
@@ -648,55 +581,66 @@ After this merges, you can see when each sign-in ends.
 )
 
 
-@pytest.mark.parametrize(
-    ("kind", "parent", "draft"), [("design", 12, THREE_STORIES), ("story", 13, STORY)]
-)
-@pytest.mark.parametrize(
-    "lapse", ["unlabelled", "edited", "renamed", "someone else", "closed"]
-)
-def test_the_parents_approval_must_stand(
-    github: Fake, kind: str, parent: int, draft: str, lapse: str
-) -> None:
-    if lapse == "unlabelled":
-        github.issues[parent]["labels"] = []
-    elif lapse == "edited":
-        github.edited[parent] = LATER
-    elif lapse == "renamed":
-        github.events[parent].append(github.event("renamed", LATER))
-    elif lapse == "someone else":
-        github.issues[parent]["user"] = user("someone")
+def lapse(github: Fake, number: int, how: str) -> None:
+    if how == "unlabelled":
+        github.issues[number]["labels"] = []
+    elif how == "edited":
+        github.edited[number] = LATER
+    elif how == "renamed":
+        github.events[number].append(github.event("renamed", LATER))
+    elif how == "someone else":
+        github.issues[number]["user"] = user("someone")
+    elif how == "unlinked":
+        github.sub_issues[12] = []
     else:
-        github.issues[parent]["state"] = "closed"
-    with pytest.raises(issues.Stop, match=f"#{parent}"):
-        session(github).file_draft(kind, draft)
+        github.issues[number]["state"] = "closed"
+
+
+FEATURE_LAPSES = ["unlabelled", "edited", "renamed", "someone else", "closed"]
+
+
+@pytest.mark.parametrize("how", FEATURE_LAPSES)
+def test_a_design_needs_its_features_approval_to_stand(github: Fake, how: str) -> None:
+    github.issues[13]["state"] = "closed"
+    lapse(github, 12, how)
+    with pytest.raises(issues.Stop, match="#12"):
+        session(github).file_draft("design", THREE_STORIES.replace("] S", "] Then s"))
+    assert github.changes == []
+
+
+@pytest.mark.parametrize(
+    ("number", "how"),
+    [(12, how) for how in FEATURE_LAPSES]
+    + [(13, "someone else"), (13, "closed"), (13, "unlinked")],
+)
+def test_a_story_needs_its_feature_and_design_to_stand(
+    github: Fake, number: int, how: str
+) -> None:
+    lapse(github, number, how)
+    with pytest.raises(issues.Stop, match=f"#{number}|#13"):
+        session(github).file_draft("story", STORY)
+    assert github.changes == []
+
+
+def test_a_design_that_isnt_the_owners_or_isnt_linked_is_refused(
+    github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.issues[13]["user"] = user("stranger")
+    with pytest.raises(issues.Stop, match="Design #13 wasn't filed from @lucusc"):
+        session(github).file_draft("story", STORY)
+    github.issues[13]["user"] = user(OWNER)
+    github.sub_issues[12] = []
+    with pytest.raises(issues.Stop, match="isn't a sub-issue of it"):
+        session(github).file_draft("story", STORY)
     assert github.changes == []
 
 
 def test_a_larger_design_is_filed_once_its_feature_is_approved(github: Fake) -> None:
     github.issues[13]["state"] = "closed"
-    session(github).file_draft("design", THREE_STORIES.replace("] Sign", "] Then sign"))
-    assert github.issues[14] in github.sub_issues[12]
-
-
-def test_a_small_features_design_doesnt_wait_for_approval(github: Fake) -> None:
-    draft = DESIGN.replace("] Sign", "] Then sign")
-    github.issues[13]["state"] = "closed"
-    feature = github.issues[12]
-    feature["labels"] = []
-    decided = feature["body"]
-    feature["body"] = decided.removesuffix("None") + "Show where each device is?"
-    with pytest.raises(issues.Stop, match="Only a small feature's design"):
-        session(github).file_draft("design", draft)
-    feature["body"] = decided
-    with pytest.raises(issues.Stop, match="Only a small feature's design"):
-        session(github).file_draft("design", THREE_STORIES)
-    assert github.changes == []
-
+    draft = stories_of(6).replace("] Sign", "] Then sign")
     session(github).file_draft("design", draft)
-    assert github.labels(14) == {"factory:needs-owner"}
     assert github.issues[14] in github.sub_issues[12]
-    with pytest.raises(issues.Stop, match="#14 doesn't have"):
-        session(github).file_draft("story", STORY.replace("#13", "#14"))
+    assert github.labels(14) == set()
 
 
 @pytest.mark.parametrize("found_by", ["text", "link"])
@@ -734,16 +678,6 @@ def test_a_design_goes_under_an_open_feature_the_owner_filed(
     github.issues[12] |= changes
     with pytest.raises(issues.Stop, match="#12 isn't an open feature"):
         session(github).file_draft("design", DESIGN)
-    assert github.changes == []
-
-
-def test_a_story_needs_its_feature_approved_first(github: Fake) -> None:
-    github.events[12][0]["created_at"] = LATER
-    with pytest.raises(issues.Stop, match="#12 wasn't approved before design #13"):
-        session(github).file_draft("story", STORY)
-    github.issues[12]["labels"] = []
-    with pytest.raises(issues.Stop, match="Feature #12 doesn't have"):
-        session(github).file_draft("story", STORY)
     assert github.changes == []
 
 
@@ -789,16 +723,6 @@ def test_nothing_is_filed_from_another_account(github: Fake) -> None:
     assert github.changes == []
 
 
-def test_a_design_cant_skip_a_criterion_its_feature_wrote_badly(github: Fake) -> None:
-    feature = github.issues[12]
-    feature["body"] = feature["body"].replace("- F2. ", "- F2: ")
-    with pytest.raises(issues.Stop, match="In the feature: Write each criterion"):
-        session(github).file_draft("design", DESIGN)
-    with pytest.raises(issues.Stop, match="In the feature: Write each criterion"):
-        session(github).file_draft("story", STORY)
-    assert github.changes == []
-
-
 def test_filing_stops_when_github_saved_something_else(github: Fake) -> None:
     title, body = issues.read_draft("story", STORY)
     github.add_issue(14, title=title, body=body, user=user("someone"))
@@ -834,6 +758,11 @@ def test_only_known_labels_that_exist_can_be_added(github: Fake) -> None:
     assert github.changes == []
 
 
+def test_ask_is_only_for_stories() -> None:
+    with pytest.raises(SystemExit):
+        issues.read_arguments(["file", "design", "draft.md", "--ask"])
+
+
 # Labels
 
 
@@ -845,6 +774,7 @@ def test_ready_is_added_when_nothing_is_in_the_way(open_github: Fake) -> None:
     session(open_github).sync()
     assert open_github.labels(15) == {"factory:ready"}
     assert open_github.labels(14) == set()
+    assert open_github.labels(13) == set()
 
 
 @pytest.mark.parametrize(
@@ -916,12 +846,10 @@ def test_a_partly_filed_story_isnt_ready(
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        # The first story turned out to have two results, and only one was built.
-        ("split", "Story 1 still needs another part for F2"),
         # The design now has an order that the filed story doesn't follow.
         ("order", "The design says this waits for story 1"),
-        # The feature was approved again, but its design still has the old words.
-        ("feature", "This rewords F2"),
+        # The design now words the outcome differently.
+        ("outcome", "The design's outcome for this is"),
     ],
 )
 def test_ready_comes_off_when_earlier_work_changed(
@@ -933,16 +861,12 @@ def test_ready_comes_off_when_earlier_work_changed(
     open_github.blocked_by[15] = [first]
     session(open_github).sync()
     assert open_github.changes == []
-    if change == "split":
-        first["body"] = (
-            first["body"].replace(", story 1", ", part of story 1").replace(F2, "")
-        )
-    elif change == "order":
+    if change == "order":
         second["body"] = second["body"].replace("#14", "Nothing")
         open_github.blocked_by[15] = []
     else:
-        feature = open_github.issues[12]
-        feature["body"] = feature["body"].replace("is marked", "is highlighted")
+        design = open_github.issues[13]
+        design["body"] = design["body"].replace("you can sign one", "you can end one")
     session(open_github).sync()
     assert reason in capsys.readouterr().out
     assert open_github.changes == ["DELETE /issues/15/labels/factory:ready"]
@@ -962,23 +886,6 @@ def test_a_list_can_hold_only_code() -> None:
     assert f"- `{AUTH}`" in draft and problems_with("design", draft) == ""
     draft = STORY.replace(f"- {AUTH}\n", f"- `{AUTH}`\n")
     assert f"- `{AUTH}`" in draft and problems_with("story", draft) == ""
-
-
-@pytest.mark.parametrize(
-    "line",
-    ["> F5. New.", "  - [ ] F5. New.", "  - [x] F5. New.", "**F5**. New.", "F5) New."],
-)
-def test_a_criterion_cant_hide_in_another(line: str) -> None:
-    last = re.findall(r"(?m)^- F\d+\. .*$", FEATURE)[-1]
-    draft = FEATURE.replace(last, f"{last}\n{line}")
-    assert "Write each criterion like" in problems_with("feature", draft)
-
-
-def test_a_criterion_can_mention_another_on_its_second_line() -> None:
-    draft = FEATURE.replace(
-        "If signing one out fails,", "If signing one out fails\n  (F3),"
-    )
-    assert "(F3)" in draft and problems_with("feature", draft) == ""
 
 
 def test_a_renamed_story_still_counts(
@@ -1009,38 +916,29 @@ def test_a_story_renamed_with_its_design_isnt_filed_twice(
     assert "POST /issues" not in github.changes
 
 
-@pytest.mark.parametrize(("kind", "number"), [("feature", 12), ("design", 13)])
 @pytest.mark.parametrize("renamed", [False, True])
-def test_previews_show_whether_an_approved_issue_was_changed(
-    github: Fake,
-    capsys: pytest.CaptureFixture[str],
-    kind: str,
-    number: int,
-    renamed: bool,
+def test_previews_show_whether_an_approved_feature_was_changed(
+    github: Fake, capsys: pytest.CaptureFixture[str], renamed: bool
 ) -> None:
-    draft = EXAMPLES[kind].replace("sign-ins", "sign-ins, listed together,", 1)
+    draft = FEATURE.replace("sign-ins", "sign-ins, listed together,", 1)
     if renamed:
         draft = draft.replace("] Sign out", "] Forget", 1)
-    title, body = issues.read_draft(kind, draft)
-    assert body != github.issues[number]["body"]
-    assert (title != github.issues[number]["title"]) == renamed
+    title, body = issues.read_draft("feature", draft)
+    assert body != github.issues[12]["body"]
+    assert (title != github.issues[12]["title"]) == renamed
 
     preview = session(github, apply=False)
-    if renamed and kind == "feature":
-        preview.file_draft(kind, draft)
+    if renamed:
+        preview.file_draft("feature", draft)
         assert f"Preview: file {title!r}\n" in capsys.readouterr().out
     else:
-        with pytest.raises(issues.Stop) as stopped:
-            preview.file_draft(kind, draft)
-        problem = "#13 has this title but different text."
-        if renamed:
-            problem = "Fix these first:\n- Feature #12 already has an open design, #13."
-        assert str(stopped.value) == problem.replace("#13 has", f"#{number} has")
+        with pytest.raises(issues.Stop, match="#12 has this title but different text"):
+            preview.file_draft("feature", draft)
 
-    github.issues[number] |= {"title": title, "body": body}
-    preview.file_draft(kind, draft)
+    github.issues[12] |= {"title": title, "body": body}
+    preview.file_draft("feature", draft)
     shown = capsys.readouterr().out
-    assert shown == f"Preview: #{number}: add factory:needs-owner\n"
+    assert shown == "Preview: #12: add factory:needs-owner\n"
     assert github.changes == []
 
 
@@ -1078,24 +976,16 @@ def test_an_html_heading_in_code_is_only_text() -> None:
     assert problems_with("design", draft) == ""
 
 
-def test_ready_comes_off_when_the_approved_design_changed(open_github: Fake) -> None:
-    add_open_story(open_github, 14, "factory:ready")
-    for number in (12, 13):
-        issue = open_github.issues[number]
-        issue["body"] = issue["body"].replace("newest first", "oldest first")
-    session(open_github).sync(remove_only=True)
-    assert open_github.changes == ["DELETE /issues/14/labels/factory:ready"]
-
-
 def test_ready_waits_until_the_factory_guide_allows_it(open_github: Fake) -> None:
     add_open_story(open_github, 14)
     session(open_github, guide="No exception yet.").sync()
     assert open_github.changes == []
 
 
-@pytest.mark.parametrize("number", [12, 13])
 @pytest.mark.parametrize(
-    "change", ["unlabelled", "edited", "renamed", "closed", "reopened"]
+    ("number", "change"),
+    [(12, change) for change in ("unlabelled", "edited", "renamed", "closed")]
+    + [(12, "reopened"), (13, "closed"), (13, "someone else"), (13, "unlinked")],
 )
 @pytest.mark.parametrize("remove_only", [False, True])
 def test_ready_comes_off_when_an_approval_lapses(
@@ -1108,14 +998,10 @@ def test_ready_comes_off_when_an_approval_lapses(
     github.add_pull(17, [], body=f"Fixes {REPO}#16")
     session(github).sync()
     assert github.changes == []
-    if change == "unlabelled":
-        github.issues[number]["labels"] = []
-    elif change == "edited":
-        github.edited[number] = LATER
-    else:
+    if change == "reopened":
         github.events[number].append(github.event(change, LATER))
-    if change == "closed":
-        github.issues[number]["state"] = "closed"
+    else:
+        lapse(github, number, change)
     session(github).sync(remove_only=remove_only)
     assert "factory:ready" not in github.labels(14)
     assert "factory:ready" in github.labels(15) & github.labels(16)
@@ -1132,38 +1018,42 @@ def test_sync_covers_stories_without_a_design_but_no_other_issues(
     assert open_github.changes == ["DELETE /issues/14/labels/factory:ready"]
 
 
-def test_sync_shows_which_issues_wait_for_the_owner(
+def test_sync_shows_which_features_wait_for_the_owner(
     open_github: Fake, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    open_github.issues[12]["labels"].append({"name": "factory:needs-owner"})
-    open_github.edited[13] = LATER
     session(open_github).sync()
-    assert open_github.labels(12) == {FEATURE_YES}
-    assert open_github.labels(13) == {DESIGN_YES, "factory:needs-owner"}
+    assert "#12: approval stands\n" in capsys.readouterr().out
+    open_github.edited[12] = LATER
+    session(open_github).sync()
+    assert open_github.labels(12) == {FEATURE_YES, "factory:needs-owner"}
+    assert open_github.labels(13) == set()
     shown = capsys.readouterr().out
-    assert "#12: approval stands\n" in shown
-    assert "#13: approval doesn't stand. Design #13 was edited after" in shown
+    assert "#12: approval doesn't stand. Feature #12 was edited after" in shown
+    assert "#13" not in shown
 
 
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        ("order", "Feature #12 wasn't approved before design #13."),
         ("link", "Design #13 names feature #12, but isn't a sub-issue of it."),
         ("feature", "Feature #12 was edited after it was approved."),
+        ("stranger", "Design #13 wasn't filed from @lucusc's account."),
     ],
 )
-def test_sync_says_why_a_labelled_design_isnt_approved(
+def test_sync_says_why_a_story_isnt_covered(
     open_github: Fake, capsys: pytest.CaptureFixture[str], change: str, reason: str
 ) -> None:
-    if change == "order":
-        open_github.events[12][0]["created_at"] = LATER
-    elif change == "link":
+    add_open_story(open_github, 14, "factory:ready")
+    if change == "link":
         open_github.sub_issues[12] = []
-    else:
+    elif change == "feature":
         open_github.edited[12] = LATER
+    else:
+        open_github.issues[13]["user"] = user("stranger")
     session(open_github, apply=False).sync()
-    assert f"#13: approval doesn't stand. {reason}" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    reason = reason if change != "stranger" else "It isn't linked to a design"
+    assert f"#14: not ready. {reason}" in out
 
 
 def test_sync_vouches_for_no_approval_it_cant_check(
@@ -1178,15 +1068,13 @@ def test_sync_vouches_for_no_approval_it_cant_check(
     assert "approval" not in capsys.readouterr().out
 
 
-def test_other_approved_designs_dont_get_in_the_way(open_github: Fake) -> None:
+def test_other_designs_dont_get_in_the_way(open_github: Fake) -> None:
     github = open_github
     title, renamed = "See where you're signed in", "See which devices are signed in"
     github.add_draft(21, "feature", FEATURE.replace("] ", "] Then ", 1), FEATURE_YES)
     github.events[21][0]["created_at"] = EARLIER
     other = opened(DESIGN).replace("] ", "] Then ", 1).replace("#12", "#21")
-    github.add_draft(22, "design", other.replace(title, renamed), DESIGN_YES)
-    github.add_draft(23, "design", ALONE, DESIGN_YES)
-    github.add_draft(24, "design", ALONE.replace("] ", "] Then ", 1), DESIGN_YES)
+    github.add_draft(22, "design", other.replace(title, renamed))
     github.sub_issues[11].append(github.issues[21])
     github.sub_issues[21] = [github.issues[22]]
 
@@ -1194,19 +1082,18 @@ def test_other_approved_designs_dont_get_in_the_way(open_github: Fake) -> None:
     session(github).file_draft("story", story)
     story = story.replace(title, renamed).replace("#13,", "#22,")
     session(github).file_draft("story", story)
-    assert github.sub_issues[13] == [github.issues[25]]
-    assert github.sub_issues[22] == [github.issues[26]]
+    assert github.sub_issues[13] == [github.issues[23]]
+    assert github.sub_issues[22] == [github.issues[24]]
 
     session(github).sync()
-    assert github.labels(25) == github.labels(26) == {"factory:ready"}
+    assert github.labels(23) == github.labels(24) == {"factory:ready"}
     assert github.labels(12) == github.labels(21) == {FEATURE_YES}
-    for number in (13, 22, 23, 24):
-        assert github.labels(number) == {DESIGN_YES}
+    assert github.labels(13) == github.labels(22) == set()
 
-    github.edited[22] = LATER
+    github.edited[21] = LATER
     session(github).sync()
-    assert "factory:ready" not in github.labels(26)
-    assert github.labels(25) == {"factory:ready"}
+    assert "factory:ready" not in github.labels(24)
+    assert github.labels(23) == {"factory:ready"}
 
 
 # Waiting
@@ -1232,20 +1119,15 @@ def test_a_feature_needs_one_design_and_only_one(
     github.sub_issues[12] = []
     assert waiting(github, capsys) == "Start: #12, design it.\n"
 
-    # One that names the feature counts, even before it's linked or approved.
-    design["labels"] = []
+    # One that names the feature counts, even before it's linked.
     github.issues[13] = design
-    assert waiting(github, capsys) == "Nothing is waiting.\n"
+    says = "Look: #13. Design #13 names feature #12, but isn't a sub-issue of it."
+    assert waiting(github, capsys).startswith(says)
     design["user"] = user("stranger")
     assert waiting(github, capsys) == "Start: #12, design it.\n"
 
     design["user"] = user(OWNER)
-    another = DESIGN.replace("] ", "] Then ", 1)
-    github.add_draft(20, "design", another, DESIGN_YES)
-    says = "Look: #12. Feature #12 has more than one open design: #13, #20.\n"
-    assert waiting(github, capsys).startswith(says)
-    # Approving both doesn't settle which to build.
-    design["labels"] = [{"name": DESIGN_YES}]
+    github.add_draft(20, "design", DESIGN.replace("] ", "] Then ", 1))
     github.sub_issues[12] = [design, github.issues[20]]
     shown = waiting(github, capsys)
     for number in (12, 13, 20):
@@ -1268,6 +1150,36 @@ def test_a_feature_whose_design_closed_isnt_designed_again(
     assert shown.startswith(says) and shown.count("\n") == 1
     close(github.issues[12], reason)
     assert waiting(github, capsys) == "Nothing is waiting.\n"
+
+
+def test_a_design_needs_no_label_to_have_its_stories_filed(
+    github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert github.labels(13) == set()
+    says = "Start: #13, file story 1 and story 2, then start story 1.\n"
+    assert waiting(github, capsys) == says
+
+
+def test_a_design_with_many_stories_files_two_at_a_time(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = approved(stories_of(6))
+    says = "Start: #13, file story 1 and story 2, then start story 1.\n"
+    assert waiting(github, capsys) == says
+    first, second = github.add_story(14), github.add_story(15)
+    second["body"] = second["body"].replace("story 1", "story 2")
+    close(first)
+    assert waiting(github, capsys) == "Start: #13, file story 3.\n"
+
+
+def test_a_design_that_isnt_the_owners_or_isnt_linked_isnt_started(
+    github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.sub_issues[12] = []
+    assert waiting(github, capsys).startswith("Look: #13. Design #13 names feature")
+    github.sub_issues[12] = [github.issues[13]]
+    github.issues[13]["user"] = user("stranger")
+    assert "#13" not in waiting(github, capsys)
 
 
 def test_a_design_needs_its_stories_filed_as_the_earlier_ones_finish(
@@ -1337,7 +1249,7 @@ def test_a_filed_first_story_starts_once_and_only_if_it_can(
     elif change == "blocked":
         github.blocked_by[14] = [github.issues[12]]
     elif change == "reworded":
-        first["body"] = first["body"].replace("newest first", "oldest first")
+        first["body"] = first["body"].replace("you can see where", "you can find where")
     else:
         waits = "### Waits for\n\n"
         assert waits + "Nothing" in first["body"]
@@ -1374,51 +1286,31 @@ def test_a_story_that_was_dropped_isnt_filed_again_unasked(
     assert waiting(github, capsys) == "Start: #13, file story 2.\n"
 
 
-def test_a_split_story_still_needs_its_other_part(
-    github: Fake, capsys: pytest.CaptureFixture[str]
-) -> None:
-    part = STORY.replace("#13, story 1", "#13, part of story 1").replace(F2, "")
-    story = github.add_story(14, draft=part, assignees=[user(OWNER)])
-    says = "Start: #13, file another part of story 1.\n"
-    assert waiting(github, capsys) == says
-    # Not split, so the design gave it another criterion after it was filed.
-    story["body"] = story["body"].replace("part of story", "story")
-    assert waiting(github, capsys) == "Look: #13. Story 1 was filed without F2.\n"
-
-
-@pytest.mark.parametrize("number", [12, 13])
 @pytest.mark.parametrize("change", ["edited", "renamed", "someone else", "stranger"])
-def test_an_approval_that_doesnt_stand_is_named(
-    github: Fake, capsys: pytest.CaptureFixture[str], number: int, change: str
+def test_a_features_approval_that_doesnt_stand_is_named(
+    github: Fake, capsys: pytest.CaptureFixture[str], change: str
 ) -> None:
-    if number == 12:
-        github.issues.pop(13)
-        github.sub_issues[12] = []
-    label = {12: FEATURE_YES, 13: DESIGN_YES}[number]
+    github.issues.pop(13)
+    github.sub_issues[12] = []
     if change == "edited":
-        github.edited[number] = LATER
+        github.edited[12] = LATER
     elif change == "renamed":
-        github.events[number].append(github.event("renamed", LATER))
+        github.events[12].append(github.event("renamed", LATER))
     elif change == "someone else":
-        github.events[number] = [github.event("labeled", LATER, label, "someone")]
+        github.events[12] = [github.event("labeled", LATER, FEATURE_YES, "someone")]
     else:
-        github.issues[number]["user"] = user("stranger")
+        github.issues[12]["user"] = user("stranger")
     shown = waiting(github, capsys)
-    assert f"Look: #{number}. " in shown and f"Start: #{number}" not in shown
+    assert "Look: #12. " in shown and "Start: #12" not in shown
 
     # Without the label, it's only waiting for the owner.
-    github.issues[number]["labels"] = []
-    assert f"#{number}" not in waiting(github, capsys)
+    github.issues[12]["labels"] = []
+    assert "#12" not in waiting(github, capsys)
 
 
-def test_a_design_needs_its_features_approval_and_criteria_too(
+def test_waiting_names_a_lapsed_feature_approval_for_a_design(
     github: Fake, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    feature = github.issues[12]
-    feature["body"] = feature["body"].replace("newest first", "oldest first")
-    assert "Look: #13. Its stories can't be filed. This rewords F1." in waiting(
-        github, capsys
-    )
     github.edited[12] = LATER
     shown = waiting(github, capsys)
     assert "Look: #13. Feature #12 was edited after it was approved." in shown
@@ -1428,12 +1320,11 @@ def test_a_design_needs_its_features_approval_and_criteria_too(
 def test_one_problem_doesnt_hide_other_work(
     github: Fake, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    github.edited[13] = LATER
+    github.edited[12] = LATER
     github.add_draft(21, "feature", FEATURE.replace("] ", "] Then ", 1), FEATURE_YES)
-    github.add_draft(23, "design", ALONE, DESIGN_YES)
-    first, second = waiting(github, capsys).splitlines()
-    assert first == "Start: #21, design it."
-    assert second.startswith("Look: #13. Design #13 was edited after")
+    lines = waiting(github, capsys).splitlines()
+    assert lines[0] == "Start: #21, design it."
+    assert lines[1].startswith("Look: #12. Feature #12 was edited after")
 
 
 def test_nothing_starts_while_paused(
@@ -1447,7 +1338,7 @@ def test_nothing_starts_while_paused(
 @pytest.mark.parametrize(
     "failing",
     ["labels=factory:paused", "/issues?state=all&per", "/graphql", "/12/sub_issues"]
-    + ["/13/events", "/13/sub_issues", "/pulls"],
+    + ["/12/events", "/13/sub_issues", "/pulls"],
 )
 def test_an_error_never_looks_like_nothing_waiting(
     github: Fake,

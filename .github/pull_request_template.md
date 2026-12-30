@@ -7,9 +7,9 @@
 <!--
 Skip this if AGENTS.md says the change needs neither. For a story, write these below this
 comment, each on its own line:
-- Design: and the approved design's number.
+- Design: and the design's number.
 - Closes and the story's number. Close nothing else.
-For an approved design with no feature, write its Design: line. You can close only that
+For a design with no feature, write its Design: line. You can close only that
 design.
 The gate rejects a pull request that closes a story, design, feature or epic without a
 Design: line.
