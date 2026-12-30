@@ -70,6 +70,6 @@ What to do about a `Look:` line depends on its reason:
 
 ## Check that an item isn't stopped
 
-Run `python3 $issues stopped <number>` (the issue or pull request you're working on) before
+Run `python3 $issues stopped <number>` (the story or issue you're working on, and its pull request if it has one) before
 each step. It prints `#<number> is not stopped.`, or fails with `Stopped: …`. Then stop work
 and post a [stop report](../../guide/stop-report.md). Don't try to get around a stop.

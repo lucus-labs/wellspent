@@ -19,6 +19,5 @@ lines, in plain, short sentences.
 ```
 
 - Say what you know. If you don't know something, say so.
-- Don't push, merge or change labels after a stop.
 - A pull request's stop report goes on the pull request. A story's or feature's goes on
   that issue.

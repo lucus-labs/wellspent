@@ -215,16 +215,18 @@ has the full rules, and you read it only if you change them.
 |---|---|
 | A feature, story or pull request, and everything under it | Adds `factory:stop`, or comments `/factory-stop <why>` |
 | The whole line | Adds `factory:paused` to issue #1, or comments `/factory-stop all` on #1 |
-| Restart either | Comments `/factory-resume` on the same item |
+| Restart either | Comments `/factory-resume` on the same item (for the line, on the issue that carries the label) |
 
-**Agents:** before each step, and before you push, run `python3 $issues stopped <number>` (see
+**Agents:** before each step, and before you push, run `python3 $issues stopped <number>` on your pull request and on its story
+(a pull request's own check doesn't see the story above it; see
 the [skill](../skills/approvals-and-waiting/SKILL.md#check-that-an-item-isnt-stopped)). If it's
 stopped, stop work. Within about 10 minutes, post a [stop report](stop-report.md) on the
 item. Don't resume it yourself.
 
 **Automatic stops.** Trusted code fails **Factory result** with "Automatic stop" when the
 same check fails after 2 fix rounds, a change reaches a higher tier than its feature allows,
-`main` goes red or has a revert, or a reference example doesn't match. Post a stop report
+a revert reaches `main`, or a reference example doesn't match. Everything also waits while
+CI on `main` is red. Post a stop report
 the same way, and ask the owner how to go on.
 
 **Practice stop.** After this merges, the owner stops one real story with `/factory-stop
