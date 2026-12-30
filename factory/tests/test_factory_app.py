@@ -121,6 +121,27 @@ def test_app_only_asks_to_write_checks_here(
     ]
 
 
+def test_merger_app_uses_its_own_key_and_only_asks_to_queue(
+    monkeypatch: pytest.MonkeyPatch, private_key: str
+) -> None:
+    monkeypatch.setenv(app.MERGE_ID_VARIABLE, "777")
+    monkeypatch.setenv(app.MERGE_KEY_VARIABLE, private_key)
+    sent: list[Any] = []
+
+    def request(self: GitHub, method: str, path: str, body: Any = None) -> Any:
+        sent.append((method, path, body))
+        return {"id": 9} if method == "GET" else {"token": "merge-token"}
+
+    monkeypatch.setattr(GitHub, "request", request)
+    app.merger_sign_in(REPO, API)
+    assert sent[1][2]["permissions"] == {
+        "contents": "write",
+        "pull_requests": "write",
+        "issues": "read",
+    }
+    assert app.MERGE_KEY_VARIABLE not in app.os.environ
+
+
 def test_key_is_never_an_argument_or_left_in_the_environment(
     monkeypatch: pytest.MonkeyPatch, app_settings: None, private_key: str
 ) -> None:

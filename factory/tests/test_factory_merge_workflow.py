@@ -16,11 +16,12 @@ TEXT = (WORKFLOWS / "factory-merge.yml").read_text(encoding="utf-8")
 WORKFLOW = yaml.safe_load(TEXT)
 # YAML reads the key "on" as true.
 TRIGGERS: dict[str, Any] = WORKFLOW[True]
-[JOB] = WORKFLOW["jobs"].values()
+JOB = WORKFLOW["jobs"]["report"]
+QUEUE = WORKFLOW["jobs"]["queue"]
 CONDITION = " ".join(JOB["if"].split())
 
 
-def test_it_can_only_read() -> None:
+def test_the_report_can_only_read() -> None:
     assert WORKFLOW["permissions"] == {
         "actions": "read",
         "contents": "read",
@@ -28,12 +29,35 @@ def test_it_can_only_read() -> None:
         "pull-requests": "read",
     }
     assert not {"permissions", "environment", "secrets", "uses"} & JOB.keys()
-    assert "secrets" not in TEXT
-    assert re.findall(r"\$\{\{.*?\}\}", TEXT) == ["${{ github.token }}"]
+    assert not {"permissions", "secrets", "uses"} & QUEUE.keys()
+    report = yaml.safe_dump(JOB)
+    assert "secrets" not in report and "vars." not in report
+    assert list(WORKFLOW["jobs"]) == ["report", "queue"]
+
+
+def test_the_key_is_only_in_the_queue_job_which_needs_merge_mode_and_its_environment() -> (
+    None
+):
+    assert QUEUE["environment"] == "factory-merge"
+    assert QUEUE["needs"] == "report"
+    assert QUEUE["if"] == "needs.report.outputs.mode == 'merge'"
+    assert QUEUE["concurrency"]["group"] != JOB["concurrency"]["group"]
+    assert TEXT.count("secrets.") == 1
+    assert "secrets.FACTORY_MERGE_APP_PRIVATE_KEY" in TEXT
+    [*_, run] = QUEUE["steps"]
+    assert run["run"] == "python -m factory.enqueue"
+    assert set(run["env"]) == {
+        "GITHUB_TOKEN",
+        "FACTORY_MERGE_APP_ID",
+        "FACTORY_MERGE_APP_PRIVATE_KEY",
+    }
+    assert QUEUE["steps"][0]["with"]["ref"] == "main"
+    for forbidden in ("enablePullRequestAutoMerge", "gh pr merge", "auto-merge"):
+        assert forbidden not in TEXT
 
 
 def test_it_runs_only_the_report_from_main() -> None:
-    checkout, python, report = JOB["steps"]
+    checkout, python, report, mode = JOB["steps"]
     assert checkout["uses"].startswith("actions/checkout@")
     assert checkout["with"]["ref"] == "main"
     assert checkout["with"]["persist-credentials"] is False
@@ -42,6 +66,7 @@ def test_it_runs_only_the_report_from_main() -> None:
         assert re.search(r"@[0-9a-f]{40}$", step["uses"])
     assert report["run"] == "python -m factory.merge"
     assert report["env"] == {"GITHUB_TOKEN": "${{ github.token }}"}
+    assert mode["run"] == 'python -m factory.enqueue mode >> "$GITHUB_OUTPUT"'
     assert CONDITION.startswith("github.ref == 'refs/heads/main' && (")
 
 
@@ -53,7 +78,7 @@ def test_runs_never_overlap_and_skipped_events_dont_replace_a_waiting_run() -> N
 @pytest.mark.parametrize("name", ["factory-merge.yml", "factory-recheck.yml"])
 def test_only_the_owners_comments_start_a_run(name: str) -> None:
     workflow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
-    [job] = workflow["jobs"].values()
+    job = workflow["jobs"].get("report") or next(iter(workflow["jobs"].values()))
     assert (
         "github.event.issue.pull_request && "
         f"github.event.comment.user.login == '{Policy.load().owner}' && ("

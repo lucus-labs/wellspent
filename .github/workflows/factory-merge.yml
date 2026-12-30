@@ -1,8 +1,9 @@
 name: Factory merge report
 
-# This says which open pull requests could merge without the owner. It only reports, so
-# every permission is read-only and it has no key. It takes the rules from main, and never
-# checks out or runs pull request code.
+# This says which open pull requests could merge without the owner. The report job only
+# reads, so every permission is read-only and it has no key. When policy.json's
+# `merge.mode` is `merge`, a second job queues the next one with the merger App. It takes
+# the rules from main, and never checks out or runs pull request code.
 on:
   workflow_run:
     workflows: ["CI", "Factory gate"]
@@ -57,6 +58,8 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
     steps:
       - name: Get the rules from main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,3 +79,41 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python -m factory.merge
+
+      - name: Read the merge mode
+        id: mode
+        run: python -m factory.enqueue mode >> "$GITHUB_OUTPUT"
+
+  # This job doesn't run in `report` mode, so the environment and its key are never
+  # used. The key can only be reached from main, by the environment's branch rule.
+  queue:
+    name: Queue what could merge
+    needs: report
+    if: needs.report.outputs.mode == 'merge'
+    concurrency:
+      group: factory-merge-queue
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: factory-merge
+    steps:
+      - name: Get the rules from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            factory
+            .python-version
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Queue the next pull request
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FACTORY_MERGE_APP_ID: ${{ vars.FACTORY_MERGE_APP_ID }}
+          FACTORY_MERGE_APP_PRIVATE_KEY: ${{ secrets.FACTORY_MERGE_APP_PRIVATE_KEY }}
+        run: python -m factory.enqueue

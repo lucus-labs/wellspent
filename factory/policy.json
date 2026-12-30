@@ -5,7 +5,8 @@
     "design_approved": "factory:design-approved",
     "ready": "factory:ready",
     "paused": "factory:paused",
-    "stop": "factory:stop"
+    "stop": "factory:stop",
+    "auto_merge": "factory:auto-merge"
   },
   "cord": {
     "pause_issue": 1,
@@ -209,10 +210,11 @@
   "merge": {
     "mode": "report",
     "tier_3": false,
-    "stories": false,
+    "stories": true,
     "allowed": [
       "docs/**",
       "README.md",
+      "src/api/app/features/**",
       "src/web/src/features/**/*.vue",
       "src/web/src/features/**/*.js",
       "src/web/src/features/**/*.css",

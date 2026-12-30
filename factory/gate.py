@@ -186,13 +186,25 @@ def read_pull_request(
 
 
 def owner_labeled_at(
-    github: GitHub, policy: Policy, number: int, label: str
+    github: GitHub,
+    policy: Policy,
+    number: int,
+    label: str,
+    *,
+    or_org: bool = False,
 ) -> Approval | None:
-    """Return when the owner added a label, unless something since then voids it."""
+    """Return when the owner added a label, unless something since then voids it.
+
+    The Actions token isn't a member of the organization, so it can see the organization
+    as who added a label. `or_org` accepts that too, as the lock check does.
+    """
     labeled_at = None
+    repo_owner = github.repo.split("/")[0]
     for event in github.get_all(f"/issues/{number}/events"):
         if event["event"] == "labeled" and event["label"]["name"] == label:
-            by_owner = same_login(event["actor"], policy.owner)
+            by_owner = same_login(event["actor"], policy.owner) or (
+                or_org and same_login(event["actor"], repo_owner)
+            )
             added = Approval(event["created_at"], event["id"])
             labeled_at = added if by_owner else None
         elif event["event"] in ("renamed", "closed", "reopened"):
@@ -201,7 +213,13 @@ def owner_labeled_at(
 
 
 def approval(
-    github: GitHub, policy: Policy, issue: dict[str, Any], kind: str, label: str
+    github: GitHub,
+    policy: Policy,
+    issue: dict[str, Any],
+    kind: str,
+    label: str,
+    *,
+    or_org: bool = False,
 ) -> tuple[Approval, str | None]:
     """Return when the owner approved an issue, and when it was last edited.
 
@@ -219,7 +237,7 @@ def approval(
             f"{kind.capitalize()} #{number} doesn't have the `{label}` label yet."
         )
 
-    approved = owner_labeled_at(github, policy, number, label)
+    approved = owner_labeled_at(github, policy, number, label, or_org=or_org)
     if approved is None:
         raise NotApproved(
             f"The approval on {kind} #{number} doesn't count: someone other than "

@@ -11,12 +11,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from factory.approved_text import Unclear, folders_of
+from factory.approved_text import Unclear, feature_of, folders_of
 from factory.cord import line_stop, missing_reports, revert_stop
 from factory.gate import (
     BASE,
+    NotApproved,
     Outcome,
     Report,
+    approval,
     check,
     files_at,
     main_sha,
@@ -26,7 +28,14 @@ from factory.gate import (
 from factory.github import GitHub, GitHubError
 from factory.merge_evidence import NOTHING_PLANNED, ci_problem, qa_problem, ux_problem
 from factory.merge_files import FileCheck, file_problems
-from factory.policy import MergeRules, Policy, SettingsError, feature_names, is_under
+from factory.policy import (
+    MergeRules,
+    Policy,
+    SettingsError,
+    feature_names,
+    is_under,
+    same_login,
+)
 from factory.stories import (
     closed_by_merging,
     numbers_after,
@@ -162,6 +171,33 @@ def _file_waits(
     return [f"{reason}: {quote_paths(paths, 5)}" for reason, paths in problems.items()]
 
 
+def auto_merge_problem(
+    github: GitHub, policy: Policy, pull: dict[str, Any]
+) -> str | None:
+    """Return why this story's feature hasn't switched on merging, or nothing.
+
+    The feature needs both labels, each added by the owner, and no edit since. The
+    owner may also show up as the organization, which is how the Actions token sees it.
+    """
+    designs = numbers_after("design:", pull["body"])
+    if len(designs) != 1:
+        return "its feature can't be found, because it doesn't name one design"
+    try:
+        number = feature_of(github.get(f"/issues/{min(designs)}"))
+        if number is None:
+            return f"design #{min(designs)} doesn't name a feature"
+        feature = github.get(f"/issues/{number}")
+        if not same_login(feature["user"], policy.owner):
+            return f"feature #{number} wasn't filed from @{policy.owner}'s account"
+        for name in ("feature_approved", "auto_merge"):
+            approval(
+                github, policy, feature, "feature", policy.labels[name], or_org=True
+            )
+    except (Unclear, NotApproved) as error:
+        return f"it has no feature that allows merging ({error})"
+    return None
+
+
 def decide(
     github: ReadOnlyGitHub,
     policy: Policy,
@@ -212,7 +248,8 @@ def decide(
     else:
         # The gate already checked that it closes exactly one story.
         builds = f"story #{min(numbers_after('closes', pull['body']))}"
-        turned_off = "stories"
+        turned_off = None if rules.stories else "stories"
+        waits.append(auto_merge_problem(github, policy, pull))
     waits += [
         ux_problem(pull["body"]),
         qa_problem(github, policy, number, commit, builds=builds, paths=paths),
