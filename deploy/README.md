@@ -371,6 +371,13 @@ app can trust that one address:
    docker network connect --ip 172.30.58.254 deploy_frontend your-proxy
    ```
 
+   Then restart the proxy. Otherwise, Nginx keeps using the app's old address and
+   answers 502:
+
+   ```sh
+   docker restart your-proxy
+   ```
+
 #### Update an older installation
 
 If `.env` has no `FRONTEND_SUBNET` line, the update has to replace the
