@@ -230,7 +230,9 @@
       "src/web/src/features/shell/AppNavigation.vue",
       "src/web/src/features/household_profile/**",
       "src/api/app/features/pay/**",
-      "src/web/src/features/pay/**"
+      "src/web/src/features/pay/**",
+      "src/api/app/features/spending/**",
+      "src/web/src/features/spending/**"
     ],
     "new_folders_wait": ["src/web/src/features/*"],
     "words": {
