@@ -7,6 +7,8 @@ const incomplete = { name: null, birth_date: null, age: null, second_adult: null
 const alex = { name: 'Alex Example', birth_date: '1985-06-04', age: 42, second_adult: null }
 let answers
 let wrapper
+// Finds a button by the name a screen reader says.
+const button = (label) => wrapper.findAll('button').find((item) => (item.attributes('aria-label') ?? item.text()) === label)
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status })
@@ -65,6 +67,7 @@ it('F15: an expired sign-in opens the sign-in page, and what was typed is gone a
   answers['PUT /api/household-profile'] = () => json({ detail: 'Not authenticated' }, 401)
   await open(false)
   await choose('Household profile')
+  await button('Edit details for Alex Example').trigger('click')
   await wrapper.get('#first-adult-name').setValue('Robin Example')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
@@ -76,6 +79,8 @@ it('F15: an expired sign-in opens the sign-in page, and what was typed is gone a
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   await choose('Household profile')
+  expect(wrapper.get('#first-adult-title').text()).toContain('Alex Example')
+  await button('Edit details for Alex Example').trigger('click')
   expect(wrapper.get('#first-adult-name').element.value).toBe('Alex Example')
   expect(wrapper.html()).not.toContain('Robin')
 })
@@ -100,11 +105,11 @@ it.each([
   }
   await open(false)
   await choose('Household profile')
-  await wrapper.findAll('button').find((item) => item.text() === 'Add a second adult').trigger('click')
+  await button('Add another adult').trigger('click')
   await wrapper.get('#second-adult-name').setValue('Sam Sample')
-  await wrapper.findAll('form')[1].trigger('submit')
+  await wrapper.get('form').trigger('submit')
   await flushPromises()
-  await wrapper.findAll('button').find((item) => item.text() === 'Sign out').trigger('click')
+  await button('Sign out').trigger('click')
   await flushPromises()
   await wrapper.get('#login-username').setValue('jordan')
   await wrapper.get('#login-password').setValue('a made-up passphrase')
@@ -127,14 +132,13 @@ it.each([
   ['says the session expired', () => json({}, 401)],
 ])('a late answer to a removal that %s shows and sends nothing after someone else signs in', async (_, lateAnswer) => {
   const sam = { id: '0b9f1c52-6d3e-4a87-9c14-2f5e8d7a6b30', name: 'Sam Sample', birth_date: null, age: null }
-  const button = (label) => wrapper.findAll('button').find((item) => item.text() === label)
   let answer
   answers['GET /api/household-profile'] = () => json({ ...alex, second_adult: sam })
   answers[`DELETE /api/household-profile/second-adult/${sam.id}`] = () => new Promise((resolve) => { answer = resolve })
   await open(false)
   await choose('Household profile')
-  await button('Remove second adult').trigger('click')
-  await button('Yes, remove second adult').trigger('click')
+  await button('Remove the other adult, Sam Sample').trigger('click')
+  await button('Yes, remove the other adult, Sam Sample').trigger('click')
   await flushPromises()
   await button('Sign out').trigger('click')
   await flushPromises()
