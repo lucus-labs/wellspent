@@ -184,8 +184,8 @@ contain the latest `main` first.
 - **Never push to one that's marked ready without telling the owner first,** whatever the
   reason. They may be trying it, or about to merge it.
 - **If the queue removes one,** its session finds out why. If the pull request has to change,
-  fix it, and the last checks in [step 7](#check-a-draft) apply to that change. Then the owner
-  adds it again.
+  fix it, then follow points 2 to 4 of [step 7](#check-a-draft) for that change. If the gate
+  asks for the latest `main`, take it in. Then the owner adds it again.
 
 ### A bug that was already there
 

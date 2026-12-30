@@ -90,6 +90,8 @@ def test_every_required_check_is_described_here() -> None:
 def test_required_check_still_runs_and_can_fail(name: str) -> None:
     job = jobs()[name]
     assert job.get("if") in ALLOWED_CONDITIONS.get(name, [None])
+    # If a job that this one needs is skipped, this one is too.
+    assert "needs" not in job
     assert "continue-on-error" not in job
     commands = []
     for step in job["steps"]:
