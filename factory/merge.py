@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from factory.approved_text import Unclear, folders_of
+from factory.cord import line_stop, missing_reports, revert_stop
 from factory.gate import (
     BASE,
     Outcome,
@@ -222,8 +223,10 @@ def decide(
 def stop_reasons(github: GitHub, policy: Policy) -> list[str]:
     """Return what would stop everything from merging."""
     stops = []
-    if github.get_all(f"/issues?state=all&labels={policy.labels['paused']}"):
-        stops.append("The factory is paused.")
+    if why := line_stop(github, policy):
+        stops.append(why)
+    if why := revert_stop(github, policy):
+        stops.append(why)
     if problem := ci_problem(github, policy, main_sha(github), BASE, "push"):
         stops.append(f"On the newest commit of `{BASE}`, {problem}.")
     return stops
@@ -253,13 +256,23 @@ def decide_all(
     )
 
 
-def render(stops: list[str], decisions: list[Decision]) -> str:
+def render(
+    stops: list[str], decisions: list[Decision], unreported: list[str] | None = None
+) -> str:
     lines = ["## Factory merge: report only", "", "Nothing was merged or changed.", ""]
     if stops:
         lines += [
             "Everything would wait, whatever each line below says:",
             "",
             *(f"- {stop}" for stop in stops),
+            "",
+        ]
+    if unreported:
+        lines += [
+            "These stops need a stop report on the item (the template is in "
+            + "`.github/guide/stop-report.md`):",
+            "",
+            *(f"- {line}" for line in unreported),
             "",
         ]
     lines += [f"- #{item.number} ({item.commit}) {item}." for item in decisions]
@@ -285,7 +298,9 @@ def main() -> int:
             )
         else:
             text = render(
-                stop_reasons(github, policy), decide_all(github, policy, rules)
+                stop_reasons(github, policy),
+                decide_all(github, policy, rules),
+                missing_reports(github, policy),
             )
     except (GitHubError, SettingsError) as error:
         failed = True

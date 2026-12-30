@@ -141,7 +141,7 @@ class GitHub:
         return issues
 
     def parent_of(self, number: int) -> dict[str, Any] | None:
-        """Return the title and labels of the issue that another is a sub-issue of.
+        """Return the number, title and labels of the issue that another is a sub-issue of.
 
         REST leaves the parent out when there isn't one, which looks like no answer.
         """
@@ -149,7 +149,7 @@ class GitHub:
         query = (
             "query($owner:String!,$name:String!,$number:Int!)"
             "{repository(owner:$owner,name:$name){issue(number:$number)"
-            "{parent{title labels(first:100){totalCount nodes{name}}}}}}"
+            "{parent{number title labels(first:100){totalCount nodes{name}}}}}}"
         )
         variables = {"owner": owner, "name": name, "number": number}
         result = self.request(
@@ -166,6 +166,7 @@ class GitHub:
             if len(labels) != parent["labels"]["totalCount"]:
                 raise GitHubError(problem)
             return {
+                "number": int(parent["number"]),
                 "title": str(parent["title"]),
                 "labels": [{"name": label["name"]} for label in labels],
             }

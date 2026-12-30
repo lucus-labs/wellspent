@@ -98,6 +98,7 @@ class Policy:
         self.labels: dict[str, str] = data["labels"]
         self.required_checks: list[str] = data["required_checks"]
         self.picker: dict[str, Any] = data["picker"]
+        self.cord: dict[str, Any] = data["cord"]
         self.areas: list[dict[str, Any]] = data["areas"]
         self._merge: Any = data.get("merge")
         self._repeated: list[str] = []

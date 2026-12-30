@@ -79,7 +79,11 @@ def test_it_runs_when_something_it_reads_changes() -> None:
     assert set(TRIGGERS["issues"]["types"]) == {"labeled", "unlabeled"}
     paused = Policy.load().labels["paused"]
     assert f"github.event.label.name == '{paused}'" in CONDITION
+    assert f"github.event.label.name == '{Policy.load().labels['stop']}'" in CONDITION
     assert set(TRIGGERS["issue_comment"]["types"]) == {"created", "edited", "deleted"}
     for command in ("/qa-passed", "/qa-failed", "/factory-approve"):
+        for text in ("comment.body", "changes.body.from"):
+            assert f"contains(github.event.{text}, '{command}')" in CONDITION
+    for command in ("/factory-stop", "/factory-resume"):
         for text in ("comment.body", "changes.body.from"):
             assert f"contains(github.event.{text}, '{command}')" in CONDITION

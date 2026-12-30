@@ -72,11 +72,16 @@ class FakeGitHub(GitHub):
         self.author = person()
         self.unlisted = 0
         self.runs: list[dict[str, Any]] = []
+        # The jobs of each CI run, by run id.
+        self.jobs: dict[int, list[dict[str, Any]]] = {}
         self.unchanged = ["README.md"]
         self.truncated: str | None = None
         self.compared = ""
         self.failing: str | None = None
         self.sent: list[tuple[str, str]] = []
+        # Newest-first commits on main, and each pull request's commits, oldest first.
+        self.main_commits: list[dict[str, Any]] = []
+        self.pull_commits: dict[int, list[dict[str, Any]]] = {}
 
     def add_pull(self, number: int, files: list[Any], **changes: Any) -> dict[str, Any]:
         pull = {
@@ -157,6 +162,9 @@ class FakeGitHub(GitHub):
         query = {key: values[0] for key, values in parse_qs(url.query).items()}
         if method == "POST":
             return None
+        if found := re.fullmatch(r"/actions/runs/(\d+)/jobs", url.path):
+            jobs = self.jobs.get(int(found[1]), [])
+            return {"total_count": len(jobs), "jobs": jobs}
         if url.path.endswith("/runs"):
             runs = [run for run in self.runs if run["head_sha"] == query["head_sha"]]
             return {"total_count": len(runs), "workflow_runs": runs}
@@ -189,6 +197,11 @@ class FakeGitHub(GitHub):
             assert query == {"recursive": "1"}
             return self._tree(url.path.removeprefix("/git/trees/"))
 
+        if url.path == "/commits":
+            return self._page(self.main_commits, {"page": "1"} | query)
+        if found := re.fullmatch(r"/pulls/(\d+)/commits", url.path):
+            return self._page(self.pull_commits.get(int(found[1]), []), query)
+
         if url.path == "/pulls":
             return self._page(self.pulls.values(), query)
         if url.path == "/issues":
@@ -211,10 +224,10 @@ class FakeGitHub(GitHub):
     def _parent(self, number: int) -> dict[str, Any] | None:
         for parent, children in self.sub_issues.items():
             if number + 1000 in {child["id"] for child in children}:
-                issue = self.issues[parent]
+                issue = self.issues.get(parent) or {"title": "", "labels": []}
                 labels = issue["labels"]
                 found = {"totalCount": len(labels), "nodes": labels}
-                return {"title": issue["title"], "labels": found}
+                return {"number": parent, "title": issue["title"], "labels": found}
         return None
 
     def shown(self, issue: dict[str, Any]) -> dict[str, Any]:

@@ -18,6 +18,7 @@ on:
     branches: ["gh-readonly-queue/main/**"]
 
 permissions:
+  actions: read
   contents: read
   issues: read
   pull-requests: read
