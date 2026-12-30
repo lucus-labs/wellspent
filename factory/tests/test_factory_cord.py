@@ -189,3 +189,16 @@ def test_a_stop_without_a_report_is_listed_after_ten_minutes() -> None:
     assert "#5" in line
     github.add_comment(5, "## Stop report\nWhat was asked", created_at=old)
     assert cord.missing_reports(github, POLICY) == []
+
+
+def test_a_pull_request_is_stopped_by_itself_without_a_parent_lookup() -> None:
+    github = FakeGitHub()
+    pull = github.add_pull(7, [])
+    github.add_issue(7)
+    assert cord.stopped_above(github, POLICY, pull, set(), None, None) == []
+    labeled(github, 7, STOP, T2, "lucusc")
+    github.issues[7]["labels"] = [{"name": STOP}]
+    assert cord.stopped_above(github, POLICY, pull, set(), None, None)
+    assert cord.stop_with_parents(
+        github, POLICY, github.issues[7] | {"pull_request": {}}
+    )

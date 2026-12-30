@@ -153,6 +153,8 @@ class FakeGitHub(GitHub):
             if "closingIssuesReferences" in body["query"]:
                 return self._closing(self.closes.get(number, []))
             if "parent" in body["query"]:
+                if number in self.pulls:  # GitHub: "Could not resolve to an Issue"
+                    return {"errors": [{"message": "Could not resolve to an Issue"}]}
                 parent = self._parent(number)
                 return {"data": {"repository": {"issue": {"parent": parent}}}}
             edited = self.edited.get(number)
