@@ -340,7 +340,11 @@ def test_changing_either_approval_runs_the_gate_again() -> None:
     assert set(re.findall(r"'(factory:[^']+)'", condition)) == {
         labels["feature_approved"],
         labels["design_approved"],
+        labels["stop"],
+        labels["paused"],
     }
+    # Stop and resume comments on any issue, from the owner only, run it again too.
+    assert "'/factory-stop'" in condition and "'/factory-resume'" in condition
 
     github = FakeGitHub()
     github.add_pull(21, [], body="Design: #13")

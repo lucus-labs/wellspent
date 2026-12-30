@@ -204,6 +204,35 @@ check and the design start together, and neither waits for the other.
 - **Ask the owner only for what's theirs:** the brief, approving, merging, trying the result
   or answering a question. Ask once, with a link.
 
+## Pull the cord
+
+Only the owner can stop work. A label or comment from anyone else does nothing. Trusted code
+enforces it: the picker and `waiting` start nothing that's stopped, and **Factory result**
+fails, so nothing can merge. [`factory/README.md`](../../factory/README.md#pull-the-cord)
+has the full rules, and you read it only if you change them.
+
+| To stop | The owner does this on it |
+|---|---|
+| A feature, story or pull request, and everything under it | Adds `factory:stop`, or comments `/factory-stop <why>` |
+| The whole line | Adds `factory:paused` to issue #1, or comments `/factory-stop all` on #1 |
+| Restart either | Comments `/factory-resume` on the same item (for the line, on the issue that carries the label) |
+
+**Agents:** before each step, and before you push, run `python3 $issues stopped <number>` on your pull request and on its story
+(a pull request's own check doesn't see the story above it; see
+the [skill](../skills/approvals-and-waiting/SKILL.md#check-that-an-item-isnt-stopped)). If it's
+stopped, stop work. Within about 10 minutes, post a [stop report](stop-report.md) on the
+item. Don't resume it yourself.
+
+**Automatic stops.** Trusted code fails **Factory result** with "Automatic stop" when the
+same check fails after 2 fix rounds, a change reaches a higher tier than its feature allows,
+a revert reaches `main`, or a reference example doesn't match. Everything also waits while
+CI on `main` is red. Post a stop report
+the same way, and ask the owner how to go on.
+
+**Practice stop.** After this merges, the owner stops one real story with `/factory-stop
+practice`. The Project checks that the agent stopped and posted a report within 10 minutes,
+and that **Factory result** failed. The owner then resumes with `/factory-resume`.
+
 ## Examples and people
 
 1. A story's examples are its contract. The feature's examples are copied nowhere; a story

@@ -42,6 +42,7 @@ who acts on it.
 | --- | --- |
 | `Nothing is waiting.` | It found nothing to start or look at. |
 | `The factory is paused, so start nothing.` | It checked nothing else. |
+| `Stopped: #12: …` | The owner stopped it, or something above it. Start nothing under it. |
 | `Start: #12, design it.` | The approval stands, and the feature has never had a design. |
 | `Start: #13, file story 1 and story 2, then start story 1.` | The next stories the script will file. It can also list only one of these steps. |
 | `Look: #13.` and a reason | Don't start anything new for it. |
@@ -66,3 +67,9 @@ What to do about a `Look:` line depends on its reason:
   it. If there's none, start it again.
 - **The first story can't start:** fix the reason it gives. For a missing lock or link, run
   `file story` again in the same way.
+
+## Check that an item isn't stopped
+
+Run `python3 $issues stopped <number>` (the story or issue you're working on, and its pull request if it has one) before
+each step. It prints `#<number> is not stopped.`, or fails with `Stopped: …`. Then stop work
+and post a [stop report](../../guide/stop-report.md). Don't try to get around a stop.

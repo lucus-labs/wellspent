@@ -15,6 +15,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
+from factory import cord
 from factory.approved_text import Unclear, feature_of, folders_of
 from factory.gate import (
     NotApproved,
@@ -583,8 +584,7 @@ class Issues:
             self.change(f"#{number}: remove {label}", "DELETE", f"{path}/{label}")
 
     def paused(self) -> bool:
-        label = self.policy.labels["paused"]
-        return bool(self.github.get_all(f"/issues?state=all&labels={label}"))
+        return cord.line_stop(self.github, self.policy) is not None
 
     def children(self, number: int) -> list[Issue]:
         return self.github.get_all(f"/issues/{number}/sub_issues")
@@ -964,6 +964,21 @@ class Issues:
             # Something may have changed while this was running.
             self.sync(remove_only=True)
 
+    # Stopped
+
+    def stopped(self, number: int) -> None:
+        """Print whether the line or this item, or an issue above it, is stopped.
+
+        Exits with an error if it is, so an agent can stop.
+        """
+        found = self.github.get(f"/issues/{number}")
+        why = cord.line_stop(self.github, self.policy) or cord.stop_with_parents(
+            self.github, self.policy, found
+        )
+        if why:
+            raise Stop(f"Stopped: {why}. Stop work and post a stop report.")
+        print(f"#{number} is not stopped.")
+
     # Waiting
 
     def waiting(self) -> None:
@@ -988,6 +1003,9 @@ class Issues:
             elif label in names(issue):
                 due = self.feature_due
             else:
+                continue
+            if why := cord.stop_with_parents(self.github, self.policy, issue):
+                look.append(f"Stopped: {why}. Start nothing under it.")
                 continue
             try:
                 todo = due(issue, issues)
@@ -1126,6 +1144,8 @@ def read_arguments(arguments: list[str] | None) -> argparse.Namespace:
     for command in (file, sync):
         command.add_argument("--apply", action="store_true")
     commands.add_parser("waiting", help="list approved work to start. Only reads")
+    stopped = commands.add_parser("stopped", help="say whether an item is stopped")
+    stopped.add_argument("number", type=int, help="an issue or pull request")
     args = parser.parse_args(arguments)
     if args.command == "file" and args.ask and args.kind != "story":
         parser.error("--ask is only for stories.")
@@ -1144,6 +1164,8 @@ def run(args: argparse.Namespace) -> None:
     issues = Issues(GitHub.from_environment(), policy, guide, apply=apply)
     if args.command == "waiting":
         issues.waiting()
+    elif args.command == "stopped":
+        issues.stopped(args.number)
     elif args.command == "sync":
         issues.sync(remove_only=args.remove_only)
     else:

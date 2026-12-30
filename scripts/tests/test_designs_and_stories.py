@@ -1332,7 +1332,17 @@ def test_nothing_starts_while_paused(
 ) -> None:
     github.add_issue(5, "factory:paused", state="closed")
     assert waiting(github, capsys) == "The factory is paused, so start nothing.\n"
-    assert len(github.sent) == 1
+    assert all(method == "GET" for method, _ in github.sent)
+
+
+def test_nothing_starts_under_a_stopped_feature(
+    github: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.issues[12]["labels"].append({"name": "factory:stop"})
+    github.events[12].append(github.event("labeled", LATER, "factory:stop"))
+    out = waiting(github, capsys)
+    assert out.startswith("Stopped: #12")
+    assert "Start: #12" not in out
 
 
 @pytest.mark.parametrize(
@@ -1361,3 +1371,18 @@ def test_an_error_never_looks_like_nothing_waiting(
 def test_waiting_has_no_option_that_writes() -> None:
     with pytest.raises(SystemExit):
         issues.read_arguments(["waiting", "--apply"])
+
+
+def test_stopped_says_when_an_item_or_the_line_is_stopped(
+    github: Fake,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(issues.GitHub, "from_environment", lambda: github)
+    assert issues.main(["stopped", "12"]) == 0
+    assert "#12 is not stopped." in capsys.readouterr().out
+
+    github.issues[12]["labels"].append({"name": "factory:stop"})
+    github.events[12].append(github.event("labeled", LATER, "factory:stop"))
+    assert issues.main(["stopped", "12"]) == 1
+    assert "Stopped: #12" in capsys.readouterr().err
