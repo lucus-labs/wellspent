@@ -53,12 +53,12 @@ verification has passed. For deployment changes, at least run:
 
 ```sh
 docker compose -f deploy/docker-compose.yml config --quiet
-docker compose -f deploy/docker-compose.yml up --build
+docker compose -p wellspent-check -f deploy/docker-compose.yml up --build
 ```
 
-Name your own project with `-p` in every Docker Compose command that removes something, such as
-`down`, `down -v` or `rm`. Without it, the command can remove the owner's own installation
-and its data.
+Name your own project with `-p`, as above, in every Docker Compose command that starts or
+removes something, such as `up`, `down`, `down -v` or `rm`. Without it, the command can
+replace or remove the owner's own installation and its data.
 
 Where behavior crosses the reverse proxy or browser, verify an actual HTTP
 request in addition to unit tests. Check the public origin, path prefix,

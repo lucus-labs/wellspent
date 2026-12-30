@@ -581,8 +581,8 @@ check that messages appear on the screen without scrolling.
    involves saved personal data, sign in as a second person, who shouldn't see the first
    one's.
 
-   A trial holds one household, and everyone you create joins it. To try a second one, call
-   `signIn('lee')` once, then move Lee into it:
+   A trial holds one household, and everyone you create joins it, so they share its data. To
+   try a second household, call `signIn('lee')` once, then move Lee into it:
 
    ```sh
    docker compose -p wellspent-try-story-79 exec -T db psql -U wellspent <<'SQL'
