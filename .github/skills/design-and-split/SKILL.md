@@ -45,8 +45,8 @@ Have QA check the draft once. Fix the gaps it finds, and have it check only thos
 - A story is **one thing someone can do or see, end to end**.
 - It names the journey step it delivers (like `J1, step 2`), and the feature criteria
   (F1, N1) it covers.
-- **Split when the size card passes a limit** (below), or when a story has a second screen
-  state, route or rule.
+- **Split when the size card passes a limit** (below). A second screen state, route or rule
+  usually means a second story, but the card decides.
 - A feature has as many stories as it needs. The first is a walking skeleton.
 - Don't split by layer. "Add the table" and "add the API" aren't stories. If one really
   can't be useful alone, start it "This only prepares for story 2:" and say what it makes

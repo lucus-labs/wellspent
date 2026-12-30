@@ -552,9 +552,23 @@ def size_problems(body: str) -> list[str]:
         problems.append(
             "The size card's functional criteria count must match the Examples."
         )
-    saved = re.search(r"saved (\d+)", values["Data movements"])
+    saved = re.fullmatch(
+        r"entered \d+, shown \d+, read \d+, saved (\d+)", values["Data movements"]
+    )
+    blocking = re.match(r"(\d+) blocking", values["Open questions"])
+    if not saved:
+        problems.append(
+            "Data movements must read like `entered 2, shown 3, read 1, saved 1`."
+        )
+    if not blocking:
+        problems.append("Open questions must start like `0 blocking, 1 other`.")
+    if not re.match(r"\d+", values["Areas and layers"]):
+        problems.append(
+            "Areas and layers must start with a number, like `2 (api, web)`."
+        )
+    if problems:
+        return problems
     layers = first_number(values["Areas and layers"])
-    blocking = re.search(r"(\d+) blocking", values["Open questions"])
     found = [
         (functional > limits["functional"], f"{functional} functional criteria"),
         (
@@ -563,11 +577,11 @@ def size_problems(body: str) -> list[str]:
         ),
         (
             first_number(values["Extra screen states"]) > limits["screen_states"],
-            "more than 2 extra screen states",
+            f"more than {limits['screen_states']} extra screen states",
         ),
         (
             first_number(values["Guarded areas"]) > limits["guarded"],
-            "more than 1 guarded area",
+            f"more than {limits['guarded']} guarded area",
         ),
         (
             bool(saved and int(saved[1])) and layers > limits["layers"],
@@ -593,6 +607,8 @@ def draft_problems(policy: Policy, kind: str, body: str) -> list[str]:
     parts = sections(body)
     outcome = one_line(parts.get("Outcome", ""))
     try:
+        if kind == "epic":
+            problems += journeys_problems(parts.get("User journeys", ""))
         if kind == "feature":
             if not re.fullmatch(r"You can ((?!\. ).)+\.", outcome):
                 problems.append("Outcome must be one sentence starting with `You can`.")
@@ -606,9 +622,13 @@ def draft_problems(policy: Policy, kind: str, body: str) -> list[str]:
             if problem := story_folder_problem(folders_in(body), prepares=prepares):
                 problems.append(f"This {problem}")
             problems += story_example_problems(parts.get("Examples", ""))
-            if not JOURNEY_STEP.fullmatch(parts.get("Journey step", "")):
+            step = parts.get("Journey step", "")
+            if not JOURNEY_STEP.fullmatch(step) or (
+                step.startswith("None:") and not PREPARES.match(outcome)
+            ):
                 problems.append(
-                    "Journey step must start like `J1, step 2`, or `None:` and why."
+                    "Journey step must start like `J1, step 2`. Only a story that "
+                    "starts `This only prepares for story N:` may say `None:` and why."
                 )
             problems += non_functional_kinds(parts.get("Non-functional criteria", ""))[
                 1

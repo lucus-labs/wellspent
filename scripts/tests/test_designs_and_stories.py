@@ -497,8 +497,21 @@ def test_a_story_names_its_journey_step() -> None:
     assert "Journey step must start" in problems_with(
         "story", replaced(STORY, "Journey step", "the first one")
     )
-    none = replaced(STORY, "Journey step", "None: this only prepares for story 2")
-    assert "Journey step" not in problems_with("story", none)
+    none = replaced(STORY, "Journey step", "None: it only sets things up")
+    assert "Journey step must start" in problems_with("story", none)
+    prepares = replaced(
+        none, "Outcome", "This only prepares for story 2: it adds a route."
+    )
+    assert "Journey step" not in problems_with("story", prepares)
+
+
+def test_size_card_values_must_have_the_documented_shape() -> None:
+    for name, value, text in (
+        ("Data movements", "saved 1", "Data movements must read like"),
+        ("Open questions", "one blocking", "Open questions must start like"),
+        ("Areas and layers", "api and web", "Areas and layers must start"),
+    ):
+        assert text in problems_with("story", with_card(STORY, **{name: value}))
 
 
 def test_a_non_functional_criterion_needs_a_kind() -> None:
