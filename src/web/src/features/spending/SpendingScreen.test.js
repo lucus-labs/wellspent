@@ -406,7 +406,7 @@ it('S3 E1: Delete asks first, then confirming deletes only Food, with focus kept
   expect(requests.at(-1)).toMatchObject({ request: deleteFood, headers: { 'X-CSRF-Token': 'csrf-token' } })
   expect(wrapper.get(FOOD).text()).toContain('Nothing entered')
   expect(wrapper.get(FOOD).text()).not.toContain('$1,150.00')
-  expect(wrapper.get(`${FOOD} [role="status"]`).text()).toBe('Deleted.')
+  expect(wrapper.get(`${FOOD} [role="status"]`).text()).toBe('Deleted the total for Food, July 2027.')
   expect(wrapper.text().match(/Nothing entered/g)).toHaveLength(9)
   // The Delete button is gone with the total; focus lands on the button that replaced it.
   focused(`${FOOD} [data-focus="change"]`)
@@ -518,4 +518,22 @@ it('S3: a second quick click on Confirm sends one delete, and a category with a 
   await confirm.trigger('click')
   await flushPromises()
   expect(requests.filter((item) => item.request === deleteFood)).toHaveLength(1)
+})
+
+it('S3: a confirmation closes when a new answer shows its total is gone, and does not come back', async () => {
+  const both = saved()
+  both.categories[0].total = { amount: '900.00', description: null }
+  const deleteHousing = `DELETE /api/spending/2027-07/totals/${idOf('Housing')}`
+  answers[open] = () => json(both)
+  answers[deleteHousing] = refusal('month_not_offered', 404)
+  await show()
+  await press('Delete Food, July 2027')
+  expect(wrapper.get(FOOD).text()).toContain("This can't be undone")
+  await press('Delete Housing, July 2027')
+  // Someone else deleted Food; the reload after Housing's refusal shows nothing saved.
+  answers[open] = () => json(empty())
+  await press('Confirm delete Housing, July 2027')
+  expect(wrapper.get(FOOD).text()).toContain('Nothing entered')
+  expect(wrapper.text()).not.toContain("This can't be undone")
+  expect(wrapper.findAll('button').some((item) => item.attributes('aria-label')?.startsWith('Confirm delete'))).toBe(false)
 })

@@ -1,5 +1,6 @@
 import { onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
-import { deleteTotal, fieldErrors, openSpending, readMonth, saveTotal } from './spending.js'
+import { withoutControls } from '../household_profile/naming.js'
+import { deleteTotal, fieldErrors, monthName, openSpending, readMonth, saveTotal } from './spending.js'
 
 export function useSpending({ session, sessionEnded, focusAfter }) {
   const page = shallowRef(null)
@@ -27,6 +28,15 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
     monthError.value = ''
     newest.value = ''
   }
+
+  // A confirmation lasts only while its category still has a total, so a new answer
+  // that removes the total can't leave it open, or bring it back later.
+  watch(page, (answer) => {
+    for (const category of answer?.categories ?? []) {
+      const entry = entries.get(category.id)
+      if (entry?.confirming && !category.total) entry.confirming = false
+    }
+  }, { flush: 'sync' })
 
   onScopeDispose(reset)
   watch(session, (next, previous) => {
@@ -194,7 +204,7 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
       if (!isCurrent(task)) return
       page.value = answer
       entry.confirming = false
-      entry.status = 'Deleted.'
+      entry.status = `Deleted the total for ${withoutControls(category.name)}, ${monthName(answer.month)}.`
       moveFocus('change')
     } catch (error) {
       if (!isCurrent(task)) return
