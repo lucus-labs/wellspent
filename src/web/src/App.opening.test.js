@@ -90,7 +90,7 @@ function expectAccount() {
   expect(wrapper.get('h2').text()).not.toBe('Household profile')
   expect(wrapper.text()).toContain('Change password')
   expect(wrapper.text()).not.toContain('Loading…')
-  expect(menu().map((item) => item.text())).toEqual(['Account', 'Household profile', 'Pay'])
+  expect(menu().map((item) => item.text())).toEqual(['Account', 'Household profile', 'Pay', 'Spending'])
 }
 
 it.each(
