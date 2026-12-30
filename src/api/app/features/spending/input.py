@@ -30,8 +30,9 @@ def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def read_amount(value: str) -> Decimal:
-    value = value.strip()
-    if not value:
+    # Only a value with nothing in it is missing. Anything else must match as sent, so
+    # space or a line break around or inside an amount is refused, never trimmed away.
+    if not value.strip():
         raise refuse("amount_missing")
     if len(value) > 20 or not AMOUNT.fullmatch(value):
         raise refuse("amount_invalid")
