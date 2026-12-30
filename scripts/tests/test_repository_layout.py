@@ -1,3 +1,5 @@
+import importlib.util
+import os
 import re
 import shutil
 import sqlite3
@@ -195,11 +197,101 @@ def test_initial_migration_runs_both_ways_using_the_url_file(
     assert "schema_migrations" not in tables()
 
 
-def test_deployment_migrates_to_the_latest_revision() -> None:
-    compose = yaml.safe_load((ROOT / "deploy" / "docker-compose.yml").read_text())
+# Stands in for each program that the start script runs. It writes down when it starts and
+# ends, and the database update takes long enough for a mistake in the order to show.
+PROGRAM = """#!/bin/sh
+here=$(dirname "$0")
+program="$(basename "$0") $1"
+[ "$program" != "python -c" ] || exit 0
+echo "$program started" >> "$here/events"
+if [ "$1" = update_database.py ]; then
+  sleep 0.5
+  echo "$program ended" >> "$here/events"
+  exit "$(cat "$here/update-code")"
+fi
+sleep 1
+"""
+UPDATE = "python update_database.py"
 
+
+def deployment_order(folder: Path, script: str, update_code: int) -> list[str]:
+    folder.mkdir()
+    for name in ("python", "uvicorn", "nginx"):
+        (folder / name).write_text(PROGRAM)
+        (folder / name).chmod(0o755)
+    (folder / "envsubst").write_text("#!/bin/sh\n")
+    (folder / "envsubst").chmod(0o755)
+    (folder / "nginx.conf.template").touch()
+    (folder / "update-code").write_text(str(update_code))
+    (folder / "start.sh").write_text(script)
+    path = f"{folder}{os.pathsep}{os.environ['PATH']}"
+    command = ["sh", str(folder / "start.sh")]
+    result = subprocess.run(command, env={"PATH": path}, check=False, timeout=30)
+    assert result.returncode == 1
+    return (folder / "events").read_text().splitlines()
+
+
+def updates_before_serving(folder: Path, script: str) -> bool:
+    folder.mkdir()
+    worked = deployment_order(folder / "worked", script, 0)
+    failed = deployment_order(folder / "failed", script, 1)
+    updated = [f"{UPDATE} started", f"{UPDATE} ended"]
+    served = ["uvicorn app.main:app started", "nginx -c started"]
+    return worked == updated + served and failed == updated
+
+
+def test_a_deployment_updates_the_database_before_it_serves(tmp_path: Path) -> None:
+    """F5. The app starts only after the database has the latest revision."""
     assert "alembic" in project_dependencies("api")
-    assert compose["services"]["migrate"]["command"] == ["upgrade", "head"]
+    compose = yaml.safe_load((ROOT / "deploy" / "docker-compose.yml").read_text())
+    app = compose["services"]["app"]
+    assert not {"command", "entrypoint"} & set(app)
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert re.findall(r"^(?:CMD|ENTRYPOINT).*", dockerfile, re.MULTILINE) == [
+        'CMD ["/app/start.sh"]'
+    ]
+    assert re.search(r"^COPY .*deploy/start\.sh \./$", dockerfile, re.MULTILINE)
+    assert re.search(
+        r"^COPY .*deploy/update_database\.py \./$", dockerfile, re.MULTILINE
+    )
+    assert re.search(r"^COPY src/api/alembic\.ini \./$", dockerfile, re.MULTILINE)
+
+    script = (ROOT / "deploy" / "start.sh").read_text()
+    assert updates_before_serving(tmp_path / "real", script)
+
+    # The same check must notice a script that starts the API first.
+    update = "start python update_database.py\n"
+    api = "start uvicorn app.main:app\n"
+    assert script.count(update) == 1
+    wrong = script.replace(update, api + update)
+    assert not updates_before_serving(tmp_path / "wrong", wrong)
+
+    # And one that starts it even though the update failed.
+    failed = '[ "$updated" -ne 0 ]'
+    assert script.count(failed) == 1
+    wrong = script.replace(failed, "false")
+    assert not updates_before_serving(tmp_path / "ignored", wrong)
+
+
+def test_a_deployment_asks_for_the_latest_revision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """F5."""
+    file = ROOT / "deploy" / "update_database.py"
+    spec = importlib.util.spec_from_file_location("update_database", file)
+    assert spec and spec.loader
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    upgrade = MagicMock()
+    monkeypatch.setattr(helper.command, "upgrade", upgrade)
+    # The helper silences the process it runs in, so this keeps that away from pytest.
+    monkeypatch.setattr(helper.os, "dup2", MagicMock())
+
+    assert helper.main() == 0
+
+    ((config, revision), _) = upgrade.call_args
+    assert Path(config.config_file_name) == file.parent / "alembic.ini"
+    assert revision == "head"
 
 
 def test_engine_has_no_web_or_database_imports() -> None:

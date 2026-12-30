@@ -1,15 +1,15 @@
 #!/usr/bin/env sh
-# Prove that Postgres is reachable only from its private network and that the API
-# is unreachable from the network an external proxy joins. Requires a running
-# stack: pass the same -f/-p options used to start it.
+# Prove that Postgres is reachable only from its private network, and that the network an
+# external proxy joins can reach the app's port 80 but not the API behind it. Requires a
+# running stack: pass the same -f/-p options used to start it.
 set -eu
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 compose() { docker compose "$@"; }
 
 db=$(compose "$@" ps -q db)
-api=$(compose "$@" ps -q api)
-[ -n "$db" ] && [ -n "$api" ] || fail "the stack is not running"
+app=$(compose "$@" ps -q app)
+[ -n "$db" ] && [ -n "$app" ] || fail "the stack is not running"
 project=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$db")
 address() {
   docker inspect -f "{{(index .NetworkSettings.Networks \"${project}_$2\").IPAddress}}" "$1"
@@ -19,17 +19,28 @@ addresses() {
   docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1"
 }
 db_ip=$(address "$db" data)
-api_ip=$(address "$api" gateway)
+app_ip=$(address "$app" frontend)
 db_ips=$(addresses "$db")
-api_ips=$(addresses "$api")
+app_ips=$(addresses "$app")
 
 # Each result is saved before it's used, so a command that fails stops the check.
-for service in db api migrate; do
-  containers=$(compose "$@" ps -aq "$service")
-  for container in $containers; do
-    ports=$(docker port "$container")
-    [ -z "$ports" ] || fail "$service publishes a host port"
-  done
+containers=$(compose "$@" ps -aq db)
+for container in $containers; do
+  ports=$(docker port "$container")
+  [ -z "$ports" ] || fail "db publishes a host port"
+done
+containers=$(compose "$@" ps -aq app)
+for container in $containers; do
+  ports=$(docker port "$container")
+  [ -n "$ports" ] || fail "app doesn't publish port 80"
+  while IFS= read -r port; do
+    case "$port" in
+      "80/tcp -> "*) ;;
+      *) fail "app publishes a port other than 80" ;;
+    esac
+  done <<EOT
+$ports
+EOT
 done
 
 # A blocked probe takes 4 seconds, so they all run at the same time. Each exits with 0 if
@@ -49,14 +60,12 @@ probe() {
 
 # Positive controls: without these, a broken probe would look like isolation.
 probe reachable data "$db_ip" 5432 Postgres
-probe reachable gateway "$api_ip" 8000 API
+probe reachable frontend "$app_ip" 80 app
 
-for network in frontend api-egress gateway; do
-  for ip in $db_ips; do
-    probe blocked "$network" "$ip" 5432 Postgres
-  done
+for ip in $db_ips; do
+  probe blocked frontend "$ip" 5432 Postgres
 done
-for ip in $api_ips; do
+for ip in $app_ips; do
   probe blocked frontend "$ip" 8000 API
 done
 

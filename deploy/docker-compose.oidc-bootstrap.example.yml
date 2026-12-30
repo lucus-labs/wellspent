@@ -1,5 +1,5 @@
 services:
-  api:
+  app:
     environment:
       OIDC_BOOTSTRAP_FILE: /run/secrets/oidc_bootstrap
     secrets:
