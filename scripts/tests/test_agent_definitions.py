@@ -92,6 +92,7 @@ def test_the_shared_rules_forbid_every_approval() -> None:
     rules = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
     refused = rules[rules.index("Never push to `main`, merge, add") :].split(". ")[0]
 
+    assert "add a pull request to the merge queue, turn on auto-merge" in refused
     for label in ("feature-approved", "design-approved", "ready"):
         assert f"`factory:{label}`" in refused
     assert "post `/factory-approve`, even when signed in as the owner" in refused
