@@ -35,7 +35,12 @@ which are AI tools that can plan, write and check code, do much of the work, and
 decide what gets built. The project is still working out the right balance between the
 two, and the [factory guide](factory/README.md) explains how it works.
 
-## Build and run it
+## Install it
+
+Follow the [installation guide](docs/install.md). You run a published release with Docker Compose,
+so there's nothing to build.
+
+## Build it yourself
 
 Install the [tools you need](docs/development.md#tools), then run this in the
 repository's main folder:
@@ -46,10 +51,10 @@ repository's main folder:
 
 This builds and tests the code, but doesn't start the app.
 
+- To run your own version, see
+  [Run it from a clone](docs/development.md#run-it-from-a-clone).
 - To run the tests again or change the code, see the
   [development guide](docs/development.md).
-- To install the app with Docker Compose, follow the
-  [installation guide](docs/install.md).
 
 ## License and disclaimer
 
