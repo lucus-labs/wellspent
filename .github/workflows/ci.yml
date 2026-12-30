@@ -141,6 +141,10 @@ jobs:
       - name: Check the app image
         run: python scripts/check_app_image.py deploy-app
 
+      # Tries the publishing steps with made-up images and a registry on this computer.
+      - name: Rehearse a release
+        run: python scripts/rehearse_release.py
+
       - name: Show stack logs on failure
         if: failure()
         run: docker compose -f deploy/docker-compose.yml logs --no-color
