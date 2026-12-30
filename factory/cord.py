@@ -304,6 +304,9 @@ def stop_with_parents(
 ) -> str | None:
     """Return why an issue is stopped, by itself or by an issue it's a sub-issue of."""
     number = int(issue["number"])
+    if "pull_request" in issue or "head" in issue:
+        # GitHub has no parent to read for a pull request.
+        return item_stop(github, policy, number, issue)
     current: dict[str, Any] | None = issue
     for _ in range(5):
         if why := item_stop(github, policy, number, current):
