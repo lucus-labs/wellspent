@@ -20,7 +20,7 @@ def test_environment():
 
 
 def run_failing_tests(
-    folder: Path, address: str, *options: str
+    folder: Path, address: str, *options: str, **settings: str
 ) -> subprocess.CompletedProcess[str]:
     (folder / "test_failing.py").write_text(FAILING, encoding="utf-8")
     temporary = folder / "temporary"
@@ -33,6 +33,7 @@ def run_failing_tests(
             "PYTHONPATH": str(API),
             "TMPDIR": str(temporary),
             "TEST_DATABASE_URL": address,
+            **settings,
         },
         capture_output=True,
         text=True,
@@ -56,9 +57,22 @@ def test_a_failure_does_not_print_the_password(
     assert list((tmp_path / "temporary").glob("wellspent_test_*")) == []
 
 
+def test_a_failure_does_not_print_a_password_set_separately(tmp_path: Path) -> None:
+    address = "postgresql://tester@127.0.0.1:1/example"
+
+    # pytest prints the whole environment only with both of these.
+    options = ["-n", "0", "-vv", "--showlocals"]
+    result = run_failing_tests(tmp_path, address, *options, PGPASSWORD="made-up")
+
+    assert "1 failed, 1 error" in result.stdout, result.stdout + result.stderr
+    assert "made-up" not in result.stdout + result.stderr
+
+
 @pytest.mark.parametrize(
     "address",
     [
+        "postgresql://tester:x@made-up@127.0.0.1:1/example",
+        "postgresql://tester:x@y/made-up@127.0.0.1:1/example",
         "postgresql://tester:made-up@value:x@127.0.0.1:made-up/example",
         "postgresql://tester@127.0.0.1:1/example?password=made-up",
         "host=127.0.0.1 password=made-up",

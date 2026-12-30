@@ -84,8 +84,9 @@ user that can create databases. The tests make their own, named `wellspent_test_
 random code, and delete them at the end. If the tests are killed, some can be left behind.
 
 If that user has a password, put it in the address, as in
-`postgresql://user:password@host:5432/name`. The API tests move it to a private temporary file
-before they start, so that a failing test doesn't print it.
+`postgresql://user:password@host:5432/name`. Encode any special characters in it, such as
+`%40` for `@`. The API tests move it to a private temporary file before they start, so that a
+failing test doesn't print it.
 
 ### Add a test that uses the database
 

@@ -28,25 +28,32 @@ def pytest_configure(config: pytest.Config) -> None:
     PostgreSQL's client library reads it from a private file instead. This runs before
     pytest-xdist starts its workers, so they get both settings from here.
     """
+    address = os.getenv("TEST_DATABASE_URL")
+    if not address:
+        return
     try:
-        url = make_url(os.getenv("TEST_DATABASE_URL") or "postgresql://")
+        url = make_url(address)
     except (ArgumentError, ValueError):
         url = None
     # Raised out here because the original error can include part of the password.
-    if url is None or "password" in url.query:
+    # A second @ means part of the password was read as the host or database name.
+    if url is None or "password" in url.query or address.count("@") > 1:
         raise pytest.UsageError(
-            "TEST_DATABASE_URL must look like postgresql://user:password@host:port/name"
+            "TEST_DATABASE_URL must look like postgresql://user:password@host:port/name,"
+            " with special characters in the password encoded, such as %40 for @"
         )
-    if url.password is None:
+    # PGPASSWORD would be used instead of the file, so it can't stay set.
+    inherited = os.environ.pop("PGPASSWORD", None)
+    password = url.password or inherited
+    if not password:
         return
 
     file, name = tempfile.mkstemp(prefix="wellspent_test_")
     config.add_cleanup(lambda: Path(name).unlink(missing_ok=True))
     with open(file, "w", encoding="utf-8") as passwords:
-        escaped = url.password.replace("\\", r"\\").replace(":", r"\:")
+        escaped = password.replace("\\", r"\\").replace(":", r"\:")
         passwords.write(f"*:*:*:*:{escaped}\n")
     os.environ["PGPASSFILE"] = name
-    os.environ.pop("PGPASSWORD", None)  # It would be used instead of the file.
     os.environ["TEST_DATABASE_URL"] = url._replace(password=None).render_as_string()
 
 
