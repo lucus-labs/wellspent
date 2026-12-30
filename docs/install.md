@@ -92,7 +92,6 @@ Open `.env` in a text editor and change these five settings:
 Leave the other settings alone for now, unless something else already uses one of these:
 
 - **Port 8000:** change `APP_PORT`.
-- **The network range `172.30.57.0/24`:** change `GATEWAY_SUBNET`.
 - **The network range `172.30.58.0/24`:** change `FRONTEND_SUBNET`, and set
   `FORWARDED_ALLOW_IPS` to the first address in the new range. For `172.30.60.0/24`, that's
   `172.30.60.1`.
@@ -104,6 +103,11 @@ docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait
 ```
 
 This builds the app, sets up the database, and finishes when everything is ready.
+
+If you use other Compose files too, such as the one for
+[passwords in files](../deploy/README.md#environment-and-secret-configuration), add their `-f`
+options after the first one. Do that in every command in this guide, including when you come
+back to this step after an update or a problem.
 
 ## 4. Set up HTTPS
 
@@ -150,7 +154,7 @@ command, then check again.
 ## 6. Create the administrator
 
 ```sh
-docker compose --env-file .env -f deploy/docker-compose.yml run --rm api \
+docker compose --env-file .env -f deploy/docker-compose.yml run --rm app \
   python -m app.modules.auth.bootstrap local
 ```
 
@@ -183,15 +187,19 @@ After your server restarts, the app starts by itself, as long as
 [Docker starts with the server](https://docs.docker.com/engine/install/linux-postinstall/#configure-docker-to-start-on-boot-with-systemd).
 If you stopped the app, it stays off until you run the `start` command.
 
-You can also use `down` in place of `stop`. It removes the app's containers but keeps your
-data. To start the app again after that, use step 3's command.
+You can also use `down --remove-orphans` in place of `stop`. It removes the app's containers
+but keeps your data. To start the app again after that, use step 3's command.
 
 ### Update
 
 Before you update, remember that there's no backup or restore. There's also no supported way
 to undo an update that changed the database.
 
-1. Get the new version:
+1. If you changed one of the example files in `deploy/`, first
+   [make it a file of your own](#keep-your-changes-to-an-example-file). Otherwise, Git can
+   refuse the next command, and say that your local changes `would be overwritten`.
+
+   Get the new version:
 
    ```sh
    git pull
@@ -199,11 +207,44 @@ to undo an update that changed the database.
 
 2. If `.env` has no `FRONTEND_SUBNET` line, [fix the proxy's address](#fix-the-proxys-address).
 3. Compare `.env` with `.env.example`, and add any other new settings you need.
-4. Build and start the new version. This also updates the database:
+4. If you wrote a Compose file of your own that has settings for `api` or `web`, rename both
+   to `app`. If it has both, put their settings together. Delete any settings for `migrate`.
+5. If you keep passwords in files, let only their owner read them. Otherwise, on Linux,
+   Nginx could read them too, because it now runs in the same container as the API. If yours
+   aren't in `deploy/secrets/`, use their own folder:
 
    ```sh
-   docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait
+   chmod 600 deploy/secrets/*
    ```
+
+6. Build and start the new version. This also updates the database:
+
+   ```sh
+   docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait --remove-orphans
+   ```
+
+   If you use other Compose files too, add their `-f` options after the first one, as in
+   [step 3](#3-start-the-app).
+
+   Keep `--remove-orphans`. It removes containers that the new version no longer uses, which
+   would otherwise hold the app's port.
+
+#### Keep your changes to an example file
+
+Do this before `git pull`, or after it refused. To see which files you changed, run
+`git status --short deploy`. Each one has an `M` in front of it.
+
+1. Copy the file to a new name, then put the original back. For the example with passwords
+   in files:
+
+   ```sh
+   cp deploy/docker-compose.secrets.example.yml deploy/docker-compose.secrets.yml
+   git restore deploy/docker-compose.secrets.example.yml
+   ```
+
+2. From now on, use your copy in place of the example in every command, such as
+   `-f deploy/docker-compose.secrets.yml`.
+3. Go on with the update. Step 4 is about your copy too.
 
 #### Fix the proxy's address
 
@@ -224,13 +265,24 @@ For a proxy on the same server:
 3. Remove the app's containers and networks. This keeps your data:
 
    ```sh
-   docker compose --env-file .env -f deploy/docker-compose.yml down
+   docker compose --env-file .env -f deploy/docker-compose.yml down --remove-orphans
    ```
 
 4. Go on with the update.
 
 If something else already uses that range, choose another one, as in
 [step 2](#2-choose-your-settings).
+
+#### Remove networks that aren't used any more
+
+The app used to have separate `web` and `api` containers. If you installed it then, the update
+leaves two networks behind. They do no harm. To remove them:
+
+```sh
+docker network rm deploy_gateway deploy_api-egress
+```
+
+You can also delete the `GATEWAY_SUBNET` line from `.env`.
 
 ## Where your data is
 
@@ -247,14 +299,18 @@ server.
 If the app doesn't start, this shows its messages:
 
 ```sh
-docker compose --env-file .env -f deploy/docker-compose.yml logs migrate api web
+docker compose --env-file .env -f deploy/docker-compose.yml logs app
 ```
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| `Authentication requires an HTTPS PUBLIC_BASE_URL` or `PUBLIC_BASE_URL must be an HTTP(S) origin` in the messages | `PUBLIC_BASE_URL` doesn't start with `https://` | Correct it, then run step 3's command. |
-| `password authentication failed` in the messages | `POSTGRES_PASSWORD` isn't the password the database first started with | Put the first password back, then run step 3's command. If you don't have it, [change the database's password](../deploy/README.md#environment-and-secret-configuration). |
+| `Authentication requires an HTTPS PUBLIC_BASE_URL` or `PUBLIC_BASE_URL must be an absolute HTTP(S) URL` in the messages | `PUBLIC_BASE_URL` doesn't start with `https://` | Correct it, then run step 3's command. |
+| `Wellspent couldn't connect to the database` in the messages | Usually, `POSTGRES_PASSWORD` isn't the password the database first started with, or you keep passwords in files and left out their Compose file. The database's own messages then say `password authentication failed`. To see them, use the command above with `db` in place of `app`. | If you left out a Compose file, run step 3's command with it. Otherwise, put the first password back, then run step 3's command. If you don't have it, [change the database's password](../deploy/README.md#environment-and-secret-configuration). |
+| `The database update failed` in the messages, with the name of an update | A database update didn't work. The app doesn't start, and the database stays as it was. | Go back to the version you had before, or [report the problem](https://github.com/lucus-labs/wellspent/issues). The app's messages leave out the values in your data. |
+| `The database is newer than this version of Wellspent` in the messages | You started an older version than the one that last updated the database | Use the version you had before, or a newer one. |
+| `port is already allocated` when you update, or the app can't be reached afterwards | The update ran without `--remove-orphans`, so an old container held the app's port | Run the [update](#update) command again with `--force-recreate` added. |
+| `has neither an image nor a build context specified` when you update | A Compose file of your own still has settings for `api`, `web` or `migrate` | Follow step 4 of the [update](#update). |
 | "HTTPS required" and "Sign-in is unavailable" in the browser | The app doesn't trust your proxy | Do step 5's check. If this started after an update, [fix the proxy's address](#fix-the-proxys-address). |
 | "Invalid request origin" when you sign in | `PUBLIC_BASE_URL` isn't the address in your browser | Correct it, then run step 3's command. |
-| `Pool overlaps with other one on this address space` when you start the app | Another Docker network already uses the range of the network named in the message | Change `FRONTEND_SUBNET` for `deploy_frontend`, or `GATEWAY_SUBNET` for `deploy_gateway`, as in step 2. Run [`down`](#stop-start-and-update), then step 3's command. |
+| `Pool overlaps with other one on this address space` when you start the app | Another Docker network already uses the app's range | Change `FRONTEND_SUBNET`, as in step 2. Run [`down --remove-orphans`](#stop-start-and-update), then step 3's command. |
 | `has active endpoints` when you update | Your proxy's container is still attached to the app's network | Follow [Update an older installation](../deploy/README.md#update-an-older-installation). |

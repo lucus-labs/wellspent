@@ -3,24 +3,20 @@ services:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a private POSTGRES_PASSWORD (openssl rand -hex 24)}
 
-  api:
+  app:
     environment:
       AUTH_MODE: local
       AUTH_CSRF_SECRET_FILE: /run/secrets/local_auth_csrf
       PUBLIC_BASE_URL: https://localhost:${LOCAL_HTTPS_PORT:-8443}
+      FORWARDED_ALLOW_IPS: ${LOCAL_PROXY_IP:-172.31.90.254}
     secrets:
       - local_auth_csrf
-
-  web:
-    environment:
-      PUBLIC_BASE_URL: https://localhost:${LOCAL_HTTPS_PORT:-8443}
-      FORWARDED_ALLOW_IPS: ${LOCAL_PROXY_IP:-172.31.90.254}
 
   local-https:
     image: nginx:alpine
     restart: unless-stopped
     depends_on:
-      web:
+      app:
         condition: service_healthy
     ports:
       - "127.0.0.1:${LOCAL_HTTPS_PORT:-8443}:443"

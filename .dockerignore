@@ -1,5 +1,9 @@
 *
 !requirements.lock
+!deploy/
+deploy/*
+!deploy/start.sh
+!deploy/update_database.py
 !src/
 src/*
 !src/api/
@@ -20,10 +24,8 @@ src/web/*
 !src/web/package-lock.json
 !src/web/vite.config.js
 !src/web/index.html
-!src/web/Dockerfile
 !src/web/nginx.conf.template
 !src/web/proxy.conf
-!src/web/docker-entrypoint.sh
 !src/web/src/
 !src/web/src/**
 !src/web/public/

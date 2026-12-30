@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "check_network_isolation.sh"
 
-# The database is on one network. The API is on three, so it has three addresses.
+# The database is on one network. The app is on two, so it has two addresses.
 DOCKER = """#!/bin/sh
 here=$(dirname "$0")
 case "$*" in
@@ -28,13 +28,13 @@ case "$*" in
   port*) cat "$here/ports-$2" ;;
   *compose.project*) echo wellspent ;;
   *range*db) echo "10.0.1.2 " ;;
-  *range*api) echo "10.0.1.3 10.0.2.3 10.0.3.3 " ;;
+  *range*app) echo "10.0.1.3 10.0.2.3 " ;;
   *wellspent_data*) echo 10.0.1.2 ;;
-  *wellspent_gateway*) echo 10.0.2.3 ;;
+  *wellspent_frontend*) echo 10.0.2.3 ;;
   *) exit 1 ;;
 esac
 """
-# Stands in for the connection. It answers only once all eight probes have started, so
+# Stands in for the connection. It answers only once all five probes have started, so
 # running them one by one never finishes.
 TIMEOUT = """#!/bin/bash
 here=$(dirname "$0")
@@ -42,7 +42,7 @@ IFS=/ read -r _ _ _ ip port <<< "$4"
 echo "$NETWORK $ip $port" > "$here/started/$$"
 echo "$1" >> "$here/seconds"
 for _ in {1..200}; do
-  if [ "$(ls "$here/started" | wc -l)" -eq 8 ]; then
+  if [ "$(ls "$here/started" | wc -l)" -eq 5 ]; then
     grep -qx "$NETWORK $ip $port" "$here/reachable" && exit 0
     exit "$(cat "$here/blocked-code")"
   fi
@@ -50,18 +50,16 @@ for _ in {1..200}; do
 done
 exit 99
 """
-SERVICES = ["db", "api", "migrate"]
+SERVICES = ["db", "app"]
+APP_PORT = "80/tcp -> 127.0.0.1:8000\n"
 CONTROLS = {
     "data 10.0.1.2 5432": "Postgres on data",
-    "gateway 10.0.2.3 8000": "API on gateway",
+    "frontend 10.0.2.3 80": "app on frontend",
 }
 ISOLATED = {
     "frontend 10.0.1.2 5432": "Postgres",
-    "api-egress 10.0.1.2 5432": "Postgres",
-    "gateway 10.0.1.2 5432": "Postgres",
     "frontend 10.0.1.3 8000": "API",
     "frontend 10.0.2.3 8000": "API",
-    "frontend 10.0.3.3 8000": "API",
 }
 
 
@@ -72,7 +70,7 @@ class Stack:
         for name, text in {"docker": DOCKER, "timeout": TIMEOUT}.items():
             self.answers(**{name: text})
             (folder / name).chmod(0o755)
-        self.answers(**{f"ports-{service}": "" for service in SERVICES})
+        self.answers(**{"ports-db": "", "ports-app": APP_PORT})
         self.answers(broken="", reachable="\n".join(CONTROLS))
         self.answers(**{"blocked-code": "124"})
 
@@ -117,7 +115,7 @@ def test_an_isolated_stack_passes_with_every_probe(stack: Stack, blocked: str) -
     ]
     assert sorted(started) == sorted([*CONTROLS, *ISOLATED])
     seconds = (stack.folder / "seconds").read_text(encoding="utf-8").split()
-    assert seconds == ["4"] * 8
+    assert seconds == ["4"] * 5
 
 
 @pytest.mark.parametrize("probe", ISOLATED)
@@ -157,10 +155,22 @@ def test_every_problem_is_listed(stack: Stack) -> None:
     assert len(stack.problems()) == 2
 
 
-@pytest.mark.parametrize("service", SERVICES)
-def test_a_published_port_fails(stack: Stack, service: str) -> None:
-    stack.answers(**{f"ports-{service}": "5432/tcp -> 127.0.0.1:5432"})
-    assert stack.problems() == [f"FAIL: {service} publishes a host port"]
+def test_a_published_database_port_fails(stack: Stack) -> None:
+    stack.answers(**{"ports-db": "5432/tcp -> 127.0.0.1:5432\n"})
+    assert stack.problems() == ["FAIL: db publishes a host port"]
+
+
+@pytest.mark.parametrize("port", ["8000/tcp", "80/udp", "8080/tcp"])
+@pytest.mark.parametrize("first", [True, False])
+def test_the_app_may_publish_only_port_80(stack: Stack, port: str, first: bool) -> None:
+    ports = [f"{port} -> 127.0.0.1:8001\n", APP_PORT]
+    stack.answers(**{"ports-app": "".join(ports if first else reversed(ports))})
+    assert stack.problems() == ["FAIL: app publishes a port other than 80"]
+
+
+def test_the_app_must_publish_port_80(stack: Stack) -> None:
+    stack.answers(**{"ports-app": ""})
+    assert stack.problems() == ["FAIL: app doesn't publish port 80"]
 
 
 @pytest.mark.parametrize("service", SERVICES)

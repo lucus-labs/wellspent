@@ -45,6 +45,22 @@ The build:
   right year and place
 - checks the Docker Compose file
 
+## App image
+
+The app runs as one image, built from the `Dockerfile` in the main folder. To check a real
+image, start Docker, then run:
+
+```sh
+docker build --tag wellspent-check .
+.venv/bin/python scripts/check_app_image.py wellspent-check
+docker image rm wellspent-check
+```
+
+The check takes about two minutes. It starts the image with a made-up database, people and
+passwords, under its own project name, ports and networks, so it doesn't touch an installed
+copy. It then removes everything it started. GitHub runs it for each pull request, on x86-64
+and ARM64. A few parts of it work only on Linux, and it says when it skips one.
+
 ## Python tests
 
 After the build, you can run all the Python tests again from the main folder. This doesn't
@@ -142,7 +158,7 @@ again.
 | `src/engine/` | The Python code for financial projections. It has no projections yet. It only turns values into exact decimal amounts and works out ages. |
 | `src/taxdata/` | Canadian tax data for each year. The files have no tax figures yet. |
 | `tests/` | Reserved for tests of the whole app, or of several parts together. It has no tests yet. Most tests for the web app, API, engine and tax data are inside those parts' folders. |
-| `deploy/` | The main Docker Compose setup, with optional extras for local HTTPS, secret files and setting up the first administrator when you sign in through an identity provider |
+| `deploy/` | The main Docker Compose setup, the scripts that start the app and update its database, with optional extras for local HTTPS, secret files and setting up the first administrator when you sign in through an identity provider |
 | `deploy/tests/` | Checks of the deployment setup |
 | `scripts/` | The build script, and checks of the code, its history and the running containers |
 | `scripts/tests/` | Checks of the repository itself, and a few of the API, engine and tax data |
