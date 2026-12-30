@@ -146,28 +146,102 @@ def test_e2_save_replace_zero_and_reload(admin, database_url_in_use):
     assert [row["amount"] for row in rows(database_url_in_use, "spending_total")] == [0]
 
 
-def test_e2_only_this_month_by_alberta_date(admin, clock):
+def test_e2_later_months_are_404_and_earlier_ones_open(admin, clock):
     food = category(opened(admin), "Food")["id"]
-    for path in (
-        f"{SPENDING}/2027-06",
-        f"{SPENDING}/2027-08",
-        f"{SPENDING}/2026-07",
-    ):
+    for path in (f"{SPENDING}/2027-08", f"{SPENDING}/2028-01", f"{SPENDING}/9999-12"):
         assert admin.get(path).status_code == 404
         assert save(admin, food, month=path).status_code == 404
-    assert (
-        admin.get(MONTH).status_code,
-        save(admin, food).status_code,
-    ) == (200, 200)
+    for path in (f"{SPENDING}/2027-06", f"{SPENDING}/2026-07", f"{SPENDING}/2000-01"):
+        assert check_shape(admin.get(path))["month"] == path.rsplit("/", 1)[1]
     # 6 pm on 31 July in Alberta is already 1 August in UTC.
     clock(datetime(2027, 8, 1, 0, 30, tzinfo=UTC))
     assert check_shape(admin.get(MONTH))["month"] == "2027-07"
+    assert admin.get(f"{SPENDING}/2027-08").status_code == 404
     clock(datetime(2027, 8, 1, 6, 30, tzinfo=UTC))
     assert check_shape(admin.get(f"{SPENDING}/2027-08"))["month"] == "2027-08"
-    assert admin.get(MONTH).status_code == 404
     page = opened(admin)
     assert page["month"] == "2027-08"
     assert category(page, "Food")["total"] is None
+
+
+@pytest.mark.parametrize(
+    ("now", "newest", "later"),
+    [
+        (datetime(2026, 12, 29, 18, 0, tzinfo=UTC), "2026-12", "2027-01"),
+        (datetime(2027, 1, 1, 18, 0, tzinfo=UTC), "2027-01", "2027-02"),
+    ],
+)
+def test_e1_range_runs_from_2000_01_to_the_current_month(
+    admin, clock, now, newest, later
+):
+    clock(now)
+    assert opened(admin)["month"] == newest
+    for month in ("2000-01", "2026-11", newest):
+        assert check_shape(admin.get(f"{SPENDING}/{month}"))["month"] == month
+    for month in (
+        "1999-12",
+        "0000-01",
+        "0001-01",
+        "2026-13",
+        "2026-1",
+        "2026-11x",
+        later,
+    ):
+        assert admin.get(f"{SPENDING}/{month}").status_code == 404
+
+
+def test_e2_a_save_changes_only_its_own_month(admin, clock, database_url_in_use):
+    clock(datetime(2026, 12, 29, 18, 0, tzinfo=UTC))
+    page = opened(admin)
+    housing = category(page, "Housing")["id"]
+    december = f"{SPENDING}/2026-12"
+    november = f"{SPENDING}/2026-11"
+    save(admin, housing, "2,400.00", month=december)
+    nothing = check_shape(admin.get(november))
+    assert [item["name"] for item in nothing["categories"]] == NAMES
+    assert all(item["total"] is None for item in nothing["categories"])
+    page = check_shape(save(admin, housing, "2,100.00", month=november))
+    assert category(page, "Housing")["total"]["amount"] == "2100.00"
+    page = check_shape(admin.get(december))
+    assert category(page, "Housing")["total"]["amount"] == "2400.00"
+    assert len(rows(database_url_in_use, "spending_total")) == 2
+
+
+def test_e4_opening_an_earlier_month_saves_nothing(admin, clock, database_url_in_use):
+    clock(datetime(2026, 12, 29, 18, 0, tzinfo=UTC))
+    opened(admin)
+    before = (
+        rows(database_url_in_use, "spending_category"),
+        rows(database_url_in_use, "spending_setup"),
+    )
+    for month in ("2026-11", "2000-01"):
+        page = check_shape(admin.get(f"{SPENDING}/{month}"))
+        assert [item["name"] for item in page["categories"]] == NAMES
+        assert all(item["total"] is None for item in page["categories"])
+    assert rows(database_url_in_use, "spending_total") == []
+    assert (
+        rows(database_url_in_use, "spending_category"),
+        rows(database_url_in_use, "spending_setup"),
+    ) == before
+
+
+def test_e4_a_month_never_opened_adds_no_categories(admin, clock, database_url_in_use):
+    clock(datetime(2026, 12, 29, 18, 0, tzinfo=UTC))
+    assert check_shape(admin.get(f"{SPENDING}/2026-11"))["categories"] == []
+    assert rows(database_url_in_use, "spending_category") == []
+    assert rows(database_url_in_use, "spending_setup") == []
+
+
+def test_e4_an_earlier_month_stays_in_its_own_household(
+    admin, clock, database_url_in_use
+):
+    clock(datetime(2026, 12, 29, 18, 0, tzinfo=UTC))
+    food = category(opened(admin), "Food")["id"]
+    save(admin, food, "9.00", month=f"{SPENDING}/2026-11")
+    other = neighbour_in_another_household(admin, database_url_in_use)
+    page = check_shape(other.get(f"{SPENDING}/2026-11"))
+    assert page["categories"] == []
+    assert save(other, food, month=f"{SPENDING}/2026-11").status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -179,6 +253,9 @@ def test_e2_only_this_month_by_alberta_date(admin, clock):
         "2027-00",
         "02027-07",
         "2027-07x",
+        "2026-1",
+        "1999-12",
+        "２０２６-１１",
         "２０２７-０７",
         "٢٠٢٧-٠٧",
         "+2027-07",

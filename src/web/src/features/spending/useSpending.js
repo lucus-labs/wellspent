@@ -1,10 +1,13 @@
 import { onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
-import { fieldErrors, openSpending, saveTotal } from './spending.js'
+import { fieldErrors, openSpending, readMonth, saveTotal } from './spending.js'
 
 export function useSpending({ session, sessionEnded, focusAfter }) {
   const page = shallowRef(null)
   const running = ref('')
   const loadFailed = ref(false)
+  const monthError = ref('')
+  // The newest month, from the opening answer; an earlier month's answer can't change it.
+  const newest = ref('')
   // What someone typed stays here until it is saved or canceled.
   const entries = reactive(new Map())
   let current
@@ -21,6 +24,8 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
     entries.clear()
     running.value = ''
     loadFailed.value = false
+    monthError.value = ''
+    newest.value = ''
   }
 
   onScopeDispose(reset)
@@ -48,9 +53,13 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
     const task = start('load')
     if (!task) return
     loadFailed.value = false
+    monthError.value = ''
     try {
       const answer = await openSpending(task.session.csrf_token)
-      if (isCurrent(task)) page.value = answer
+      if (isCurrent(task)) {
+        page.value = answer
+        newest.value = answer.month
+      }
     } catch (error) {
       if (!isCurrent(task)) return
       if (error.status === 401) expired(error)
@@ -85,7 +94,10 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
   async function refresh(task) {
     try {
       const answer = await openSpending(task.session.csrf_token)
-      if (isCurrent(task)) page.value = answer
+      if (isCurrent(task)) {
+        page.value = answer
+        newest.value = answer.month
+      }
     } catch (error) {
       if (!isCurrent(task)) return
       if (error.status === 401) expired(error)
@@ -93,6 +105,31 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
         page.value = null
         loadFailed.value = true
       }
+    }
+  }
+
+  // True while a form is open, so the month can't change under what someone is typing.
+  const typing = () => [...entries.values()].some((entry) => entry.draft)
+
+  // Resolves to true when the chosen month is now shown, false when the old one stays.
+  async function choose(month) {
+    if (running.value || !page.value || typing() || month === page.value.month) return false
+    const task = start('month')
+    if (!task) return false
+    monthError.value = ''
+    try {
+      const answer = await readMonth(month)
+      if (!isCurrent(task)) return false
+      page.value = answer
+      entries.clear()
+      return true
+    } catch (error) {
+      if (!isCurrent(task)) return false
+      if (error.status === 401) expired(error)
+      else monthError.value = "We couldn't open that month. The month shown hasn't changed."
+      return false
+    } finally {
+      if (isCurrent(task)) running.value = ''
     }
   }
 
@@ -142,5 +179,5 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
     }
   }
 
-  return { page, running, loadFailed, entryFor, load, action, type, save }
+  return { page, running, loadFailed, monthError, newest, typing, entryFor, load, choose, action, type, save }
 }
