@@ -57,7 +57,8 @@ def queue(
 ) -> dict[str, Any]:
     """The same pull request in the merge queue, and the event that CI's start sends."""
     pull.parents[QUEUED] = [MAIN, HEAD]
-    pull.trees = {MAIN: {"README.md": OLD}, QUEUED: {"README.md": OLD, PLAN: NEW}}
+    before = {"README.md": OLD, PLAN: OLD}
+    pull.trees = {MAIN: before, QUEUED: before | {PLAN: NEW}}
     run = {"event": "merge_group", "head_sha": QUEUED, "head_branch": QUEUE_BRANCH}
     event = tmp_path / "queue.json"
     event.write_text(json.dumps({"workflow_run": run}))
@@ -288,7 +289,7 @@ def test_the_queue_judges_only_the_pull_requests_own_changes(
 ) -> None:
     pull.add_pull(29, [changed("factory/gate.py")], head={"sha": AHEAD})
     pull.parents[QUEUED] = [AHEAD, HEAD]
-    pull.trees[AHEAD] = {"README.md": OLD, "factory/gate.py": NEW}
+    pull.trees[AHEAD] = pull.trees[MAIN] | {"factory/gate.py": NEW}
     pull.trees[QUEUED] = pull.trees[AHEAD] | {PLAN: NEW}
     assert gate.main() == 0
     assert fake_app.counted == "success"
@@ -299,12 +300,12 @@ def test_the_queue_judges_only_the_pull_requests_own_changes(
     [
         # Main moved the file, so Git makes the change in its new place.
         ({"factory/plan.md": OLD}, {"factory/plan.md": NEW}),
-        ({}, {PLAN: NEW, "factory/plan.md": NEW}),
-        ({"factory/plan.md": OLD}, {PLAN: NEW}),
+        ({PLAN: OLD}, {PLAN: NEW, "factory/plan.md": NEW}),
+        ({PLAN: OLD, "factory/plan.md": OLD}, {PLAN: NEW}),
     ],
 )
 @pytest.mark.usefixtures("queue")
-def test_the_queue_refuses_a_merge_that_changes_other_files(
+def test_the_queue_refuses_a_change_that_the_gate_did_not_check(
     pull: FakeGitHub,
     fake_app: FakeApp,
     before: dict[str, str],
@@ -318,9 +319,23 @@ def test_the_queue_refuses_a_merge_that_changes_other_files(
 
 
 @pytest.mark.usefixtures("queue")
+def test_the_queue_refuses_an_edit_that_was_checked_as_a_new_file(
+    pull: FakeGitHub, fake_app: FakeApp
+) -> None:
+    test = "src/engine/tests/test_new.py"
+    pull.files[30] = [changed(test, "added")]
+    pull.trees = {MAIN: {}, QUEUED: {test: NEW}}
+    assert gate.main() == 0
+
+    pull.trees[MAIN] = {test: OLD}
+    assert gate.main() == 1
+    assert fake_app.counted == "failure"
+
+
+@pytest.mark.usefixtures("queue")
 def test_the_queue_reads_approvals_again(pull: FakeGitHub, fake_app: FakeApp) -> None:
     pull.files[30] = [changed("factory/gate.py")]
-    pull.trees[QUEUED] = {"README.md": OLD, "factory/gate.py": NEW}
+    pull.trees = {MAIN: {"factory/gate.py": OLD}, QUEUED: {"factory/gate.py": NEW}}
     assert gate.main() == 1
     assert (fake_app.checks[0]["head_sha"], fake_app.counted) == (QUEUED, "failure")
 
@@ -444,6 +459,12 @@ def test_only_the_real_queue_starts_the_queue_job() -> None:
         "github.event.workflow_run.event == 'merge_group'"
     )
     assert jobs["queue"]["steps"] == jobs["gate"]["steps"]
+    # A shared group would cancel a waiting check, and that merge would never finish.
+    assert workflow["concurrency"] == {
+        "group": "factory-gate-${{ github.event.pull_request.number || "
+        "github.event.workflow_run.head_sha }}",
+        "cancel-in-progress": False,
+    }
 
 
 def test_only_the_gate_step_can_read_the_key() -> None:

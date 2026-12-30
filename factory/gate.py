@@ -566,15 +566,16 @@ def check_queued(
     except Rejected as error:
         return Report(problems=[str(error)])
     report = check(github, policy, number, head_sha)
-    # Git carries a change along when main has moved the file, so it could reach a file
-    # that the check above never saw.
-    judged = {change.path for _, change in report.files}
-    merged = {change.path for change in changes_between(github, onto, queue_sha)}
-    if report.passed and (extra := sorted(merged - judged)):
+    # The check above compares with where the branch left main, and main can have changed
+    # since. Git edits a file where main moved it, and a file that's new on the branch can
+    # be on main already, so it's an edit now.
+    judged = {change for _, change in report.files}
+    merged = changes_between(github, onto, queue_sha)
+    if report.passed and (other := [c.path for c in merged if c not in judged]):
         report.problems.append(
-            "Merging this would also change files that it doesn't change itself, "
-            f"probably because `{BASE}` moved them: {quote_paths(extra)}. Take in "
-            f"`{BASE}`, then check it again."
+            "Merging this would change files in a way that the gate didn't check, "
+            f"because `{BASE}` has changed: {quote_paths(other)}. Take in `{BASE}`, "
+            "then check it again."
         )
     report.notes.append(f"The merge queue is merging #{number} at commit {head_sha}.")
     return report

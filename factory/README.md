@@ -169,6 +169,7 @@ queue, runs the checks on the result, and merges it if they pass.
   they are then, and judges only that pull request's own changes.
 
 If GitHub takes a pull request out of the queue, find out which check failed and fix it.
+If **Factory result** is missing, look at the **Factory gate** run in the **Actions** tab.
 Then the owner chooses **Merge when ready** again.
 
 ## See what could merge by itself
@@ -303,9 +304,9 @@ source. Two jobs do the checking, and both take the rules from `main`:
 - **Factory gate for the merge queue** runs when CI starts in the queue, and reports on the
   commit the queue made. First it confirms that this commit merges the newest commit of the
   pull request it's for. That works only while the queue's merge method is **Merge commit**.
-  It also confirms that merging changes only files the pull request changes itself. If
-  `main` has moved one of them, Git would carry the change to the new place, so the branch
-  has to take in `main` first.
+  It also confirms that merging makes only changes that the gate checked. If `main` has
+  moved a file that the pull request edits, for example, Git makes the edit in the new
+  place, so the branch has to take in `main` first.
 
 Don't require either job. The first doesn't run in the queue, and the second runs only
 there.
@@ -316,7 +317,9 @@ stays in progress and blocks the merge. If it stops sooner, for example because 
 key is missing or was revoked, a pull request can still show an older result. That alone
 can't merge it, because the queue's commit is new and has no result until the App reports
 one. Even so, don't add a pull request to the queue while its newest gate run is missing,
-cancelled or failed. To run the gate again, edit the pull request description.
+cancelled or failed. To run the gate again, edit the pull request description. That doesn't
+check the queue's commit again, so for that, take the pull request out of the queue and add
+it again.
 
 The gate's token for the App can only write checks, and only in this repository. The
 App's ID is the variable `FACTORY_APP_ID` and its key is the secret
@@ -417,13 +420,18 @@ at a time.
 
 - **The rules on `main` are repository settings.** Nothing here can tell if someone
   changes them. They should require a pull request, **Factory result**, every check in
-  `required_checks`, and the merge queue, with **Merge commit** as its method and **Only
-  merge non-failing pull requests** turned on. Without that last one, a pull request that
-  the gate refused could merge if the one behind it in the queue passed. They shouldn't
-  require branches to be up to date before merging.
-- **Taking an approval away doesn't stop a merge that the queue has already checked.** The
-  gate runs once for each commit the queue makes. To stop the merge, take the pull request
-  out of the queue.
+  `required_checks`, and the merge queue. They shouldn't require branches to be up to date
+  before merging, unless the queue is off. The queue needs:
+  - **Merge commit** as its method.
+  - **Only merge non-failing pull requests** turned on. Without it, a pull request that the
+    gate refused could merge if the one behind it in the queue passed.
+  - A build concurrency of 1, and 1 as the most and fewest pull requests to merge at once.
+    With more, the gate could check a pull request before the ones ahead of it merge. Then
+    two could close the same story, or one could merge under rules that the one ahead of it
+    changes.
+- **The queue checks each pull request once.** After that, taking an approval away, changing
+  the title or description, or linking another issue doesn't stop the merge. To stop it, take
+  the pull request out of the queue.
 - **A changed design or feature can leave an old result showing.**
   `factory-recheck.yml` runs the gate again when an approved one is edited, closed or
   reopened, or an approval label is added or removed. Until that finishes, or if it
