@@ -73,6 +73,7 @@ def test_a_failure_does_not_print_a_password_set_separately(tmp_path: Path) -> N
     [
         "postgresql://tester:x@made-up@127.0.0.1:1/example",
         "postgresql://tester:x@y/made-up@127.0.0.1:1/example",
+        "postgresql://test/er:made-up@127.0.0.1:1/example",
         "postgresql://tester:made-up@value:x@127.0.0.1:made-up/example",
         "postgresql://tester@127.0.0.1:1/example?password=made-up",
         "postgresql://tester@127.0.0.1:1/example?sslpassword=made-up",
@@ -87,4 +88,30 @@ def test_an_address_that_would_show_the_password_is_refused(
 
     assert result.returncode == pytest.ExitCode.USAGE_ERROR
     assert "TEST_DATABASE_URL must look like" in result.stderr
+    assert "made-up" not in result.stdout + result.stderr
+
+
+def test_a_refused_address_is_not_printed_when_the_file_loads_late(
+    tmp_path: Path,
+) -> None:
+    # Without a path to the tests, pytest loads conftest.py while it collects them.
+    tests = tmp_path / "api"
+    tests.mkdir()
+    (tests / "conftest.py").write_bytes((API / "conftest.py").read_bytes())
+    (tests / "test_failing.py").write_text(FAILING, encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-n", "0", "-vv", "--showlocals"],
+        cwd=tmp_path,
+        env={
+            "PATH": os.environ["PATH"],
+            "TEST_DATABASE_URL": "postgresql://tester:x@made-up@127.0.0.1:1/example",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "TEST_DATABASE_URL must look like" in result.stdout
     assert "made-up" not in result.stdout + result.stderr

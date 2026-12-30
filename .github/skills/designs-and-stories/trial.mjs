@@ -153,11 +153,17 @@ async function chooseSettings(project, folder) {
 // A service can be reached without publishing a port if it's on a network that isn't the trial's
 // own, such as this computer's. So this lists the networks that are allowed.
 function checkNetworks({ services, networks }) {
-  for (const [name, { network_mode: mode }] of Object.entries(services)) {
+  for (const [name, { network_mode: mode, build }] of Object.entries(services)) {
     if (mode !== undefined && !/^(none|service:.+)$/.test(mode)) {
       throw new Error(
         `Not started. The ${name} service has network_mode: ${mode}, which could let other ` +
           "computers reach the trial. Use the trial's own networks.",
+      )
+    }
+    if (!['default', 'none'].includes(build?.network ?? 'default')) {
+      throw new Error(
+        `Not started. The ${name} service's build uses network: ${build.network}, which could ` +
+          'let other computers reach it. Remove that setting.',
       )
     }
   }

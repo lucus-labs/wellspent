@@ -35,12 +35,15 @@ def pytest_configure(config: pytest.Config) -> None:
         url = make_url(address)
     except (ArgumentError, ValueError):
         url = None
-    # A second @ means part of the password was read as the host or database name.
-    misplaced = address.count("@") > 1 or (
-        url is not None and any("password" in key.lower() for key in url.query)
+    # The only @ allowed is the one that ends the user and password. Any other means that
+    # part of the password was read as the host or database name.
+    misplaced = url is not None and (
+        address.count("@") > (url.username is not None)
+        or any("password" in key.lower() for key in url.query)
     )
     # Raised out here because the original error can include part of the password.
     if url is None or misplaced:
+        del address, url  # --showlocals would print them.
         raise pytest.UsageError(
             "TEST_DATABASE_URL must look like postgresql://user:password@host:port/name,"
             " with special characters in the password encoded, such as %40 for @"

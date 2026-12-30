@@ -215,6 +215,7 @@ LOCAL_PORT = {"target": 80, "host_ip": "127.0.0.1"}
         ({"network_mode": "container:other"}, {}, "network_mode: container:other"),
         ({"network_mode": "some-network"}, {}, "network_mode: some-network"),
         ({"network_mode": "xservice:api"}, {}, "network_mode: xservice:api"),
+        ({"build": {"network": "host"}}, {}, "web service's build uses network: host"),
         ({}, {"driver": "host"}, "data network has its own driver"),
         ({}, {"driver": "macvlan"}, "data network has its own driver"),
         (
@@ -249,7 +250,7 @@ def test_a_service_may_use_no_network_or_share_another_service_s(
 ) -> None:
     services = {
         **PLAN["services"],
-        "job": {"network_mode": "none"},
+        "job": {"network_mode": "none", "build": {"network": "none"}},
         "proxy": {"network_mode": "service:api"},
     }
     networks = {"data": {"driver": "bridge"}, "default": None}
