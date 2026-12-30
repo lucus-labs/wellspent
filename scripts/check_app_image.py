@@ -2,9 +2,10 @@
 
 Build the image first, then name it: python scripts/check_app_image.py wellspent-check
 
-It starts the image with the files in deploy/, under a project name, ports and networks of
-its own. Everything it creates in Docker has its label, and it removes only what has that
-label. It never removes the image.
+It sets up a folder as someone who installs a release does, with the published Compose file,
+then starts the image there. It has a project name, ports and networks of its own. Everything
+it creates in Docker has its label or its project name, and it removes only what has one of
+those. It never removes the image, and never downloads a release.
 """
 
 from __future__ import annotations
@@ -42,6 +43,46 @@ PROVIDER = "id.test"
 KEPT = ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG")
 # The networks an installed copy uses unless it's told otherwise. It may be stopped.
 INSTALLED = ("172.30.57.0/24", "172.30.58.0/24")
+
+# The files that an installed copy uses, and what each is called there.
+FILES = {
+    "docker-compose.release.yml": "compose.yaml",
+    "docker-compose.local-https.yml": "docker-compose.local-https.yml",
+    "local-https.conf": "local-https.conf",
+    "docker-compose.secrets.example.yml": "docker-compose.secrets.yml",
+    "docker-compose.oidc-bootstrap.example.yml": "docker-compose.oidc-bootstrap.yml",
+}
+ADMINISTRATOR_FILE = FILES["docker-compose.oidc-bootstrap.example.yml"]
+
+# Someone's own proxy, in a Compose file of its own.
+PROXY_FILE = "my-proxy.yml"
+PROXY = """
+services:
+  my-proxy:
+    image: nginx:alpine
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MY_PROXY_PORT}:80"
+    networks:
+      - frontend
+    volumes:
+      - ./my-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+"""
+# It looks the app up for each request, because an update can change its address.
+PROXY_SETTINGS = """
+server {
+    listen 80;
+    resolver 127.0.0.11 valid=1s;
+    set $app http://app:80;
+    location / {
+        proxy_pass $app;
+    }
+}
+"""
+# Part of an older version. An update has to remove it.
+OLD_FILE = "old-version.yml"
 
 # Answers with what the API is told about each request, in place of the real API.
 ECHO_APP = """
@@ -112,6 +153,16 @@ print(api.getresponse().read().decode())
 """
 
 
+READ_LICENSES = """
+import json, pathlib
+folder = pathlib.Path("/app/licenses")
+print(json.dumps({
+    str(path.relative_to(folder)): path.read_text(encoding="utf-8")
+    for path in folder.rglob("*") if path.is_file()
+}))
+"""
+
+
 class CheckFailed(Exception):
     pass
 
@@ -130,11 +181,13 @@ def docker(
     env: Mapping[str, str] | None = None,
     text: str | None = None,
     timeout: float = 420,
+    folder: Path | None = None,
 ) -> str:
     """Run Docker, and stop with what it said if that fails."""
     kept = {name: os.environ[name] for name in KEPT if name in os.environ}
     result = subprocess.run(
         ["docker", *arguments],
+        cwd=folder,
         env={**kept, **(env or {})},
         input=text,
         stdin=subprocess.DEVNULL if text is None else None,
@@ -268,6 +321,33 @@ def wait_until(ready: Callable[[], object], message: str, seconds: float = 90) -
         time.sleep(0.5)
 
 
+def expected_licenses(lock: Mapping[str, Any]) -> set[str]:
+    """List the packages that end up in the web app. Tailwind's styles do too."""
+    return {
+        f"{path.rpartition('node_modules/')[2]}@{package['version']}"
+        for path, package in lock["packages"].items()
+        if path and (not package.get("dev") or path == "node_modules/tailwindcss")
+    }
+
+
+def check_licenses(found: Mapping[str, str]) -> None:
+    """Compare the licenses in the image with the repository's own files and package list."""
+    for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+        wanted = (ROOT / name).read_text(encoding="utf-8")
+        expect(wanted.strip(), f"The repository's {name} is empty.")
+        expect(found.get(name) == wanted, f"The image doesn't have the same {name}.")
+    lock = json.loads((ROOT / "src/web/package-lock.json").read_text(encoding="utf-8"))
+    packages = expected_licenses(lock)
+    expect(
+        any(name.startswith("tailwindcss@") for name in packages),
+        "The package list has no Tailwind.",
+    )
+    for name in sorted(packages):
+        # Each file starts with the package's name, so that alone isn't a license.
+        first, _, text = found.get(f"web/{name}.txt", "").partition("\n")
+        expect(first == name and text.strip(), f"The image has no license for {name}.")
+
+
 def update_file(number: str, after: str, *statements: str) -> str:
     """Write a made-up database update."""
     lines = "".join(f"    op.execute({statement!r})\n" for statement in statements)
@@ -283,12 +363,14 @@ class ImageCheck:
     def __init__(self, image: str, folder: Path) -> None:
         self.image = image
         self.folder = folder
+        self.installed = folder / "installed"
         self.project = f"wellspent-check-{secrets.token_hex(4)}"
         self.label = f"{LABEL}={self.project}"
         self.step_name = "preparing"
         self.network = ""
         self.port = ""
         self.settings: dict[str, str] = {}
+        self.proxy = ""
 
         # Every one of these is made up, and none may show in the app's log.
         self.private = {
@@ -301,6 +383,7 @@ class ImageCheck:
 
     def write(self, name: str, text: str, mode: int = 0o644) -> str:
         path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.touch(mode=mode)
         path.write_text(text, encoding="utf-8")
         return str(path)
@@ -320,54 +403,69 @@ class ImageCheck:
 
     def prepare(self) -> None:
         self.network = free_network(networks_in_use())
-        self.port, https = free_ports(2)
+        self.port, https, self.proxy = free_ports(3)
         self.address = f"https://localhost:{https}"
-        self.make_certificate("local", "localhost")
-        self.make_certificate("provider", PROVIDER)
+        self.installed.mkdir()
+        for name, copy in FILES.items():
+            shutil.copyfile(ROOT / "deploy" / name, self.installed / copy)
+        self.write(f"installed/{PROXY_FILE}", PROXY)
+        self.write("installed/my-proxy.conf", PROXY_SETTINGS)
+        # The names that the example files use.
         database = (
             f"postgresql://wellspent:{self.private['postgres']}@db:5432/wellspent"
         )
-        self.files = {
-            "postgres_password": self.private["postgres"],
-            "database_url": database,
-            "auth_csrf": self.private["csrf"],
-            "local_auth_csrf": self.private["csrf"],
-            "oidc_client_secret": self.private["oidc"],
+        administrator = {
+            "issuer": f"https://{PROVIDER}",
+            "subject": "made-up-subject",
+            "username": "check-provider",
         }
-        for name, text in self.files.items():
-            self.write(name, text, 0o600)
+        for name, text in {
+            "postgres-password": self.private["postgres"],
+            "database-url": database,
+            "auth-csrf": self.private["csrf"],
+            "local-auth-csrf": self.private["csrf"],
+            "oidc-client-secret": self.private["oidc"],
+            "oidc-bootstrap.json": json.dumps(administrator),
+        }.items():
+            self.write(f"installed/secrets/{name}", text, 0o600)
+        self.make_certificate("installed/secrets/local-tls", "localhost")
+        self.make_certificate("provider", PROVIDER)
+        self.certificate = self.installed / "secrets" / "local-tls.crt"
         self.settings = {
+            # No release has this version, so a mistake here can't download one.
+            "WELLSPENT_VERSION": "0.0.0-image-check",
             "APP_PORT": self.port,
             "LOCAL_HTTPS_PORT": https,
+            "MY_PROXY_PORT": self.proxy,
             "FRONTEND_SUBNET": f"{self.network}.0/24",
             "LOCAL_PROXY_SUBNET": f"{self.network}.0/24",
             "LOCAL_PROXY_POOL": f"{self.network}.0/25",
             "LOCAL_PROXY_IP": f"{self.network}.254",
-            "LOCAL_TLS_CERT_FILE": str(self.folder / "local.crt"),
-            "LOCAL_TLS_KEY_FILE": str(self.folder / "local.key"),
-            "LOCAL_CSRF_FILE": str(self.folder / "local_auth_csrf"),
             # Wrong on purpose, so the app works only if it reads the files.
             "POSTGRES_PASSWORD": "not-the-password",
         }
 
+    def use_files(self, *extra: str) -> None:
+        """Name every Compose file in .env, as the guide says, so each command uses them all."""
+        files = [
+            "compose.yaml",
+            FILES["docker-compose.local-https.yml"],
+            FILES["docker-compose.secrets.example.yml"],
+            PROXY_FILE,
+            *extra,
+            "override.json",
+        ]
+        settings = {**self.settings, "COMPOSE_FILE": ":".join(files)}
+        lines = [f"{name}={value}\n" for name, value in settings.items()]
+        self.write("installed/.env", "".join(lines))
+
     def compose(self, *arguments: str, text: str | None = None) -> str:
-        files = (
-            ROOT / "deploy" / "docker-compose.yml",
-            ROOT / "deploy" / "docker-compose.local-https.yml",
-            ROOT / "deploy" / "docker-compose.secrets.example.yml",
-            self.folder / "override.json",
-        )
-        options = ["--project-name", self.project, "--env-file", os.devnull]
-        for file in files:
-            options += ["--file", str(file)]
+        # Always with its own name. The published file's name is an installed copy's.
         return docker(
-            "compose",
-            "--progress",
-            "quiet",
-            *options,
+            *["compose", "--progress", "quiet", "--project-name", self.project],
             *arguments,
-            env=self.settings,
             text=text,
+            folder=self.installed,
         )
 
     def start(
@@ -376,13 +474,19 @@ class ImageCheck:
         environment: Mapping[str, str],
         mounts: Mapping[str, str] | None = None,
         wait: bool = True,
+        old_version: bool = False,
+        update: bool = False,
     ) -> None:
-        """Replace the app's container with one that has these settings and files."""
+        """Replace the app's container with one that has these settings and files.
+
+        An update runs the command from the guide, which has to do that by itself.
+        """
         labels = {LABEL: self.project}
         app = {
             "image": self.image,
             "pull_policy": "never",
-            "labels": labels,
+            # Something changes in each update. In a real one, it's the image.
+            "labels": {**labels, "wellspent.updated": str(update)},
             "environment": dict(environment),
             "volumes": [
                 f"{self.folder / name}:{target}:ro"
@@ -394,19 +498,41 @@ class ImageCheck:
                 "app": app,
                 "db": {"labels": labels},
                 "local-https": {"labels": labels},
+                "my-proxy": {"labels": labels},
             },
             "networks": {name: {"labels": labels} for name in ("data", "frontend")},
             "volumes": {"postgres-data": {"labels": labels}},
-            "secrets": {name: {"file": str(self.folder / name)} for name in self.files},
         }
-        self.write("override.json", json.dumps(override))
+        self.write("installed/override.json", json.dumps(override))
+        if old_version:
+            old = {
+                "image": self.image,
+                "pull_policy": "never",
+                "labels": labels,
+                "command": ["sleep", "infinity"],
+                "init": True,
+                # Otherwise, Compose makes it a network of its own.
+                "network_mode": "none",
+            }
+            self.write(
+                f"installed/{OLD_FILE}", json.dumps({"services": {"old-part": old}})
+            )
+        self.use_files(*([OLD_FILE] if old_version else []))
         if (self.folder / "started").exists():
             self.check_log()
         self.write("started", "")
         waiting = ["--wait", "--wait-timeout", "240"] if wait else []
-        self.compose(
-            "up", "--detach", "--no-build", "--force-recreate", *waiting, *services
-        )
+        how = "--remove-orphans" if update else "--force-recreate"
+        self.compose("up", "--detach", "--no-build", how, *waiting, *services)
+
+    def containers(self, service: str) -> str:
+        """Find them by label, so it also finds one that no Compose file names any more."""
+        filters = [
+            f"label=com.docker.compose.{kind}={name}"
+            for kind, name in (("project", self.project), ("service", service))
+        ]
+        options = [part for name in filters for part in ("--filter", name)]
+        return docker("container", "ls", "--all", "--quiet", *options)
 
     def app(self) -> str:
         return self.compose("ps", "--all", "--quiet", "app")
@@ -466,11 +592,17 @@ class ImageCheck:
             "OIDC_CA_FILE": "/run/provider.crt",
         }
         certificate = {"provider.crt": "/run/provider.crt"}
+        with self.step("licenses of Wellspent and the web app's packages"):
+            read = ["python", "-c", READ_LICENSES]
+            options = ["--rm", "--label", self.label, "--network", "none"]
+            check_licenses(json.loads(docker("run", *options, self.image, *read)))
         with self.step("start with a public path, sign-in and passwords in files"):
-            self.start(environment=signed_in, mounts=certificate)
-        browser = Browser(self.address, self.folder / "local.crt")
+            self.start(environment=signed_in, mounts=certificate, old_version=True)
+        browser = Browser(self.address, self.certificate)
         with self.step("page, files, API and redirects under the public path"):
             self.check_public_path(browser)
+        with self.step("read the first administrator from the example file"):
+            self.create_provider_administrator()
         with self.step("sign in with a password"):
             self.create_administrator()
             self.sign_in(browser)
@@ -484,11 +616,14 @@ class ImageCheck:
             )
         with self.step("start sign-in with an identity provider"):
             self.check_provider()
-        with self.step("data is still there in a new container"):
-            before = self.app()
-            self.start(environment=signed_in, mounts=certificate)
+        with self.step("an update keeps the data, the secrets and someone's own proxy"):
+            before, proxy = self.app(), self.containers("my-proxy")
+            expect(self.containers("old-part"), "The old version's part isn't there.")
+            self.start(environment=signed_in, mounts=certificate, update=True)
             expect(self.app() != before, "The container wasn't replaced.")
-            again = Browser(self.address, self.folder / "local.crt")
+            expect(not self.containers("old-part"), "The old version's part is left.")
+            self.check_proxy(proxy)
+            again = Browser(self.address, self.certificate)
             self.sign_in(again)
             saved = again.json(f"{PUBLIC_PATH}/api/household-profile")
             expect("Riley Example" in json.dumps(saved), "The household is gone.")
@@ -569,6 +704,27 @@ class ImageCheck:
             text=f"check-admin\n{password}\n{password}\n",
         )
 
+    def create_provider_administrator(self) -> None:
+        """Use the example file for one command, as the guide does, then take it off the list."""
+        self.use_files(ADMINISTRATOR_FILE)
+        self.compose(
+            *["run", "--rm", "--no-deps", "-T", "app", "python", "-m"],
+            *["app.modules.auth.bootstrap", "oidc"],
+        )
+        self.use_files()
+        saved = self.database("SELECT subject FROM oidc_identity")
+        expect(saved == "made-up-subject", "The administrator wasn't created.")
+        # There can be only one, and the next steps need one with a password.
+        self.database("TRUNCATE household, auth_bootstrap CASCADE")
+
+    def check_proxy(self, before: str) -> None:
+        now = self.containers("my-proxy")
+        expect(before and now == before, "The update replaced or removed the proxy.")
+        status = Browser(f"http://127.0.0.1:{self.proxy}").ask(f"{PUBLIC_PATH}/ready")[
+            0
+        ]
+        expect(status == 200, f"Through the proxy, the app answered {status}.")
+
     def sign_in(self, browser: Browser) -> None:
         token = browser.json(f"{PUBLIC_PATH}/api/auth/csrf")["csrf_token"]
         details = {"username": "check-admin", "password": self.private["password"]}
@@ -588,7 +744,7 @@ class ImageCheck:
         # The provider needs a moment to start. Too many tries would be refused.
         for _ in range(4):
             time.sleep(2)
-            browser = Browser(self.address, self.folder / "local.crt")
+            browser = Browser(self.address, self.certificate)
             token = browser.json(f"{PUBLIC_PATH}/api/auth/csrf")["csrf_token"]
             status, _, body = browser.ask(
                 f"{PUBLIC_PATH}/api/auth/oidc/start", "POST", {}, token
@@ -755,11 +911,13 @@ def main(arguments: Sequence[str]) -> int:
         # Nothing may interrupt this part, or it would leave things behind.
         for number in (signal.SIGINT, signal.SIGTERM):
             signal.signal(number, signal.SIG_IGN)
-        try:
-            remove_labelled(check.label)
-        except (CheckFailed, subprocess.SubprocessError) as error:
-            print(f"FAIL: cleaning up\n{error}", file=sys.stderr)
-            result = 1
+        # Compose can make something that no file names, so it has only the project's name.
+        for label in (check.label, f"com.docker.compose.project={check.project}"):
+            try:
+                remove_labelled(label)
+            except (CheckFailed, subprocess.SubprocessError) as error:
+                print(f"FAIL: cleaning up\n{error}", file=sys.stderr)
+                result = 1
         shutil.rmtree(folder)
     if result == 0:
         print("The app image works.")

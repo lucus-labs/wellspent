@@ -1,5 +1,10 @@
 *
+!LICENSE
+!THIRD_PARTY_NOTICES.md
 !requirements.lock
+!scripts/
+scripts/*
+!scripts/collect_web_licenses.mjs
 !deploy/
 deploy/*
 !deploy/start.sh

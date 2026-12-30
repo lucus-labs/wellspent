@@ -1,0 +1,136 @@
+name: Release
+
+# Only the owner publishes a release. docs/development.md says how.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+# One at a time. A new release waits for the one that's running.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # All of the history, to see whether the commit is on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Check the release's rules
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: python scripts/release_image.py check
+
+  build:
+    name: Build and check the image
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - platform: linux/amd64
+            name: amd64
+            computer: ubuntu-latest
+          - platform: linux/arm64
+            name: arm64
+            computer: ubuntu-24.04-arm
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 45
+    # Each computer sets only its own. This is what ties the check to the image that's published.
+    outputs:
+      amd64: ${{ steps.save.outputs.amd64 }}
+      arm64: ${{ steps.save.outputs.arm64 }}
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      PRERELEASE: ${{ github.event.release.prerelease }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Build the image
+        id: build
+        run: python scripts/release_image.py build "$PLATFORM"
+
+      # This and the next step name the image by its ID, so they can't use another one.
+      - name: Check the image with the published Compose file
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: python scripts/check_app_image.py "$IMAGE"
+
+      - name: Save the image that was checked
+        id: save
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: python scripts/release_image.py save "$PLATFORM" "$IMAGE" "$RUNNER_TEMP/image"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.name }}
+          path: ${{ runner.temp }}/image
+          if-no-files-found: error
+          # The layers are compressed already.
+          compression-level: 0
+          # Lets this job run again. GitHub allows that for 30 days.
+          overwrite: true
+          retention-days: 30
+
+  publish:
+    name: Publish the image
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The only job that can write packages. It never builds an image.
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-amd64
+          path: ${{ runner.temp }}/images/amd64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-arm64
+          path: ${{ runner.temp }}/images/arm64
+
+      - name: Publish the images that were checked
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          AMD64_IMAGE: ${{ needs.build.outputs.amd64 }}
+          ARM64_IMAGE: ${{ needs.build.outputs.arm64 }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/release_image.py publish "$RUNNER_TEMP/images"

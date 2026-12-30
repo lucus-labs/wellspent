@@ -39,6 +39,7 @@ def test_the_stack_has_one_app_and_one_database() -> None:
     assert set(compose["services"]) == {"app", "db"}
     assert set(compose["volumes"]) == {"postgres-data"}
     added = {
+        "docker-compose.release.yml": set(),
         "docker-compose.local-https.yml": {"local-https"},
         "docker-compose.secrets.example.yml": set(),
         "docker-compose.oidc-bootstrap.example.yml": set(),
@@ -56,6 +57,23 @@ def test_the_app_is_built_from_the_clone_with_its_own_start_command() -> None:
     assert app["build"] == {"context": ".."}
     assert not {"image", "container_name", "command", "entrypoint"} & set(app)
     assert app["depends_on"] == {"db": {"condition": "service_healthy"}}
+
+
+def test_a_release_differs_only_in_its_name_and_where_the_image_comes_from() -> None:
+    """F1. An installed copy has the name that Compose gives a clone's stack."""
+    release, clone = load_compose("docker-compose.release.yml"), load_compose()
+    assert release.pop("name") == "deploy"
+    assert "name" not in clone
+    image = release["services"]["app"].pop("image")
+    default = re.fullmatch(
+        r"ghcr\.io/lucus-labs/wellspent:\$\{WELLSPENT_VERSION:-(\d+\.\d+\.\d+)\}", image
+    )
+    assert default, f"{image} isn't a published release"
+    del clone["services"]["app"]["build"]
+    assert release == clone
+    # A comment, so the version in the file is the one that runs.
+    assert "WELLSPENT_VERSION" not in example_settings()
+    assert "# WELLSPENT_VERSION=" in (ROOT / ".env.example").read_text()
 
 
 def test_only_the_app_is_published_and_only_the_app_reaches_the_database() -> None:
