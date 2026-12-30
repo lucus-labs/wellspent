@@ -13,7 +13,7 @@ Include what you can of the following:
 
 Use made-up data. Never include real financial records, passwords or keys.
 
-Only the latest version on `main` gets security fixes.
+Only the newest release and the latest version on `main` get security fixes.
 
 ## Other security topics
 

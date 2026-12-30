@@ -14,6 +14,16 @@ def load_compose(name: str = "docker-compose.yml") -> dict[str, Any]:
     return dict(yaml.safe_load((ROOT / "deploy" / name).read_text()))
 
 
+def released_version() -> str:
+    """The version that the published Compose file runs by default."""
+    image = load_compose("docker-compose.release.yml")["services"]["app"]["image"]
+    default = re.fullmatch(
+        r"ghcr\.io/lucus-labs/wellspent:\$\{WELLSPENT_VERSION:-(\d+\.\d+\.\d+)\}", image
+    )
+    assert default, f"{image} isn't a published release"
+    return default[1]
+
+
 def variable(value: str) -> tuple[str, str]:
     """Split "${NAME:-default}" into its name and default."""
     match = re.fullmatch(r"\$\{(\w+):-(.*)\}", value)
@@ -64,12 +74,8 @@ def test_a_release_differs_only_in_its_name_and_where_the_image_comes_from() -> 
     release, clone = load_compose("docker-compose.release.yml"), load_compose()
     assert release.pop("name") == "deploy"
     assert "name" not in clone
-    image = release["services"]["app"].pop("image")
-    default = re.fullmatch(
-        r"ghcr\.io/lucus-labs/wellspent:\$\{WELLSPENT_VERSION:-(\d+\.\d+\.\d+)\}", image
-    )
-    assert default, f"{image} isn't a published release"
-    del clone["services"]["app"]["build"]
+    assert released_version()
+    del release["services"]["app"]["image"], clone["services"]["app"]["build"]
     assert release == clone
     # A comment, so the version in the file is the one that runs.
     assert "WELLSPENT_VERSION" not in example_settings()
@@ -181,3 +187,13 @@ def test_documented_proxy_addresses_match_the_frontend_range() -> None:
     trusted = r"FORWARDED_ALLOW_IPS\W+(?:to\W+)?"
     assert addresses("docs/install.md", trusted) == {gateway}
     assert addresses("deploy/README.md", trusted) == fixed
+
+
+def test_the_guide_names_the_version_that_the_release_file_runs() -> None:
+    """F8. A new release changes both, so no step can download or check another one."""
+    guide = (ROOT / "docs/install.md").read_text()
+    # Not network addresses, which have a fourth number.
+    version = r"(?<![\w.])v?\d+\.\d+\.\d+(?:-[\w.]*\w)?(?!\.?\d)"
+    downloads = r"raw\.githubusercontent\.com/lucus-labs/wellspent/([^/\s]+)/"
+    for named in (version, downloads, r"git diff .* (\S+) -- "):
+        assert set(re.findall(named, guide)) == {released_version()}, named

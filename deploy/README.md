@@ -4,6 +4,11 @@ To install wellspent for the first time, follow the
 [installation guide](../docs/install.md). This page is the reference for its
 settings, sign-in methods, proxy rules and limits.
 
+Most commands here are for a published release that you installed with that guide.
+Run them in the folder with its `compose.yaml` and `.env`. If you run wellspent from
+a clone, [change them first](../docs/development.md#run-it-from-a-clone). The
+sections that need a clone say so.
+
 Compose runs two containers: `app` and `db`, which is PostgreSQL. In `app`, Nginx
 serves the Vue frontend and forwards API requests to the FastAPI BFF, which runs
 beside it. An external reverse proxy is optional; no specific proxy is required.
@@ -28,8 +33,8 @@ the owner read your secret files (`chmod 600`), so that Nginx can't read them.
 
 Isolation between these networks is enforced by the container engine. Docker
 Engine on Linux does so; OrbStack routes between all container networks, so
-there a container on `frontend` can reach PostgreSQL by address. Check a
-running stack with the same options used to start it:
+there a container on `frontend` can reach PostgreSQL by address. If you run
+wellspent from a clone, check it with the same options you used to start it:
 
 ```sh
 ./scripts/check_network_isolation.sh -f deploy/docker-compose.yml
@@ -41,12 +46,14 @@ whole `app` container stops, so that Docker restarts both.
 
 ## Start the stack
 
+This needs [a clone](../docs/development.md#run-it-from-a-clone).
+
 **This creates the database with a public password, `wellspent`.** The database
 keeps that password, so turning on sign-in later fails until you change it. If
 you want sign-in, follow the [installation guide](../docs/install.md) instead.
 
-Don't run this command if you've already installed wellspent with the guide. It
-uses the same containers and database, but not your `.env` settings.
+Don't run this command if you've already installed wellspent, even without a
+clone. It uses the same containers and database, but not your `.env` settings.
 
 For the existing unauthenticated, health-only skeleton:
 
@@ -75,22 +82,27 @@ POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password
 
 Each file must contain only its value, without shell quotes. `DATABASE_URL`
 contains the full PostgreSQL connection URL. `_FILE` takes precedence over the
-matching environment variable. The example `deploy/docker-compose.secrets.example.yml`
+matching environment variable. The example Compose file for passwords in files
 mounts file-backed Compose secrets for PostgreSQL, the database URL, the CSRF
-secret, and the OIDC client secret. Create those files under `deploy/secrets/`,
-and let only their owner read them:
+secret, and the OIDC client secret. To use it:
 
-```sh
-chmod 600 deploy/secrets/*
-```
+1. Download it as `docker-compose.secrets.yml`, and add it to `COMPOSE_FILE` in
+   `.env`. The installation guide's
+   [Use more Compose files](../docs/install.md#use-more-compose-files) has both steps.
+2. Run `mkdir -p secrets`, then create the files that it names in `secrets/`. Let only
+   their owner read them:
 
-Then add `-f deploy/docker-compose.secrets.example.yml` after the first `-f` in
-every Compose command for your installation, here and in the installation guide.
-If OIDC is not enabled, copy the example to `deploy/docker-compose.secrets.yml`
-and use that file instead. In the copy,
-remove the OIDC client secret from the app's environment and `secrets` list and
-from the top-level `secrets` declarations. Don't edit the example itself,
-because then `git pull` can refuse to update it.
+   ```sh
+   chmod 600 secrets/*
+   ```
+
+3. If OIDC is not enabled, remove the OIDC client secret from the app's environment
+   and `secrets` list and from the top-level `secrets` declarations.
+
+In a clone, the example is `deploy/docker-compose.secrets.example.yml`, and the files
+go in `deploy/secrets/`. Don't edit the example itself, because then `git pull` can
+refuse to update it. Copy it to `deploy/docker-compose.secrets.yml`, and use that.
+
 Compose database credentials are development defaults only. With any
 authentication mode enabled, the API refuses to start while `DATABASE_URL`
 uses one of the published passwords (`wellspent` or `replace-me`). Set
@@ -103,7 +115,7 @@ change the password of an existing database, start only `db`, run this, and
 then update `POSTGRES_PASSWORD` (and `DATABASE_URL` if you set it):
 
 ```sh
-docker compose --env-file .env -f deploy/docker-compose.yml exec db \
+docker compose exec db \
   psql -U wellspent -d wellspent -c '\password wellspent'
 ```
 
@@ -161,22 +173,26 @@ administrator's OIDC subject:
 {"issuer":"https://id.example.com","subject":"provider-subject","username":"admin"}
 ```
 
-Run `mkdir -p deploy/secrets`, then create `deploy/secrets/oidc-bootstrap.json`
-securely. Let only its owner read it, then run the bootstrap with the example
-override:
+Run `mkdir -p secrets`, then create `secrets/oidc-bootstrap.json` securely. Let only
+its owner read it:
 
 ```sh
-chmod 600 deploy/secrets/oidc-bootstrap.json
-docker compose --env-file .env \
-  -f deploy/docker-compose.yml \
-  -f deploy/docker-compose.oidc-bootstrap.example.yml \
-  run --rm app python -m app.modules.auth.bootstrap oidc
+chmod 600 secrets/oidc-bootstrap.json
 ```
 
-After confirming bootstrap succeeded, remove the override from any subsequent
-Compose command, delete the source secret file and ensure the secret mount is
+Download the example for the first administrator, and add it to `COMPOSE_FILE` in
+`.env`, as in [Use more Compose files](../docs/install.md#use-more-compose-files).
+In a clone, use `deploy/docker-compose.oidc-bootstrap.example.yml` for this one
+command instead. Then run:
+
+```sh
+docker compose run --rm app python -m app.modules.auth.bootstrap oidc
+```
+
+After confirming bootstrap succeeded, take that file off the `COMPOSE_FILE` list,
+delete the source secret file and ensure the secret mount is
 removed. The secret file is not deleted by the application; do not leave it
-mounted. The local `deploy/secrets/` directory is Git-ignored. Never store
+mounted. In a clone, `deploy/secrets/` is Git-ignored. Never store
 bootstrap credentials in an image, ordinary environment variable, command
 line, or logs.
 
@@ -187,6 +203,13 @@ HTTPS proxy, so you can try sign-in without a domain name or a proxy of your own
 It binds HTTPS to loopback and trusts only its proxy's fixed frontend-network
 address. It enables local authentication only. It is not a production deployment
 and does not make the app safe to expose publicly.
+
+This needs a clone. If you don't have one, get it first:
+
+```sh
+git clone https://github.com/lucus-labs/wellspent.git
+cd wellspent
+```
 
 Run these steps in the repository's main folder, in one terminal. They use their
 own project name, `wellspent-try`, so they don't touch the containers or database
@@ -358,7 +381,8 @@ app can trust that one address:
    `FRONTEND_SUBNET`, use an address near the end of your range, because Docker
    gives out the first ones itself.
 2. Start the app with step 3 of the
-   [installation guide](../docs/install.md#3-start-the-app).
+   [installation guide](../docs/install.md#3-start-the-app). In a clone, use its
+   [start command](../docs/development.md#run-it-from-a-clone).
 3. Add the network and address to your proxy's own Compose file, next to any
    networks it already uses, then run `docker compose up -d` there:
 
@@ -392,24 +416,27 @@ app can trust that one address:
 
 If `.env` has no `FRONTEND_SUBNET` line, the update has to replace the
 `frontend` network. Docker refuses while your proxy is attached, and says that
-the network `has active endpoints`. Do this once, after steps 1, 4 and 5
-of the [update](../docs/install.md#update). It keeps your data, and also works if an
+the network `has active endpoints`. Do this once, when the steps for
+[moving from a clone](../docs/install.md#move-from-a-clone) or
+[updating one](../docs/development.md#update-a-clone) send you to fix the proxy's
+address. Do the steps before that first. It keeps your data, and also works if an
 update has already failed that way.
 
-If you use other Compose files too, such as the one for passwords in files, add
-their `-f` options after the first one in every command, including step 3 of the
-installation guide. Without the one for passwords, the app can't start.
+If you use other Compose files too, such as the one for passwords in files, make
+sure that every command here uses them. Without the one for passwords, the app
+can't start.
 
 1. Detach the proxy, using its container's name, then remove the app's
    containers and networks:
 
    ```sh
    docker network disconnect deploy_frontend your-proxy
-   docker compose --env-file .env -f deploy/docker-compose.yml down --remove-orphans
+   docker compose down --remove-orphans
    ```
 
 2. Add `FRONTEND_SUBNET=172.30.58.0/24` to `.env`.
 3. Follow the steps in [A proxy in a container](#a-proxy-in-a-container).
+4. Go on with the next step of the move or update.
 
 ## Request logging
 

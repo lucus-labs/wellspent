@@ -26,14 +26,14 @@ Build the engine first and prove it against hand-checked cases, then add UI, tra
 - **Request security:** Protect state-changing requests against CSRF. Recheck account status and enforce household authorization on every data route; expire sessions according to explicitly configured idle and absolute timeouts, and invalidate server-side state on logout or relevant account changes. Sensitive administrator operations require reauthentication within five minutes. OIDC operations persist validated `auth_time` in server session state and derive the deadline from it, not session issuance time; future timestamps are limited to 30 seconds of clock skew and clamped, while timestamps older than 30 seconds are rejected at sign-in.
 - **Engine:** pure Python package with no web or database imports, so it can be tested alone.
 - **Data:** Postgres; tax parameters as versioned files by year and province.
-- **Deploy and sign-in:** Docker Compose behind a reverse proxy with HTTPS. Keep the database private and the API unpublished. Local sign-in and local MFA risk must be documented; OIDC MFA remains at the identity provider.
+- **Deploy and sign-in:** Docker Compose behind a reverse proxy with HTTPS. You run a published image, or build one from a clone. Keep the database private and the API unpublished. Local sign-in and local MFA risk must be documented; OIDC MFA remains at the identity provider.
 
 ## Phase 0: Design and foundations
 
 Outcome: a secure app that runs, and the correct answers agreed before writing calculations.
 
 - [x] Repo layout: web, api, engine, tax data ([layout test](../scripts/tests/test_repository_layout.py#L36))
-- [x] Compose stack with Postgres, API, web and health checks ([Compose](../deploy/docker-compose.yml#L1), [latest main CI run](https://github.com/lucus-labs/wellspent/actions/runs/52206217391))
+- [x] Compose stack with Postgres, one app container and health checks ([Compose for a clone](../deploy/docker-compose.yml#L1), [Compose for a published release](../deploy/docker-compose.release.yml), [latest main CI run](https://github.com/lucus-labs/wellspent/actions/runs/52206217391))
 - [ ] Same-origin Vue-to-FastAPI BFF with configurable local-only, OIDC-only, or both sign-in — Missing: OIDC tests use a test provider; interoperability with an actual authentik deployment has not been demonstrated.
 - [x] Verified-email auto-matching and separate administrator-approved OIDC linking ([matching and linking tests](../src/api/app/modules/auth/tests/test_auth.py#L287), [explicit-link test](../src/api/app/modules/auth/tests/test_auth.py#L449))
 - [ ] One-household authorization rechecked on every data route — Missing: a test with two households covers the household profile ([two-household test](../src/api/app/features/household_profile/tests/test_routes.py#L178)), but no test like it covers the household and account routes.

@@ -1,8 +1,10 @@
 # Development guide
 
-This page explains how to build, test and change wellspent. To run it instead:
+This page explains how to build, test and change wellspent, and how to
+[run your own version](#run-it-from-a-clone). For anything else:
 
-- To install the app, follow the [installation guide](install.md).
+- To install a published release, with nothing to build, follow the
+  [installation guide](install.md).
 - To try it on your own computer, without a domain name or proxy, follow
   [Try it on your own computer](../deploy/README.md#try-it-on-your-own-computer).
 - To set up a reverse proxy, see the
@@ -44,6 +46,119 @@ The build:
 - runs the Python tests, which include checking that each tax data file loads with the
   right year and place
 - checks the Docker Compose file
+
+## Run it from a clone
+
+This builds the app from your copy of the code, including any changes you made, and runs it on
+your own server. To only try it on your own computer, use
+[Try it on your own computer](../deploy/README.md#try-it-on-your-own-computer) instead.
+
+First, check whether this computer already has a copy. A clone and a published release use the same
+project name, `deploy`, so starting one replaces the other:
+
+```sh
+docker compose ls -a
+docker volume ls
+```
+
+If you see a project named `deploy`, or a volume with a name that starts with `deploy_`, you may
+already have wellspent. If you run it from a clone, [update that clone](#update-a-clone). If you
+run a published release, stop here, or your clone will replace it. If they belong to something
+else, choose another name, as in [step 1](install.md#1-get-the-files) of the installation guide.
+
+1. Get the code:
+
+   ```sh
+   git clone https://github.com/lucus-labs/wellspent.git
+   cd wellspent
+   ```
+
+2. Follow the installation guide from [step 2](install.md#2-choose-your-settings), in this folder.
+   In step 3, use this command, which builds the app:
+
+   ```sh
+   docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait
+   ```
+
+**Change the guides' commands to work in a clone.** In every command for the app, add
+`--env-file .env -f deploy/docker-compose.yml` after `docker compose`. For example,
+`docker compose stop` becomes:
+
+```sh
+docker compose --env-file .env -f deploy/docker-compose.yml stop
+```
+
+Three other things are different in a clone:
+
+- **More Compose files:** keep them in `deploy/`, and don't set `COMPOSE_FILE`. Instead, add `-f`
+  for each one, after the first `-f`, in every command. The example files are already in `deploy/`.
+  Before you change one, [make it a file of your own](#keep-your-changes-to-an-example-file).
+- **Secret files:** keep them in `deploy/secrets/`, which Git ignores.
+- **Versions:** you run the code you have, so don't set `WELLSPENT_VERSION` or run
+  `docker compose pull app`. To get a newer version, [update the clone](#update-a-clone).
+
+To run published releases from now on, see [Move from a clone](install.md#move-from-a-clone).
+
+### Update a clone
+
+Before you update, remember that there's no backup or restore. There's also no supported way
+to undo an update that changed the database.
+
+1. If you changed one of the example files in `deploy/`, first
+   [make it a file of your own](#keep-your-changes-to-an-example-file). Otherwise, Git can
+   refuse the next command, and say that your local changes `would be overwritten`.
+
+   Get the new version:
+
+   ```sh
+   git pull
+   ```
+
+2. If you wrote a Compose file of your own that has settings for `api` or `web`, rename both
+   to `app`. If it has both, put their settings together. Delete any settings for `migrate`.
+3. If you keep passwords in files, let only their owner read them. Otherwise, on Linux,
+   Nginx could read them too, because it now runs in the same container as the API. If yours
+   aren't in `deploy/secrets/`, use their own folder:
+
+   ```sh
+   chmod 600 deploy/secrets/*
+   ```
+
+4. If `.env` has no `FRONTEND_SUBNET` line,
+   [fix the proxy's address](install.md#fix-the-proxys-address).
+5. Compare `.env` with `.env.example`, and add any other new settings you need.
+6. Build and start the new version. This also updates the database:
+
+   ```sh
+   docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait --remove-orphans
+   ```
+
+   If you use other Compose files too, add their `-f` options after the first one.
+
+   Keep `--remove-orphans`. It removes containers that the new version no longer uses, which
+   would otherwise hold the app's port.
+
+If you started using the app when it had separate `web` and `api` containers, you can then
+[remove the networks that aren't used any more](install.md#remove-networks-that-arent-used-any-more).
+If something goes wrong, see the
+[installation guide](install.md#if-something-goes-wrong).
+
+#### Keep your changes to an example file
+
+Do this before `git pull`, or after it refused. To see which files you changed, run
+`git status --short deploy`. Each one has an `M` in front of it.
+
+1. Copy the file to a new name, then put the original back. For the example with passwords
+   in files:
+
+   ```sh
+   cp deploy/docker-compose.secrets.example.yml deploy/docker-compose.secrets.yml
+   git restore deploy/docker-compose.secrets.example.yml
+   ```
+
+2. From now on, use your copy in place of the example in every command, such as
+   `-f deploy/docker-compose.secrets.yml`.
+3. If you're updating, go on with the update. Step 2 is about your copy too.
 
 ## App image
 
@@ -97,8 +212,8 @@ Only the project's owner does this. Nobody else, and no agent, creates or publis
 pushes a version tag, or changes the package.
 
 1. For a normal release, first merge a pull request that changes the version in
-   `deploy/docker-compose.release.yml` and in the installation guide, once the guide names one.
-   A prerelease doesn't need this.
+   `deploy/docker-compose.release.yml` and everywhere in the [installation guide](install.md). A
+   test fails if they don't match. A prerelease doesn't need this.
 2. Straight away, create a release on GitHub from `main`. For the tag, use a complete version
    with no `v`, such as `0.1.0`. For a prerelease, add a suffix, such as `0.1.0-rc.1`, and tick
    the prerelease box. Tick it only for those.
