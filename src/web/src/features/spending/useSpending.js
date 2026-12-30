@@ -1,5 +1,6 @@
 import { onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
-import { fieldErrors, openSpending, readMonth, saveTotal } from './spending.js'
+import { withoutControls } from '../household_profile/naming.js'
+import { deleteTotal, fieldErrors, monthName, openSpending, readMonth, saveTotal } from './spending.js'
 
 export function useSpending({ session, sessionEnded, focusAfter }) {
   const page = shallowRef(null)
@@ -12,7 +13,7 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
   const entries = reactive(new Map())
   let current
 
-  const blank = () => ({ draft: null, error: '', field: '', reason: '', status: '' })
+  const blank = () => ({ draft: null, confirming: false, error: '', field: '', reason: '', status: '' })
   const entryFor = (id) => {
     if (!entries.has(id)) entries.set(id, blank())
     return entries.get(id)
@@ -27,6 +28,15 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
     monthError.value = ''
     newest.value = ''
   }
+
+  // A confirmation lasts only while its category still has a total, so a new answer
+  // that removes the total can't leave it open, or bring it back later.
+  watch(page, (answer) => {
+    for (const category of answer?.categories ?? []) {
+      const entry = entries.get(category.id)
+      if (entry?.confirming && !category.total) entry.confirming = false
+    }
+  }, { flush: 'sync' })
 
   onScopeDispose(reset)
   watch(session, (next, previous) => {
@@ -84,7 +94,10 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
       }
     }
     if (kind === 'cancel') entry.draft = null
-    moveFocus(kind === 'edit' ? 'first-field' : 'change')
+    if (kind === 'ask-delete' && category.total && !entry.draft) entry.confirming = true
+    if (kind === 'cancel-delete') entry.confirming = false
+    const place = { edit: 'first-field', 'ask-delete': 'confirm-cancel', 'cancel-delete': 'delete' }[kind]
+    moveFocus(place ?? 'change')
   }
 
   function type(category, draft) {
@@ -179,5 +192,40 @@ export function useSpending({ session, sessionEnded, focusAfter }) {
     }
   }
 
-  return { page, running, loadFailed, monthError, newest, typing, entryFor, load, choose, action, type, save }
+  async function remove(category) {
+    const entry = entryFor(category.id)
+    if (running.value || !page.value || !entry.confirming) return
+    const moveFocus = focusAfter(category)
+    entry.error = entry.field = entry.reason = entry.status = ''
+    const task = start('delete')
+    if (!task) return
+    try {
+      const answer = await deleteTotal(page.value.month, category.id, task.session.csrf_token)
+      if (!isCurrent(task)) return
+      page.value = answer
+      entry.confirming = false
+      entry.status = `Deleted the total for ${withoutControls(category.name)}, ${monthName(answer.month)}.`
+      moveFocus('change')
+    } catch (error) {
+      if (!isCurrent(task)) return
+      if (error.status === 401) {
+        expired(error)
+        return
+      }
+      entry.confirming = false
+      // Messages never repeat a name or amount.
+      if (error.status === 404) {
+        await refresh(task)
+        if (!isCurrent(task)) return
+        entry.error = 'Nothing was deleted, because the month or category changed.'
+      } else {
+        entry.error = "This total wasn't deleted this time. It is still saved."
+      }
+      moveFocus('error')
+    } finally {
+      if (isCurrent(task)) running.value = ''
+    }
+  }
+
+  return { page, running, loadFailed, monthError, newest, typing, entryFor, load, choose, action, type, save, remove }
 }

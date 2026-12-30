@@ -15,13 +15,14 @@ const props = defineProps({
   entry: { type: Object, required: true },
   running: Boolean,
 })
-const emit = defineEmits(['action', 'type', 'save'])
+const emit = defineEmits(['action', 'type', 'save', 'remove'])
 
 const prefix = computed(() => `spending-${props.category.id}`)
 // Marks the name for NamedText, which keeps it apart from the words around it.
 const named = computed(() => `\u2068${withoutControls(props.category.name)}\u2069`)
 const about = computed(() => `${named.value}, ${props.monthName}`)
 const plain = (words) => withoutControls(words)
+const asking = computed(() => props.entry.confirming && Boolean(props.category.total))
 const dimmed = computed(() => props.running || undefined)
 const invalid = (field) => props.entry.field === field
 const attrs = (field) => ({
@@ -53,10 +54,20 @@ const update = (field, value) => emit('type', { ...props.entry.draft, [field]: v
           <dd class="[overflow-wrap:anywhere]">{{ category.total.description }}</dd>
         </template>
       </dl>
-      <div v-if="!entry.draft" class="flex flex-wrap gap-2">
+      <div v-if="!entry.draft && !asking" class="flex flex-wrap gap-2">
         <Button class="aria-disabled:opacity-50" variant="outline" type="button" data-focus="change" :aria-label="plain(`${category.total ? 'Change' : 'Enter'} ${about}`)" :aria-disabled="dimmed" @click="emit('action', 'edit')">
           {{ category.total ? 'Change' : 'Enter amount' }}
         </Button>
+        <Button v-if="category.total" class="aria-disabled:opacity-50" variant="outline" type="button" data-focus="delete" :aria-label="plain(`Delete ${about}`)" :aria-disabled="dimmed" @click="emit('action', 'ask-delete')">
+          Delete
+        </Button>
+      </div>
+      <div v-if="asking" role="group" :aria-labelledby="`${prefix}-confirm-title`" class="flex min-w-0 flex-col gap-2">
+        <p :id="`${prefix}-confirm-title`" class="min-w-0 font-semibold [overflow-wrap:anywhere]">Delete the total for <NamedText :text="about" />? This can't be undone.</p>
+        <div class="flex flex-wrap gap-2">
+          <Button class="aria-disabled:opacity-50" variant="destructive" type="button" :aria-label="plain(`Confirm delete ${about}`)" :aria-disabled="dimmed" @click="emit('remove')">Delete</Button>
+          <Button class="aria-disabled:opacity-50" variant="outline" type="button" data-focus="confirm-cancel" :aria-label="plain(`Cancel deleting ${about}`)" :aria-disabled="dimmed" @click="emit('action', 'cancel-delete')">Cancel</Button>
+        </div>
       </div>
       <Alert v-if="entry.error" tabindex="-1" data-focus="error" class="scroll-my-4" variant="destructive">
         <AlertDescription>{{ entry.error }}</AlertDescription>

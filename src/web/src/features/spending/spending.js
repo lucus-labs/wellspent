@@ -88,3 +88,8 @@ export const readMonth = (month) => ask(`api/spending/${month}`, { method: 'GET'
 export const saveTotal = (month, id, body, csrfToken) => (
   ask(`api/spending/${month}/totals/${encodeURIComponent(id)}`, { method: 'PUT', body, csrfToken })
 )
+
+// Deleting a total that is already gone answers the same way, so it is not an error.
+export const deleteTotal = (month, id, csrfToken) => (
+  ask(`api/spending/${month}/totals/${encodeURIComponent(id)}`, { method: 'DELETE', csrfToken })
+)
