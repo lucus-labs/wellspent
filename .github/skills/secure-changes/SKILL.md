@@ -55,7 +55,11 @@ This skill and AGENTS.md win if they disagree with it.
 ## Changes to saved data
 
 Development uses made-up data only, so saving personal data isn't a reason for extra
-review. Privacy checks apply only where a criterion asks for them.
+review, a split or a wait. But production will hold real people's data, so write code as if
+the data is real: keep it out of logs, error messages, web addresses and the browser's
+storage, and return only the fields the screen uses. Test these only where a criterion asks
+for it, not as default QA steps. *Tests:* make a save fail, then search the error and the
+logs for the value; check the exact fields returned.
 
 - **Use `run_query`** from the database module. It hides the values when PostgreSQL refuses
   one. Each call is its own transaction, so do a check and the save that depends on it in
