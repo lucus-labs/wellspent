@@ -1,0 +1,22 @@
+name: Diag lock
+on:
+  pull_request:
+    branches: ["main"]
+permissions:
+  actions: read
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read story 139
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for accept in "application/vnd.github+json" "application/vnd.github.full+json"; do
+            echo "== $accept"
+            gh api -H "Accept: $accept" "repos/${{ github.repository }}/issues/139/events?per_page=100&page=1" | jq -c '.[]|{event,actor:.actor.login,created_at}'
+            gh api -H "Accept: $accept" "repos/${{ github.repository }}/issues/139" | jq -c '{locked,active_lock_reason,updated_at}'
+          done
