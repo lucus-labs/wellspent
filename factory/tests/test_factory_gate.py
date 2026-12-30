@@ -199,9 +199,9 @@ def test_guarded_work_without_a_design_is_the_owners_decision() -> None:
         "Design : #12",
         "**Design:** #12",
         "- Design: #12",
-        "Design: [#12](https://github.com/lucusc/wellspent/issues/12)",
-        "Design: lucusc/wellspent#12",
-        "Design: https://github.com/lucusc/wellspent/issues/12",
+        "Design: [#12](https://github.com/lucus-labs/wellspent/issues/12)",
+        "Design: lucus-labs/wellspent#12",
+        "Design: https://github.com/lucus-labs/wellspent/issues/12",
         "Design #12",
         "Designs: #12, #13",
         "Design: #12 and more",
@@ -210,7 +210,7 @@ def test_guarded_work_without_a_design_is_the_owners_decision() -> None:
         "__Design:__ #12",
         "1. Design: #12",
         "<b>Design:</b> #12",
-        "Design: <https://github.com/lucusc/wellspent/issues/12>",
+        "Design: <https://github.com/lucus-labs/wellspent/issues/12>",
         "Design issue: #12",
         "Design number: 12",
         "Design: No. 12",
@@ -222,7 +222,7 @@ def test_guarded_work_without_a_design_is_the_owners_decision() -> None:
         "Design: #TBD",
         "## Design\r\n\r\n#12",
         "## Design and story\n\n- #12\n",
-        "Design:\nhttps://github.com/lucusc/wellspent/issues/12",
+        "Design:\nhttps://github.com/lucus-labs/wellspent/issues/12",
     ],
 )
 def test_a_design_line_the_gate_cannot_read_fails(body: str) -> None:
@@ -314,7 +314,7 @@ def test_every_way_of_closing_planned_work_counts(place: str) -> None:
     elif place == "title":
         pull["title"] = "Fix #50"
     elif place == "body":
-        pull["body"] = "resolves: lucusc/wellspent#50"
+        pull["body"] = "resolves: lucus-labs/wellspent#50"
     elif place == "short name":
         pull["body"] = "Closes wellspent#50"
     elif place == "hidden":
@@ -788,16 +788,16 @@ def test_a_story_waits_its_turn() -> None:
         "Closes #49",
         "fixed: #49",
         "Resolves\n#49",
-        "FIX lucusc/wellspent#49",
+        "FIX lucus-labs/wellspent#49",
         "closes GH-49",
-        "closes https://github.com/lucusc/wellspent/issues/49",
+        "closes https://github.com/lucus-labs/wellspent/issues/49",
         "Closes [#49](https://example.invalid)",
         "Closes **#49**",
         "_Closes #49_",
-        "Close [fix #49](https://github.com/lucusc/wellspent/issues/50)",
-        "Closes [the design](https://github.com/lucusc/wellspent/issues/49)",
-        "Closes [#50](https://github.com/lucusc/wellspent/issues/49)",
-        "Closes **[#50](<https://github.com/lucusc/wellspent/issues/49>)**",
+        "Close [fix #49](https://github.com/lucus-labs/wellspent/issues/50)",
+        "Closes [the design](https://github.com/lucus-labs/wellspent/issues/49)",
+        "Closes [#50](https://github.com/lucus-labs/wellspent/issues/49)",
+        "Closes **[#50](<https://github.com/lucus-labs/wellspent/issues/49>)**",
     ],
 )
 @pytest.mark.parametrize("place", ["title", "body", "commit"])
@@ -838,15 +838,15 @@ def test_a_closing_word_can_reach_the_next_text_when_merging() -> None:
     github.author = person("Fixes #49")
     assert_fails(github, "would also close #49")
     github = story()
-    github.commits = ["Closes lucusc#49"]
-    assert_fails(github, "would also close lucusc#49")
+    github.commits = ["Closes lucus-labs#49"]
+    assert_fails(github, "would also close lucus-labs#49")
 
 
 def test_mentioning_the_design_is_fine() -> None:
     github = story()
     github.pulls[30]["title"] = "Fix sign-in (#49)"
     github.pulls[30]["body"] += "Part of #49. See the fix in #49."
-    github.commits = ["Start #49\n\nCloses #50", "Fix lucusc/wellspent#50"]
+    github.commits = ["Start #49\n\nCloses #50", "Fix lucus-labs/wellspent#50"]
     assert_passes(github)
 
 

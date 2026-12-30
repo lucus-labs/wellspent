@@ -454,7 +454,7 @@ def test_web_code_without_screens_can_say_nothing_visible_changed(
     ("place", "text"),
     [
         ("title", "Do part of #50"),
-        ("body", UX + "\nSee https://github.com/lucusc/wellspent/issues/50."),
+        ("body", UX + "\nSee https://github.com/lucus-labs/wellspent/issues/50."),
         ("commits", "Work on GH-50"),
     ],
 )

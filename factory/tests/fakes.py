@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from factory.github import GitHub, GitHubError
 
-REPO = "lucusc/wellspent"
+REPO = "lucus-labs/wellspent"
 OWNER = "lucusc"
 HEAD = "f5842bce316855fe153ab8bf5c26b38c8c03b6a3"
 MAIN = "a" * 40

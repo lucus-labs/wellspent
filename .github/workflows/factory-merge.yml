@@ -27,14 +27,15 @@ permissions:
 jobs:
   report:
     name: Report what could merge
-    # Every event but a run started by hand uses main.
+    # Every event but a run started by hand uses main. A condition can't read
+    # factory/policy.json, so this repeats its `owner`.
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'issues' ||
         github.event.label.name == 'factory:paused') &&
       (github.event_name != 'issue_comment' || (
         github.event.issue.pull_request &&
-        github.event.comment.user.login == github.repository_owner && (
+        github.event.comment.user.login == 'lucusc' && (
           contains(github.event.comment.body, '/qa-passed') ||
           contains(github.event.comment.body, '/qa-failed') ||
           contains(github.event.comment.body, '/factory-approve') ||
