@@ -20,3 +20,9 @@ jobs:
             gh api -H "Accept: $accept" "repos/${{ github.repository }}/issues/139/events?per_page=100&page=1" | jq -c '.[]|{event,actor:.actor.login,created_at}'
             gh api -H "Accept: $accept" "repos/${{ github.repository }}/issues/139" | jq -c '{locked,active_lock_reason,updated_at}'
           done
+          echo "== timeline"
+          gh api "repos/${{ github.repository }}/issues/139/timeline" | jq -c '.[]|select(.event=="locked")|{event,actor:.actor.login,actor_type:.actor.type,created_at}'
+          echo "== graphql"
+          gh api graphql -f query='query{repository(owner:"lucus-labs",name:"wellspent"){issue(number:139){timelineItems(first:20,itemTypes:[LOCKED_EVENT]){nodes{... on LockedEvent{actor{login __typename} createdAt}}}}}}' | jq -c .
+          echo "== events raw"
+          gh api "repos/${{ github.repository }}/issues/139/events" | jq -c '.[0]|{actor,performed_via_github_app}'
