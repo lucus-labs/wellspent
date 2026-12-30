@@ -94,15 +94,15 @@ gate can't read, like `Design: 13` without the `#`.
 3. Put `Design: #13` on its own line in the pull request description, using the
    design's number.
 
-The pull request can change only guarded files inside the design's **Folders**, plus any
-Tier 0 or 1 files. If it needs another guarded file, move that file out, or have the
-owner add it to the design. The gate doesn't need the design approved, so the
-tech lead changes it and the gate reads the new text.
-
-Once a story passes its checks, the gate's report names it and shows its files apart from
-the rest of the design's. It takes them from the story's own **Folders**. If the pull request changes
-a guarded file that the design lists and the story doesn't, the report says so. That only
-helps the reader: what passes depends on the design's **Folders**.
+The pull request can change only guarded files inside the **Folders** of the story it
+closes, as they were when the owner locked it. The gate refuses a story that isn't
+locked, was unlocked, or was edited after its last lock, because then nobody has seen
+those Folders. The design's **Folders** can be edited at any time, so they don't say what
+a story may change. They only help the reader: the report shows them next to the story's.
+If the pull request needs another guarded file, move that file out, or have the owner
+file a story that lists it. Sign-in, existing saved data, deployment and the factory's
+own rules stay with the owner through the tiers and `merge.wait`, however a story's
+Folders read.
 
 Any number of approved features and designs can be open at once. Close each when its work
 is finished, because a feature's approval counts until then. A design must be open, filed
@@ -521,9 +521,10 @@ appears, then comment `/factory-resume` and check that it passes again. Do the s
   request closes. To run the gate again, edit the pull request description.
 - **Anyone who can edit issues can change which stories a design has, and their order.**
   Those are links on GitHub, not part of the text the owner approved.
-- **Anyone who can edit a design can widen its Folders.** A design needs no approval, so
-  the gate trusts the text of any open design the owner filed. Read the Folders in the
-  gate's report.
+- **Anyone who can edit a design can change its Folders,** but that no longer widens
+  what a story may change. The gate reads the story's own Folders, and only if the story
+  was locked after its last edit. Anyone who can edit issues can still edit and relock
+  one, so read the story's Folders in the gate's report.
 - **The gate doesn't stop two designs for the same feature.** Stories wait only
   for the ones linked to them, so both designs could build the same thing. When a new
   design replaces another, close the old one.

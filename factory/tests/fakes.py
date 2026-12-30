@@ -116,6 +116,8 @@ class FakeGitHub(GitHub):
             self.event("labeled", "2026-12-27T04:49:45Z", label=label)
             for label in labels
         ]
+        if issue["locked"]:
+            self.events[number].append(self.event("locked", "2026-12-27T04:50:00Z"))
         return issue
 
     @staticmethod

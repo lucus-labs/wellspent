@@ -54,7 +54,9 @@ def story(
     github.add_issue(40, FEATURE)
     github.events[40][0]["created_at"] = EARLIER
     github.sub_issues[40] = [github.add_issue(design, title=DESIGN, body=FOR_FEATURE)]
-    github.sub_issues[design] = [github.add_issue(n, locked=True) for n in (50, 51)]
+    github.sub_issues[design] = [
+        github.add_issue(n, locked=True, body=FOLDERS) for n in (50, 51)
+    ]
     github.blocked_by[51] = [github.issues[50]]
     return github
 
@@ -638,38 +640,56 @@ def test_a_story_that_covers_all_its_design_lists_has_no_second_list() -> None:
     assert "also covers these" not in text
 
 
-def test_guarded_files_that_only_the_design_lists_are_noted_and_never_block() -> None:
+def test_guarded_files_that_only_the_design_lists_fail() -> None:
     github = story()
     github.issues[50]["body"] = folders("docs")
-    assert_passes(github)
-    text = render(run(github))
-    assert "Story #50 covers, from design #49: nothing\n" in text
-    assert f"guarded files that story #50 doesn't list: `{AUTH}`. Check" in text
-    assert "docs/plan.md`. Check" not in text
+    assert_fails(github, "aren't in a folder that story #50 listed when it was locked")
+    assert f"`{AUTH}`" in " ".join(run(github).problems)
 
 
-@pytest.mark.parametrize("missing", [False, True])
-def test_a_storys_folders_that_cant_be_read_never_block(
-    monkeypatch: pytest.MonkeyPatch, missing: bool
-) -> None:
+def test_a_storys_folders_that_cant_be_read_fail() -> None:
     github = story()
     github.issues[50]["body"] = "Just do it."
-    if missing:
-        shown = github.shown
-        monkeypatch.setattr(
-            github, "shown", lambda i: i if i["number"] == 50 else shown(i)
-        )
-    assert_passes(github)
-    text = render(run(github))
-    assert "This is for story #50. Couldn't read its Folders" in text
-    assert "Design #49 covers: `" in text
+    assert_fails(github, "Story #50")
+    assert "Design #49 covers: `" in render(run(github))
 
 
-def test_a_storys_folders_dont_change_what_its_design_allows() -> None:
+def test_a_design_edited_to_list_more_does_not_widen_the_story() -> None:
     github = story()
-    github.issues[50]["body"] = folders("scripts")
-    github.files[30] = [changed("scripts/build.sh")]
-    assert_fails(github, "aren't in a folder that design #49 lists: `scripts/build.sh`")
+    github.issues[49]["body"] = for_feature("src/api/app/modules/auth", "scripts")
+    github.issues[50]["body"] = folders("src/api/app/modules/auth")
+    github.files[30] = [changed(AUTH), changed("scripts/build.sh")]
+    github.edited[49] = LATER
+    assert_fails(
+        github,
+        "aren't in a folder that story #50 listed when it was locked: `scripts/build.sh`",
+    )
+
+
+def test_a_story_edited_after_it_was_locked_fails() -> None:
+    github = story()
+    github.edited[50] = LATER
+    assert_fails(github, "Story #50 was edited after it was locked")
+
+
+def test_a_story_edited_before_it_was_locked_passes() -> None:
+    github = story()
+    github.edited[50] = EARLIER
+    assert_passes(github)
+
+
+def test_a_story_unlocked_again_fails() -> None:
+    github = story()
+    github.events[50].append(github.event("unlocked", LATER))
+    github.issues[50]["locked"] = False
+    assert_fails(github, "Story #50 isn't locked")
+
+
+def test_a_story_locked_again_after_an_edit_passes() -> None:
+    github = story()
+    github.edited[50] = LATER
+    github.events[50].append(github.event("locked", "2026-12-27T06:00:00Z"))
+    assert_passes(github)
 
 
 def test_every_other_design_is_checked_but_not_the_pull_requests_own() -> None:
@@ -697,7 +717,7 @@ def test_another_designs_folders_do_not_count() -> None:
     github = fix()
     github.add_issue(60, title=DESIGN, body=folders("scripts"))
     github.files[30] = [changed("scripts/build.sh")]
-    assert_fails(github, "aren't in a folder that design #12 lists")
+    assert_fails(github, "aren't in a folder that story #50 listed")
 
 
 # Folders
@@ -721,7 +741,7 @@ def test_guarded_files_outside_the_designs_folders_fail(
     github = start()
     github.files[30] = [changed(AUTH), outside]
     named = outside.get("previous_filename", outside["filename"])
-    assert_fails(github, f"lists: `{named}`. Move them out")
+    assert_fails(github, f"when it was locked: `{named}`. Move them out")
 
 
 def test_open_files_outside_the_designs_folders_pass() -> None:
