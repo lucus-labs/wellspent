@@ -45,7 +45,7 @@ git worktree add --detach "$folder/checkout" <commit>
    running. If it lists nothing, CI hasn't passed.
 
    ```sh
-   gh run list --repo lucusc/wellspent --workflow ci.yml --event pull_request --commit <full commit>
+   gh run list --repo lucus-labs/wellspent --workflow ci.yml --event pull_request --commit <full commit>
    ```
 
 Once you've shown a problem, stop testing it and go on. If it comes and goes, try at most 10
@@ -118,7 +118,7 @@ given them.
    the report's folder:
 
    ```sh
-   gh pr comment <number> --repo lucusc/wellspent --body-file report.md \
+   gh pr comment <number> --repo lucus-labs/wellspent --body-file report.md \
      --attach ./desktop.png --attach ./phone.png --attach ./small-phone.png
    ```
 

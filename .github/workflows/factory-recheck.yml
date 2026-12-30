@@ -18,6 +18,7 @@ permissions:
 jobs:
   recheck:
     name: Run the gate again
+    # A condition can't read factory/policy.json, so this repeats its `owner`.
     if: >-
       (github.event_name == 'issues' && (
         github.event.label.name == 'factory:feature-approved' ||
@@ -27,7 +28,7 @@ jobs:
       )) ||
       (github.event_name == 'issue_comment' &&
         github.event.issue.pull_request &&
-        github.event.comment.user.login == github.repository_owner && (
+        github.event.comment.user.login == 'lucusc' && (
           contains(github.event.comment.body, '/factory-approve') ||
           contains(github.event.changes.body.from, '/factory-approve')
       ))

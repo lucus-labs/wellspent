@@ -202,7 +202,10 @@ def test_a_checkout_that_others_could_reach_is_not_started(
 def test_a_checkout_that_only_runs_a_published_image_is_not_started(
     docker: Docker,
 ) -> None:
-    plan = {**PLAN, "services": {"app": {"image": "ghcr.io/lucusc/wellspent:0.1.0"}}}
+    plan = {
+        **PLAN,
+        "services": {"app": {"image": "ghcr.io/lucus-labs/wellspent:0.1.0"}},
+    }
     docker.answers(plan=json.dumps(plan))
 
     result = docker.node(str(TRIAL), "start", "story-79")
@@ -245,7 +248,7 @@ def test_starting_again_keeps_the_settings_and_labels_everything(
     docker: Docker,
 ) -> None:
     # Neither an image name nor a volume that an installed copy uses may be shared.
-    app = {"build": {}, "image": "ghcr.io/lucusc/wellspent:0.1.0"}
+    app = {"build": {}, "image": "ghcr.io/lucus-labs/wellspent:0.1.0"}
     installed = {"postgres-data": {"name": "deploy_postgres-data", "external": True}}
     services = {**PLAN["services"], "api": app}
     plan = {**PLAN, "services": services, "volumes": installed}
