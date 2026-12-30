@@ -142,6 +142,26 @@ it.each(
   expect(requests).toHaveLength(calls)
 })
 
+it('F31: an expired Pay delete returns to sign-in without retaining the Pay screen', async () => {
+  haveSession()
+  answers[CLAIM] = () => json({ open: false })
+  answers['GET /api/pay'] = () => json({
+    year: 2027,
+    years: [2026, 2027],
+    has_rules: true,
+    adults: [{ role: 'owner', id: null, name: 'Alex Example', age_note: null, pay: { no_salary: true }, estimate: null }],
+  })
+  answers['DELETE /api/pay/2027/owner'] = () => json({}, 401)
+  await open()
+  await press('Pay')
+  await press('Delete')
+  await press('Yes, delete')
+  expect(requests.at(-1).name).toBe('DELETE /api/pay/2027/owner')
+  expect(wrapper.find('#login-username').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain('Alex Example')
+  expect(menu()).toEqual([])
+})
+
 function expectWaiting() {
   expect(wrapper.text()).toContain('Loading…')
   expect(wrapper.text()).not.toContain('Change password')

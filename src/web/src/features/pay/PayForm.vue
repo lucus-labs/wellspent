@@ -29,10 +29,11 @@ const dayFields = computed(() => draft.value.schedule === 'twice_a_month'
   ? ['First day of the month', 'Second day of the month'] : ['Day of the month'])
 
 const invalid = (name) => props.field === name
+const fieldInvalid = (name, group) => invalid(name) || invalid(group)
 const fieldAttrs = (name, group = name) => ({
   id: id(name),
-  'aria-invalid': invalid(group),
-  'aria-describedby': invalid(group) ? id(`${group}-error`) : undefined,
+  'aria-invalid': fieldInvalid(name, group),
+  'aria-describedby': fieldInvalid(name, group) ? id(`${group}-error`) : undefined,
 })
 
 function update(field, value) {
@@ -90,12 +91,12 @@ function update(field, value) {
         <FieldSet v-else-if="draft.schedule === 'monthly' || draft.schedule === 'twice_a_month'">
           <FieldLegend variant="label">Paydays<span class="sr-only"> for <NamedText :text="payName" /></span></FieldLegend>
           <div class="grid grid-cols-2 gap-3">
-            <Field v-for="(title, index) in dayFields" :key="index" :data-invalid="invalid('days')">
+            <Field v-for="(title, index) in dayFields" :key="index" :data-invalid="fieldInvalid(`month-day-${index}`, 'days')">
               <FieldLabel :for="id(`month-day-${index}`)">{{ title }}</FieldLabel>
               <Input v-bind="fieldAttrs(`month-day-${index}`, 'days')" :model-value="draft.days[index]" inputmode="numeric" autocomplete="off" :aria-label="label(title.toLowerCase())" @update:model-value="update('days', draft.days.map((day, at) => at === index ? $event : day))" />
             </Field>
           </div>
-          <FieldError v-if="invalid('days')" :id="id('days-error')">{{ reason }}</FieldError>
+          <FieldError v-if="invalid('days') || field.startsWith('month-day-')" :id="id('days-error')">{{ reason }}</FieldError>
         </FieldSet>
       </template>
       <div class="flex flex-wrap gap-2">

@@ -241,6 +241,22 @@ it('treats an incomplete reply as unavailable, retries, and clears typed pay on 
   expect(wrapper.html()).not.toContain('65,000')
 })
 
+it('keeps a failed delete confirmation, then clears the whole page on a current delete 401', async () => {
+  answers[get] = () => json(page([{ ...owner, pay: salary, estimate }, sam]))
+  answers[remove] = refusal('not_allowed', 403)
+  await open()
+  await press("Delete The owner's pay for 2027")
+  await press("Yes, delete the owner's pay for 2027")
+  expect(wrapper.get(`${OWNER} [role="alert"]`).text()).toBe("The owner's pay for 2027 wasn't deleted this time.")
+  expect(button("Yes, delete the owner's pay for 2027")).toBeDefined()
+  expect(wrapper.get(OWNER).text()).toContain('$65,000.00')
+  answers[remove] = refusal('not_authenticated', 401)
+  await press("Yes, delete the owner's pay for 2027")
+  expect(wrapper.emitted('session-error')).toEqual([[{ status: 401 }]])
+  expect(wrapper.find(OWNER).exists()).toBe(false)
+  expect(wrapper.html()).not.toContain('65,000')
+})
+
 it.each([
   [403, 'Sam Sample $65,000 2027-01-08', "The owner's pay for 2027 wasn't saved this time.", false],
   [404, 'year_not_offered', "Wellspent can't work out pay for 2027 yet, so nothing was saved.", true],
@@ -281,8 +297,18 @@ it('sends twice-monthly days as integers and links a clash to the entered days',
   await second.setValue('30.5')
   await press("Save The owner's pay for 2027")
   expect(requests.map(({ request }) => request)).toEqual([get])
+  focused(`${OWNER}-month-day-1`)
+  expect(first.attributes('aria-invalid')).toBe('false')
   expect(wrapper.get(`#${second.attributes('aria-describedby')}`).text()).toContain('Enter a whole day')
 
+  answers[put] = refusal('day_missing')
+  await second.setValue('')
+  await press("Save The owner's pay for 2027")
+  focused(`${OWNER}-month-day-1`)
+  expect(first.attributes('aria-invalid')).toBe('false')
+  expect(wrapper.get(`#${second.attributes('aria-describedby')}`).text()).toContain('Enter each day')
+
+  answers[put] = refusal('days_clash')
   await second.setValue('30')
   await press("Save The owner's pay for 2027")
   expect(requests.at(-1)).toMatchObject({ body: { schedule: 'twice_a_month', payday: null, days: [29, 30] } })

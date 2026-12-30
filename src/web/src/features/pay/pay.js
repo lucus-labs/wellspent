@@ -56,6 +56,17 @@ export function payBody(draft) {
 }
 
 const wholeDay = /^[0-9]{1,2}(?![\s\S])/
+
+export function refusedField(draft, code) {
+  const [group, reason] = fieldErrors[code]
+  if (group !== 'days' || code === 'days_clash') return [group, reason]
+  const days = draft.days.slice(0, draft.schedule === 'monthly' ? 1 : 2).map((day) => day.trim())
+  const index = code === 'day_missing'
+    ? days.findIndex((day) => !day)
+    : days.findIndex((day) => day && (!wholeDay.test(day) || !isDay(Number(day))))
+  return [index < 0 ? group : `month-day-${index}`, reason]
+}
+
 const isYear = (value) => Number.isInteger(value) && value >= 1000 && value <= 9999
 const isDate = (value) => typeof value === 'string' && value.length === 10 && /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(value)
 const isId = (value) => typeof value === 'string' && value.length === 36 && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)

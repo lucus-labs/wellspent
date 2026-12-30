@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import { describeAdult, ROLES } from '../household_profile/naming.js'
-import { adultKey, adultRole, fieldErrors, payBody, payDraft, requestPay } from './pay.js'
+import { adultKey, adultRole, fieldErrors, payBody, payDraft, refusedField, requestPay } from './pay.js'
 
 export function usePay({ session, sessionEnded, focusAfter }) {
   const page = shallowRef(null)
@@ -138,7 +138,7 @@ export function usePay({ session, sessionEnded, focusAfter }) {
     clearResult(entry)
     const body = saving ? payBody(entry.draft) : undefined
     if (body === null) {
-      refused(entry, fieldErrors.day_invalid, moveFocus)
+      refused(entry, refusedField(entry.draft, 'day_invalid'), moveFocus)
       return
     }
     const typed = saving ? JSON.stringify(entry.draft) : null
@@ -169,7 +169,7 @@ export function usePay({ session, sessionEnded, focusAfter }) {
       }
       const code = error.serverMessage
       if (saving && error.status === 422 && Object.hasOwn(fieldErrors, code)) {
-        refused(entry, fieldErrors[code], moveFocus)
+        refused(entry, refusedField(entry.draft, code), moveFocus)
         return
       }
       const unknown = !(error.status >= 400 && error.status < 500)
