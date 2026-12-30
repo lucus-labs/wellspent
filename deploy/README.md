@@ -78,9 +78,16 @@ contains the full PostgreSQL connection URL. `_FILE` takes precedence over the
 matching environment variable. The example `deploy/docker-compose.secrets.example.yml`
 mounts file-backed Compose secrets for PostgreSQL, the database URL, the CSRF
 secret, and the OIDC client secret. Create those files under `deploy/secrets/`,
-then add `-f deploy/docker-compose.secrets.example.yml` to the normal Compose
-command. If OIDC is not enabled, copy the example to
-`deploy/docker-compose.secrets.yml` and use that file instead. In the copy,
+and let only their owner read them:
+
+```sh
+chmod 600 deploy/secrets/*
+```
+
+Then add `-f deploy/docker-compose.secrets.example.yml` after the first `-f` in
+every Compose command for your installation, here and in the installation guide.
+If OIDC is not enabled, copy the example to `deploy/docker-compose.secrets.yml`
+and use that file instead. In the copy,
 remove the OIDC client secret from the app's environment and `secrets` list and
 from the top-level `secrets` declarations. Don't edit the example itself,
 because then `git pull` can refuse to update it.
@@ -155,9 +162,11 @@ administrator's OIDC subject:
 ```
 
 Run `mkdir -p deploy/secrets`, then create `deploy/secrets/oidc-bootstrap.json`
-securely. Run the bootstrap with the example override:
+securely. Let only its owner read it, then run the bootstrap with the example
+override:
 
 ```sh
+chmod 600 deploy/secrets/oidc-bootstrap.json
 docker compose --env-file .env \
   -f deploy/docker-compose.yml \
   -f deploy/docker-compose.oidc-bootstrap.example.yml \
@@ -198,6 +207,7 @@ of an installed copy.
      -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' \
      -keyout deploy/secrets/local-tls.key -out deploy/secrets/local-tls.crt
    openssl rand -base64 48 > deploy/secrets/local-auth-csrf
+   chmod 600 deploy/secrets/local-auth-csrf
    export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
    ```
 
@@ -382,9 +392,13 @@ app can trust that one address:
 
 If `.env` has no `FRONTEND_SUBNET` line, the update has to replace the
 `frontend` network. Docker refuses while your proxy is attached, and says that
-the network `has active endpoints`. Do this once, after steps 1 and 4 of
-the [update](../docs/install.md#update). It keeps your data, and also works if an
+the network `has active endpoints`. Do this once, after steps 1, 4 and 5
+of the [update](../docs/install.md#update). It keeps your data, and also works if an
 update has already failed that way.
+
+If you use other Compose files too, such as the one for passwords in files, add
+their `-f` options after the first one in every command, including step 3 of the
+installation guide. Without the one for passwords, the app can't start.
 
 1. Detach the proxy, using its container's name, then remove the app's
    containers and networks:

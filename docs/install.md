@@ -104,6 +104,11 @@ docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait
 
 This builds the app, sets up the database, and finishes when everything is ready.
 
+If you use other Compose files too, such as the one for
+[passwords in files](../deploy/README.md#environment-and-secret-configuration), add their `-f`
+options after the first one. Do that in every command in this guide, including when you come
+back to this step after an update or a problem.
+
 ## 4. Set up HTTPS
 
 Add this to your Caddyfile, with your own name. If you changed `APP_PORT`, use that port
@@ -204,14 +209,22 @@ to undo an update that changed the database.
 3. Compare `.env` with `.env.example`, and add any other new settings you need.
 4. If you wrote a Compose file of your own that has settings for `api` or `web`, rename both
    to `app`. If it has both, put their settings together. Delete any settings for `migrate`.
-5. Build and start the new version. This also updates the database:
+5. If you keep passwords in files, let only their owner read them. Otherwise, on Linux,
+   Nginx could read them too, because it now runs in the same container as the API. If yours
+   aren't in `deploy/secrets/`, use their own folder:
+
+   ```sh
+   chmod 600 deploy/secrets/*
+   ```
+
+6. Build and start the new version. This also updates the database:
 
    ```sh
    docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait --remove-orphans
    ```
 
-   If you use other Compose files too, add their `-f` options after the first one, as you do
-   when you start the app.
+   If you use other Compose files too, add their `-f` options after the first one, as in
+   [step 3](#3-start-the-app).
 
    Keep `--remove-orphans`. It removes containers that the new version no longer uses, which
    would otherwise hold the app's port.
@@ -292,7 +305,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs app
 | What you see | Cause | Fix |
 | --- | --- | --- |
 | `Authentication requires an HTTPS PUBLIC_BASE_URL` or `PUBLIC_BASE_URL must be an absolute HTTP(S) URL` in the messages | `PUBLIC_BASE_URL` doesn't start with `https://` | Correct it, then run step 3's command. |
-| `Wellspent couldn't connect to the database` in the messages | Usually, `POSTGRES_PASSWORD` isn't the password the database first started with. The database's own messages then say `password authentication failed`. To see them, use the command above with `db` in place of `app`. | Put the first password back, then run step 3's command. If you don't have it, [change the database's password](../deploy/README.md#environment-and-secret-configuration). |
+| `Wellspent couldn't connect to the database` in the messages | Usually, `POSTGRES_PASSWORD` isn't the password the database first started with, or you keep passwords in files and left out their Compose file. The database's own messages then say `password authentication failed`. To see them, use the command above with `db` in place of `app`. | If you left out a Compose file, run step 3's command with it. Otherwise, put the first password back, then run step 3's command. If you don't have it, [change the database's password](../deploy/README.md#environment-and-secret-configuration). |
 | `The database update failed` in the messages, with the name of an update | A database update didn't work. The app doesn't start, and the database stays as it was. | Go back to the version you had before, or [report the problem](https://github.com/lucus-labs/wellspent/issues). The app's messages leave out the values in your data. |
 | `The database is newer than this version of Wellspent` in the messages | You started an older version than the one that last updated the database | Use the version you had before, or a newer one. |
 | `port is already allocated` when you update, or the app can't be reached afterwards | The update ran without `--remove-orphans`, so an old container held the app's port | Run the [update](#update) command again with `--force-recreate` added. |
