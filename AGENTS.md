@@ -29,8 +29,8 @@ short:
 
 - A request that adds something new is a **[Feature]** (a short brief the owner writes and
   approves with `factory:feature-approved`), then a **[Design]** (decisions only), then
-  **[Story]** issues. A story is one thing someone can do or see, with at most about five
-  Given/When/Then examples. The approved feature covers its design and stories.
+  **[Story]** issues. A story is one thing someone can do or see, sized by complexity on
+  its size card, never by length. The approved feature covers its design and stories.
 - Anything else is one pull request the owner merges. A **[Fix]** issue is needed only if it
   waits for an agent.
 - Build only from approved work, and only from issues the owner's account filed.

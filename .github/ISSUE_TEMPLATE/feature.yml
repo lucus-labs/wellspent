@@ -34,20 +34,43 @@ body:
     validations:
       required: true
   - type: textarea
+    id: journeys
+    attributes:
+      label: User journeys
+      description: "The epic's journeys this covers or narrows, or new ones. One per line, `- J1. ...`: who, what starts it, each step and what they see, where it ends."
+      placeholder: |
+        - J1. Sam opens Sign-ins. 1) Sam sees each place signed in. 2) Sam signs one out and it leaves the list.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: "One per line. Functional: `- F1. ...`. Non-functional: `- N1 (kind). ...`, where the kind is access, privacy, security, speed, money accuracy or failure handling. Include what happens when something goes wrong."
+      value: |
+        - F1. 
+        - N1 (privacy). 
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints
+      description: What must stay true? Write `None:` and why if nothing applies.
+    validations:
+      required: true
+  - type: textarea
+    id: unknowns
+    attributes:
+      label: Unknowns
+      description: What don't you know yet? The product owner agent will ask about each one. Write `None:` and why if nothing.
+    validations:
+      required: true
+  - type: textarea
     id: not_included
     attributes:
       label: Not included
       description: What might someone expect that this leaves out?
-    validations:
-      required: true
-  - type: textarea
-    id: examples
-    attributes:
-      label: Examples
-      description: Two or three short examples with made-up people. One item per line.
-      value: |
-        - 
-        - 
     validations:
       required: true
   - type: textarea

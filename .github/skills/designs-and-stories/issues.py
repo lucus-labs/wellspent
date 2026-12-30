@@ -35,13 +35,24 @@ LABELS = {GUARDED, NEEDS_OWNER, READY}
 
 # These match the issue forms. A test compares them.
 HEADINGS = {
-    "epic": ["Who it's for", "Outcome", "Limits", "Possible features"],
+    "epic": [
+        "Who it's for",
+        "Outcome",
+        "Limits",
+        "User journeys",
+        "Constraints",
+        "Unknowns",
+        "Possible features",
+    ],
     "feature": [
         "Epic",
         "Outcome",
         "What people enter and see",
+        "User journeys",
+        "Acceptance criteria",
+        "Constraints",
+        "Unknowns",
         "Not included",
-        "Examples",
         "Sources",
     ],
     "design": [
@@ -58,11 +69,14 @@ HEADINGS = {
     "story": [
         "Design",
         "Outcome",
+        "Journey step",
         "Examples",
+        "Non-functional criteria",
         "Not included",
         "Sources and reference",
         "Check",
         "When to stop",
+        "Size card",
         "Technical design",
         "Folders",
         "Waits for",
@@ -80,7 +94,42 @@ UX_OPTIONS = [
 PARENTS = {"feature": "Epic", "design": "Feature"}
 DELIVERS = "After this merges, you can "
 PREPARES = re.compile(r"This only prepares for story (\d+): \S")
-MAX_EXAMPLES = 5
+# A story is split when it passes any of these. Tune them here, after the pilot.
+SIZE_LIMITS = {
+    "functional": 5,  # functional criteria (the story's examples)
+    "kinds": 2,  # kinds of non-functional criteria
+    "screen_states": 2,  # screen states beyond the normal one
+    "guarded": 1,  # guarded areas touched
+    "layers": 2,  # layers touched, when new data is saved
+    "blocking": 0,  # open questions that block the story
+}
+KINDS_OF_NFC = [
+    "access",
+    "privacy",
+    "security",
+    "speed",
+    "money accuracy",
+    "failure handling",
+]
+# The size card, in order. Each line is `- <signal>: <value>`.
+SIZE_CARD = [
+    "Functional criteria",
+    "Non-functional criteria",
+    "Data movements",
+    "Extra screen states",
+    "Business rules and branches",
+    "Areas and layers",
+    "Guarded areas",
+    "New and reused",
+    "Shared code changed",
+    "Effects that can't be undone",
+    "Open questions",
+    "Domain certainty",
+    "Dependencies",
+    "Kinds of test",
+    "Calibration",
+]
+JOURNEY_STEP = re.compile(r"J\d+, step \d+(?:\b.*)?|None: \S.*", re.DOTALL)
 NUMBER = r"#([1-9][0-9]{0,8})"
 BACK_END = ("src/api", "src/engine", "src/taxdata")
 SCREENS = "src/web/src"
@@ -395,11 +444,40 @@ def design_problems(policy: Policy, body: str) -> list[str]:
     ]
 
 
-def feature_example_problems(text: str) -> list[str]:
+def feature_criteria_problems(text: str) -> list[str]:
+    """Check the numbered functional (F) and non-functional (N) criteria."""
     start, items = bullets(text)
-    if text and (start or not 2 <= len(items) <= 3):
-        return ["Examples must be two or three items, each starting with `- `."]
-    return []
+    shape = "like `- F1. ...` or `- N1 (privacy). ...`"
+    if text and (start or not items):
+        return [f"Write each acceptance criterion {shape}."]
+    problems, counts = [], {"F": 0, "N": 0}
+    for item in items:
+        match = re.match(r"([FN])(\d+)(?: \(([^)]+)\))?\. \S", item)
+        if not match:
+            problems.append(f"Write the criterion `{item[:30]}` {shape}.")
+            continue
+        kind, number = match[1], int(match[2])
+        counts[kind] += 1
+        if number != counts[kind]:
+            problems.append(f"Number the {kind} criteria in order from {kind}1.")
+        if kind == "N" and match[3] not in KINDS_OF_NFC:
+            problems.append(f"{kind}{number} needs a kind: {', '.join(KINDS_OF_NFC)}.")
+        if kind == "F" and match[3]:
+            problems.append(f"F{number} is functional, so it has no kind.")
+    if items and not counts["F"]:
+        problems.append("Give at least one functional criterion, F1.")
+    return problems
+
+
+def journeys_problems(text: str) -> list[str]:
+    _, items = bullets(text)
+    if text and not items:
+        return ["Write each user journey as `- J1. ...`, numbered in order."]
+    return [
+        f"Write journey {n} as `- J{n}. ...`."
+        for n, item in enumerate(items, 1)
+        if not re.match(rf"J{n}\. \S", item)
+    ]
 
 
 def story_example_problems(text: str) -> list[str]:
@@ -410,17 +488,100 @@ def story_example_problems(text: str) -> list[str]:
     problems = []
     if start or not items:
         problems.append(f"Write each example {shape}.")
-    if len(items) > MAX_EXAMPLES:
-        problems.append(
-            f"Examples has {len(items)}. A story has at most {MAX_EXAMPLES}, so "
-            "split the story."
-        )
     for number, item in enumerate(items, 1):
         match = re.fullmatch(rf"E{number}\. (\S.*)", item)
         if not match:
             problems.append(f"Write example {number} {shape}, numbered in order.")
         elif not re.search(r"\bgiven\b.+\bwhen\b.+\bthen\b", match[1], re.IGNORECASE):
             problems.append(f"E{number} needs Given, when and then, in that order.")
+    return problems
+
+
+def non_functional_kinds(text: str) -> tuple[list[str], list[str]]:
+    """Return the kinds of non-functional criteria in a story, and what's wrong."""
+    if text.startswith("None: ") and len(text) > 6:
+        return [], []
+    _, items = bullets(text)
+    kinds, problems = [], []
+    if not items:
+        return [], [
+            "Non-functional criteria is a list like `- N1 (privacy). ...`, or `None:` and why."
+        ]
+    for number, item in enumerate(items, 1):
+        match = re.fullmatch(rf"N{number} \(([^)]+)\)\. \S.*", item)
+        if not match or match[1] not in KINDS_OF_NFC:
+            problems.append(
+                f"Write N{number} like `- N{number} (kind). ...`, with a kind from: "
+                f"{', '.join(KINDS_OF_NFC)}."
+            )
+        else:
+            kinds.append(match[1])
+    return kinds, problems
+
+
+def card_values(text: str) -> tuple[dict[str, str], list[str]]:
+    _, items = bullets(text)
+    values = {}
+    for item in items:
+        name, _, value = item.partition(": ")
+        values[name] = value.strip()
+    if list(values) != SIZE_CARD or not all(values.values()):
+        return values, [
+            "Size card needs these lines, in order, each with a value: "
+            + "; ".join(SIZE_CARD)
+            + ". Write each as `- <signal>: <value>`."
+        ]
+    return values, []
+
+
+def first_number(text: str) -> int:
+    found = re.match(r"\d+", text)
+    return int(found[0]) if found else 0
+
+
+def size_problems(body: str) -> list[str]:
+    """Return why a story is too big. The limits are in SIZE_LIMITS."""
+    parts = sections(body)
+    values, problems = card_values(parts.get("Size card", ""))
+    if problems:
+        return problems
+    limits = SIZE_LIMITS
+    functional = len(bullets(parts.get("Examples", ""))[1])
+    kinds = set(non_functional_kinds(parts.get("Non-functional criteria", ""))[0])
+    if first_number(values["Functional criteria"]) != functional:
+        problems.append(
+            "The size card's functional criteria count must match the Examples."
+        )
+    saved = re.search(r"saved (\d+)", values["Data movements"])
+    layers = first_number(values["Areas and layers"])
+    blocking = re.search(r"(\d+) blocking", values["Open questions"])
+    found = [
+        (functional > limits["functional"], f"{functional} functional criteria"),
+        (
+            len(kinds) > limits["kinds"],
+            f"{len(kinds)} kinds of non-functional criteria",
+        ),
+        (
+            first_number(values["Extra screen states"]) > limits["screen_states"],
+            "more than 2 extra screen states",
+        ),
+        (
+            first_number(values["Guarded areas"]) > limits["guarded"],
+            "more than 1 guarded area",
+        ),
+        (
+            bool(saved and int(saved[1])) and layers > limits["layers"],
+            f"new saved data across {layers} layers",
+        ),
+        (bool(blocking and int(blocking[1])), "an open question that blocks it"),
+    ]
+    reasons = [why for hit, why in found if hit]
+    if reasons:
+        problems.append(
+            "Split this story, or settle the question first: it has "
+            + ", ".join(reasons)
+            + ". The limits are in SIZE_LIMITS."
+        )
     return problems
 
 
@@ -435,7 +596,8 @@ def draft_problems(policy: Policy, kind: str, body: str) -> list[str]:
         if kind == "feature":
             if not re.fullmatch(r"You can ((?!\. ).)+\.", outcome):
                 problems.append("Outcome must be one sentence starting with `You can`.")
-            problems += feature_example_problems(parts.get("Examples", ""))
+            problems += feature_criteria_problems(parts.get("Acceptance criteria", ""))
+            problems += journeys_problems(parts.get("User journeys", ""))
             parent_of(kind, body)
         elif kind == "story":
             if problem := outcome_problem(outcome):
@@ -444,6 +606,15 @@ def draft_problems(policy: Policy, kind: str, body: str) -> list[str]:
             if problem := story_folder_problem(folders_in(body), prepares=prepares):
                 problems.append(f"This {problem}")
             problems += story_example_problems(parts.get("Examples", ""))
+            if not JOURNEY_STEP.fullmatch(parts.get("Journey step", "")):
+                problems.append(
+                    "Journey step must start like `J1, step 2`, or `None:` and why."
+                )
+            problems += non_functional_kinds(parts.get("Non-functional criteria", ""))[
+                1
+            ]
+            if all(parts.get(n) for n in ("Examples", "Size card")):
+                problems += size_problems(body)
             if parts.get("Check") and not re.search(r"`[^`\n]+`", parts["Check"]):
                 problems.append("Check must give the command to run, in backticks.")
             story_ref(body)

@@ -21,8 +21,9 @@ owner can decide.
 
 - Could someone check it and get a clear yes or no? If not, say what's vague.
 - Does a story deliver it? Name the story.
-- Does that story have at most about five Given/When/Then examples, and the parts of the
-  [definition of ready](../skills/design-and-split/SKILL.md#definition-of-ready)?
+- Does that story name the journey step it delivers, and have the parts of the
+  [definition of ready](../skills/design-and-split/SKILL.md#definition-of-ready), including
+  a size card that passes the limits?
 - Do the story's examples cover it, including when something goes wrong?
 - Does part of it [need a person](../guide/flow.md#examples-and-people)? If so, does the
   design say which part and in which story? If a tool could check it, that's a gap.
@@ -46,7 +47,7 @@ git worktree add --detach "$folder/checkout" <commit>
 
 1. **Try the examples first,** in the running app, following the
    [try a story skill](../skills/try-a-story/SKILL.md). A story's examples (E1, E2) count as
-   its criteria. They're in the story. If there's no story, try only the main thing the
+   its criteria. Also walk the journey step it names, and say what you saw at it. They're in the story. If there's no story, try only the main thing the
    **[Fix]** or description says the change does, and any criterion in the **[Fix]**. If the
    app can't show something, run the script that does, or name the CI test that covers it.
 2. **Then try the serious risks:** the ones you were given, and any privacy, sign-in or data

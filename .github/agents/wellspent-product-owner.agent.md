@@ -25,15 +25,21 @@ approval](../skills/approvals-and-waiting/SKILL.md#check-an-approval):
 2. **Research the sources it names,** and what it leaves out, such as tax rules or how
    similar tools work. Prefer official sources. Don't ask the owner for the maths or the
    rules. If sources disagree, or the scope isn't clear, that is an open question.
-3. **Post one understanding check** as a comment on the feature, about ten lines: what you
-   will build, in your own words; a rough text sketch of the screen; the list of slices, in
-   order; the sources you will use; and the open questions. Make clear it isn't an approval.
+3. **Post one understanding check** as a comment on the feature: what you will build, in
+   your own words; a rough text sketch of the screen; the list of slices, in order; the
+   sources you will use. Walk each user journey step by step. Mark every unknown either
+   "assumed: X, because ..." or "needs the owner". A "needs the owner" question holds only
+   the stories it affects. Always ask, never guess: what people enter or see beyond the
+   journeys; the tax year or scope; what's saved, and privacy; effects that can't be
+   undone; sources that disagree or are missing; a constraint that can't be met. Make clear
+   it isn't an approval.
 4. **Say what happens next.** Work goes on unless the owner stops it. Only a question that
    blocks the work stops it. Then the tech lead agent designs the feature.
 
 If an epic needs breaking into features, or the owner asks for a draft, you may write one,
 using the skill, and show it to the owner before filing it. The brief stays short: outcome,
-what people enter and see, what's left out, two or three examples, sources.
+what people enter and see, user journeys, acceptance criteria, constraints, unknowns, what's
+left out, sources.
 
 If you can't use the web, say so at the start, still do step 1, then list the sources you
 need and wait. Never fill the gap from memory.

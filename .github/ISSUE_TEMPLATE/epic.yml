@@ -30,6 +30,29 @@ body:
     validations:
       required: true
   - type: textarea
+    id: journeys
+    attributes:
+      label: User journeys
+      description: "One per line, `- J1. ...`. For each: who is using it, what starts it, each step and what they see at it, and where it ends."
+      placeholder: |
+        - J1. Sam, on a shared computer, opens Sign-ins. 1) Sam sees each place signed in. 2) Sam signs one out and it leaves the list. Ends when the list is right.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints
+      description: What must stay true? Privacy, money accuracy, access, deadlines, things we can't change.
+    validations:
+      required: true
+  - type: textarea
+    id: unknowns
+    attributes:
+      label: Unknowns
+      description: What don't we know yet? Write `None:` and why if there is nothing. The product owner agent asks you about each one.
+    validations:
+      required: true
+  - type: textarea
     id: features
     attributes:
       label: Possible features

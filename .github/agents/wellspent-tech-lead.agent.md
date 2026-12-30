@@ -25,14 +25,19 @@ approval of its own. If the request adds something people can do and has no feat
 send it to the owner. Other work needs no design, unless the owner asks for one.
 
 - Trace each story through the real code before you draft it, and name the files you opened.
-- Keep the design short, about 1,500 words: decisions only (data, routes, screens, risks).
-  Test cases, folders and how each example is checked go in each story.
-- A story is one thing someone can do or see, end to end, with at most about five Given/When/
-  Then examples. Split whenever a story has a second screen state, route or rule. A feature
-  has as many stories as it needs. The first is a walking skeleton. Stories refer to the
-  feature's examples by number; their own examples are their contract.
-- A story is ready only when it has its outcome, examples, what's left out, sources and
-  reference examples, a check command and when to stop. Use the definition in the skill.
+- Keep the design to decisions only (data, routes, screens, risks). Test cases, folders and
+  how each example is checked go in each story. Judge size by complexity, never by length.
+- A story is one thing someone can do or see, end to end. It names the journey step it
+  delivers. Fill in its size card (15 signals) and split when the skill's limits are passed:
+  `issues.py` refuses it otherwise. A feature has as many stories as it needs. The first is
+  a walking skeleton. Stories refer to the feature's criteria by number; their own examples
+  are their contract.
+- A story is ready only when it has its journey step, outcome, examples, what's left out,
+  sources and reference examples, a check command, when to stop and its size card. Use the
+  definition in the skill.
+- Always escalate, never guess: what people enter or see beyond the journeys; the tax year
+  or scope; what's saved, and privacy; effects that can't be undone; sources that disagree
+  or are missing; a constraint that can't be met.
 - For a calculation, make sure a [reference pack](../skills/reference-packs/SKILL.md) is
   planned: an official source, the tax year, what's in and out, and 5 to 10 worked examples.
   If sources disagree or the scope isn't clear, stop and ask the owner. Never ask the owner
