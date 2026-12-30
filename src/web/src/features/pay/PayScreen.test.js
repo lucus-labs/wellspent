@@ -271,6 +271,19 @@ it.each([
   expect(wrapper.get(`${OWNER}-salary`).element.value).toBe('$65,000')
 })
 
+it('shows the refreshed saved pay and keeps the draft when the save committed but its response failed', async () => {
+  answers[put] = refusal('Internal Server Error', 500)
+  answers[reload] = () => json(page([{ ...owner, pay: salary, estimate }]))
+  await open()
+  await enter(' $65,000 ')
+  await press("Save The owner's pay for 2027")
+  expect(wrapper.get(`${OWNER} [role="alert"]`).text()).toBe(
+    "The owner's pay for 2027 wasn't saved this time. Check what's saved before you try again.",
+  )
+  expect(wrapper.get(OWNER).text()).toContain('2 paydays in 2027')
+  expect(wrapper.get(`${OWNER}-salary`).element.value).toBe(' $65,000 ')
+})
+
 it('keeps the typed pay, but does not show it as saved or enable another save when reloading fails', async () => {
   answers[put] = answers[reload] = refusal('Internal Server Error', 500)
   await open()
