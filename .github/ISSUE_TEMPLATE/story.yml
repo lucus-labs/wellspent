@@ -87,7 +87,7 @@ body:
     id: size_card
     attributes:
       label: Size card
-      description: "One line per signal, in this order: Functional criteria; Non-functional criteria; Data movements; Extra screen states; Business rules and branches; Areas and layers; Guarded areas; New and reused; Shared code changed; Effects that can't be undone; Open questions; Domain certainty; Dependencies; Kinds of test; Calibration. Each is `- <signal>: <value>`."
+      description: "One `- <signal>: <value>` line each. Required: Functional criteria; Non-functional criteria; Data movements; Extra screen states; Open questions; Domain certainty. Optional: Business rules and branches; New and reused; Shared code changed; Effects that can't be undone; Dependencies; Kinds of test; Calibration; Why guarded areas belong together. Guarded areas and layers are worked out from Folders."
     validations:
       required: true
   - type: textarea
@@ -111,7 +111,7 @@ body:
     id: waits_for
     attributes:
       label: Waits for
-      description: "The numbers of the stories that must merge first, or `Nothing`."
+      description: "The numbers of the stories that must merge first (also from another design), or `Nothing`."
       placeholder: |
         #14
     validations:

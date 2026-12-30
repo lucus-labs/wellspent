@@ -12,9 +12,9 @@ AGENT_TOOLS = {
     "wellspent-implementer": ["read", "search", "edit", "execute"],
     "wellspent-product-owner": ["read", "search", "execute", "web"],
     "wellspent-qa": ["read", "search", "execute"],
-    "wellspent-reviewer": ["read", "search"],
-    "wellspent-security-reviewer": ["read", "search"],
-    "wellspent-tech-lead": ["read", "search", "execute"],
+    "wellspent-reviewer": ["read", "search", "execute"],
+    "wellspent-security-reviewer": ["read", "search", "execute"],
+    "wellspent-tech-lead": ["read", "search", "edit", "execute"],
 }
 
 

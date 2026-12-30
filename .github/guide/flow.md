@@ -4,7 +4,9 @@
 needs and who does each step. The
 [`designs-and-stories`](../skills/designs-and-stories/SKILL.md) skill says how to write, check
 and file each one. Read the [factory guide](../../factory/README.md) only if you are
-changing the factory.
+changing the factory. Read the rules from the latest `origin/main`, not an old checkout: run
+`git fetch origin`, then `git show origin/main:<path>`, or start the session from the latest
+`main`.
 
 Two Copilot Projects share this repository:
 
@@ -42,12 +44,16 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 - **A feature never says how.** A design never changes what. If the feature is wrong, the
   owner changes the feature first.
 - **A story is one thing, end to end,** and names the journey step it delivers. Size is
-  judged by complexity, never by length or word count. The tech lead fills in a size card of
-  15 signals, and `issues.py` refuses a story that passes the limits (`SIZE_LIMITS`): more
-  than 5 functional criteria, more than 2 kinds of non-functional criteria, more than 2
-  extra screen states, more than 1 guarded area, new saved data across more than 2 layers,
-  or a blocking question. A feature has as many stories as it needs, and the first is a
-  walking skeleton. Pull requests and stories have no line limit.
+  judged by complexity, never by length or word count. The tech lead fills in a short size
+  card, and `issues.py` works out the guarded areas and layers from Folders. It refuses a
+  story that passes the limits (`SIZE_LIMITS`): more than 5 functional criteria (a ceiling, not a target; each example tests one
+  behaviour), more than 2 kinds of non-functional criteria beyond access, privacy, security
+  and failure handling, more than 4 extra screen states, a blocking question, or more than 2
+  guarded areas. Two are allowed when they serve the same journey step and the card says
+  why. New saved data may cross screen, API and database in one story, but not with a second
+  unrelated guarded area. A new test file isn't a guarded area. Stories filed before the size card and journey step existed are
+  checked by the rules they were filed with. A feature has as many stories as it needs, and
+  the first is a walking skeleton. Pull requests and stories have no line limit.
 - **Requirements live only in issues.** `docs/` describes what's built, and each story
   updates the docs it makes out of date.
 - **Build a feature only from approved work.** Anyone can open an issue titled "[Feature]",
@@ -103,7 +109,8 @@ Whoever starts the implementer also runs step 7. Loops are bounded:
    other reason, the reviewer reads only that change, and QA tries any example or serious
    risk it could affect.
 3. **At most two fix rounds.** After the second failed round, stop and ask the owner. The
-   owner may also have the work moved to a stronger model.
+   owner may also have the work moved to a stronger model. Work started with `copilot
+   --agent` uses that agent's `model:`, and coordinators start sessions on a 1× model.
 4. **The security reviewer reviews only when guarded areas change** (sign-in, saved personal
    data, input or database handling, dependencies, workflows or scripts that run commands).
    It covers the whole change as it is then, and a later code change gets only its own

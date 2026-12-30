@@ -349,7 +349,7 @@ def test_a_story_must_leave_something_to_try(
     prepares = draft.replace(
         "After this merges, you can see", "This only prepares for story 2: it adds"
     )
-    assert problems_with("story", prepares) == ""
+    assert "but no screen" not in problems_with("story", prepares)
 
 
 # The parts of a feature and a story
@@ -447,22 +447,20 @@ def test_the_size_card_count_must_match_the_examples() -> None:
     assert "must match the Examples" in problems_with("story", draft)
 
 
-def test_the_size_card_needs_every_signal_in_order() -> None:
-    draft = re.sub(r"(?m)^- Calibration: .*\n", "", STORY)
+def test_the_size_card_needs_its_required_signals_but_not_the_optional_ones() -> None:
+    draft = re.sub(r"(?m)^- Domain certainty: .*\n", "", STORY)
     assert "Size card needs these lines" in problems_with("story", draft)
+    for name in ("Calibration", "Dependencies", "Areas and layers", "Guarded areas"):
+        draft = re.sub(rf"(?m)^- {name}: .*\n", "", STORY)
+        assert problems_with("story", draft) == ""
 
 
 @pytest.mark.parametrize(
     ("changes", "reason"),
     [
-        ({"Extra screen states": "3 (empty, error, loading)"}, "extra screen states"),
-        ({"Guarded areas": "2 (auth, billing)"}, "more than 1 guarded area"),
         (
-            {
-                "Data movements": "entered 1, shown 1, read 0, saved 1",
-                "Areas and layers": "3 (api, web, database)",
-            },
-            "new saved data across 3 layers",
+            {"Extra screen states": "5 (empty, error, loading, a, b)"},
+            "extra screen states",
         ),
         ({"Open questions": "1 blocking, 0 other"}, "an open question that blocks"),
     ],
@@ -474,23 +472,90 @@ def test_a_story_that_passes_a_limit_is_split(
     assert "Split this story" in found and reason in found
 
 
-def test_saved_data_across_two_layers_is_fine() -> None:
+SECOND_AREA = "src/api/app/modules/other"
+
+
+def with_second_area(draft: str) -> str:
+    return draft.replace(f"- {WEB}\n", f"- {WEB}\n- {SECOND_AREA}\n", 1)
+
+
+def test_new_saved_data_may_cross_screen_api_and_database_in_one_story() -> None:
     draft = with_card(
         STORY, **{"Data movements": "entered 1, shown 1, read 0, saved 1"}
+    )
+    draft = draft.replace(
+        f"- {WEB}\n", f"- {WEB}\n- src/api/app/modules/migrations/versions\n", 1
     )
     assert problems_with("story", draft) == ""
 
 
-def test_a_story_has_at_most_two_kinds_of_non_functional_criteria() -> None:
-    three = STORY.replace("N2 (access)", "N2 (security)") + ""
-    three = three.replace(
-        "### Not included",
-        "- N3 (speed). Given a slow link, when Sam opens it, then it shows at once.\n\n"
-        "### Not included",
-        1,
-    ).replace("be reached and read.\n\n- N3", "be reached and read.\n- N3")
-    found = problems_with("story", three)
-    assert "3 kinds of non-functional criteria" in found
+def test_two_guarded_areas_need_a_reason_and_three_are_always_split() -> None:
+    draft = with_second_area(STORY)
+    assert "2 guarded areas" in problems_with("story", draft)
+    reason = draft.replace(
+        "- Calibration:",
+        "- Why guarded areas belong together: one rule spans both\n- Calibration:",
+    )
+    assert problems_with("story", reason) == ""
+    saved = with_card(reason, **{"Data movements": "entered 1, shown 1, saved 1"})
+    assert problems_with("story", saved) == ""
+    third = reason.replace(f"- {WEB}\n", f"- {WEB}\n- src/api/app/modules/third\n", 1)
+    assert "3 guarded areas" in problems_with("story", third)
+
+
+def test_a_new_test_file_in_a_guarded_folder_is_not_a_guarded_area() -> None:
+    draft = STORY.replace(
+        f"- {WEB}\n", f"- {WEB}\n- src/web/src/App.opening.test.js\n", 1
+    )
+    assert problems_with("story", draft) == ""
+
+
+def test_a_story_shaped_like_a_right_sized_one_passes() -> None:
+    """Five examples, four screen states, speed, new saved data and two areas with a reason."""
+    extra = (
+        "\n- E{n}. Given Sam is signed out, when Sam opens Sign-ins, then Sam signs in."
+    )
+    draft = STORY.replace(E2, E2 + "".join(extra.format(n=n) for n in (3, 4, 5)))
+    draft = with_card(
+        draft,
+        **{
+            "Functional criteria": "5",
+            "Extra screen states": "4 (empty, error, saving, saved)",
+            "Data movements": "entered 1, shown 1, saved 1",
+        },
+    )
+    draft = draft.replace("N2 (access)", "N2 (speed)")
+    draft = draft.replace(
+        "- Calibration:",
+        "- Why guarded areas belong together: one journey step\n- Calibration:",
+    )
+    assert problems_with("story", with_second_area(draft)) == ""
+
+
+def test_a_story_shaped_like_a_33_criteria_one_must_split() -> None:
+    extra = (
+        "\n- E{n}. Given Sam is signed out, when Sam opens Sign-ins, then Sam signs in."
+    )
+    draft = STORY.replace(E2, E2 + "".join(extra.format(n=n) for n in range(3, 34)))
+    draft = with_card(draft, **{"Functional criteria": "33"})
+    found = problems_with("story", with_second_area(draft))
+    assert "Split this story" in found and "33 functional criteria" in found
+
+
+def test_the_default_kinds_do_not_count_but_others_do(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    speed = STORY.replace("N2 (access)", "N2 (speed)")
+    assert problems_with("story", speed) == ""
+    monkeypatch.setitem(issues.SIZE_LIMITS, "kinds", 0)
+    assert "kinds of non-functional criteria" in problems_with("story", speed)
+
+
+def test_data_movements_may_be_written_loosely() -> None:
+    for line in ("saved 1", "saved: 1, shown 2", "2 shown, 1 saved"):
+        assert (
+            problems_with("story", with_card(STORY, **{"Data movements": line})) == ""
+        )
 
 
 def test_a_story_names_its_journey_step() -> None:
@@ -507,9 +572,8 @@ def test_a_story_names_its_journey_step() -> None:
 
 def test_size_card_values_must_have_the_documented_shape() -> None:
     for name, value, text in (
-        ("Data movements", "saved 1", "Data movements must read like"),
+        ("Data movements", "lots", "Data movements must say how much is saved"),
         ("Open questions", "one blocking", "Open questions must start like"),
-        ("Areas and layers", "api and web", "Areas and layers must start"),
     ):
         assert text in problems_with("story", with_card(STORY, **{name: value}))
 
@@ -1513,3 +1577,13 @@ def test_stopped_says_when_an_item_or_the_line_is_stopped(
     github.events[12].append(github.event("labeled", LATER, "factory:stop"))
     assert issues.main(["stopped", "12"]) == 1
     assert "Stopped: #12" in capsys.readouterr().err
+
+
+def test_a_story_may_wait_for_a_story_of_another_design() -> None:
+    body = STORY.replace("### Waits for\n\nNothing", "### Waits for\n\n#99")
+    design = DESIGN
+    assert "can only name other" in "\n".join(issues.order_problems(body, design, []))
+    assert not any(
+        "can only name other" in p
+        for p in issues.order_problems(body, design, [], frozenset({99}))
+    )

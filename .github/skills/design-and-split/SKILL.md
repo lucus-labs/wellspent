@@ -56,30 +56,40 @@ Have QA check the draft once. Fix the gaps it finds, and have it check only thos
 
 ## The size card
 
-Every story has a size card: one line per signal, `- <signal>: <value>`, in this order. Use
-counts or short values. Never judge size by words or lines.
+Every story has a size card: a short list of the signals that change a decision, one
+`- <signal>: <value>` line each. Use counts or short values. Never judge size by words or
+lines. `issues.py` works out the guarded areas and layers from the story's Folders and
+`factory/policy.json`, so don't write them. Fill in only what the script can't work out.
+
+Required:
 
 1. Functional criteria: the count of Examples.
 2. Non-functional criteria: the count, by kind (access, privacy, security, speed, money
    accuracy, failure handling).
 3. Data movements: entered, shown, read and saved, like `entered 2, shown 3, read 1, saved 1`.
 4. Extra screen states: beyond the normal one (empty, error, loading, and so on).
-5. Business rules and branches.
-6. Areas and layers: how many (api, web, engine, database, docs) and which.
-7. Guarded areas touched.
-8. New and reused: table, route, package, shared component, pattern.
-9. Shared code changed.
-10. Effects that can't be undone.
-11. Open questions: like `0 blocking, 1 other`.
-12. Domain certainty: whether sources exist and agree, and the year and scope.
-13. Dependencies.
-14. Kinds of test, including any check only a person can do.
-15. Calibration: compare it with similar past stories (fix rounds, QA rounds, lead time).
+5. Open questions: like `0 blocking, 1 other`.
+6. Domain certainty: whether sources exist and agree, and the year and scope.
+
+Optional, when they help someone decide: Business rules and branches; New and reused (table,
+route, package, shared component, pattern); Shared code changed; Effects that can't be
+undone; Dependencies; Kinds of test, including any check only a person can do; Calibration
+(compare it with similar past stories: fix rounds, QA rounds, lead time).
 
 `issues.py` makes you split a story that has more than 5 functional criteria, more than 2
-kinds of non-functional criteria, more than 2 extra screen states, more than 1 guarded area,
-new saved data across more than 2 layers, or a blocking open question. The numbers are
-`SIZE_LIMITS` in `issues.py`, kept in one place so they can be tuned after the pilot.
+kinds of non-functional criteria beyond the defaults, more than 4 extra screen states, a
+blocking open question, or more than 2 guarded areas. Access, privacy, security and failure
+handling are the default for any story that saves or shows personal data, so they don't
+count. The five examples are a ceiling, not a target: write as few as cover the journey
+step, and make each test one behaviour, never several checks bundled together. A
+walking-skeleton story may save new data through the screen, the API and the database in
+one story, with no layer limit. Two guarded areas may stay in one story only when they serve
+the same journey step. Add `- Why guarded areas belong together: <reason>`. The reviewer
+checks that reason. New saved data with a second, unrelated guarded area is split. A new
+test file in a guarded folder isn't an area (`issues.py` takes that from `new_test_files` in
+`factory/policy.json`). Write Data movements loosely, such as `saved 1, shown 2`. A story may
+wait for a story of another design by its issue number. The numbers are `SIZE_LIMITS` in `issues.py`, kept in one place so they can be tuned after the
+pilot.
 
 ## Definition of ready
 
@@ -95,7 +105,7 @@ A story isn't filed until it has all of these. `check story` refuses it otherwis
 5. **Check:** the command to run, and which test covers which example.
 6. **When to stop:** the surprises that mean the implementer must ask, such as a folder,
    table, route or rule the story doesn't cover.
-7. **Size card:** all 15 signals, within the limits above.
+7. **Size card:** the required signals, within the limits above.
 
 ## Checklist
 

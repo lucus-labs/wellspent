@@ -25,7 +25,14 @@ from factory.gate import (
     check_feature,
 )
 from factory.github import GitHub, GitHubError
-from factory.policy import Policy, folders_in, is_plain_path, is_under, same_login
+from factory.policy import (
+    Change,
+    Policy,
+    folders_in,
+    is_plain_path,
+    is_under,
+    same_login,
+)
 
 Issue = dict[str, Any]
 
@@ -97,10 +104,12 @@ PREPARES = re.compile(r"This only prepares for story (\d+): \S")
 # A story is split when it passes any of these. Tune them here, after the pilot.
 SIZE_LIMITS = {
     "functional": 5,  # functional criteria (the story's examples)
-    "kinds": 2,  # kinds of non-functional criteria
-    "screen_states": 2,  # screen states beyond the normal one
-    "guarded": 1,  # guarded areas touched
-    "layers": 2,  # layers touched, when new data is saved
+    "kinds": 2,  # kinds of non-functional criteria beyond KINDS_BY_DEFAULT
+    "screen_states": 4,  # screen states beyond the normal one
+    # Guarded areas touched, worked out from Folders. One is fine. Two stay together only
+    # if the card says why. Three or more are split.
+    "guarded_alone": 1,
+    "guarded": 2,
     "blocking": 0,  # open questions that block the story
 }
 KINDS_OF_NFC = [
@@ -111,24 +120,32 @@ KINDS_OF_NFC = [
     "money accuracy",
     "failure handling",
 ]
-# The size card, in order. Each line is `- <signal>: <value>`.
+# Expected of any story that saves or shows personal data, so they don't count toward
+# the limit on kinds. Only the kinds beyond these do.
+KINDS_BY_DEFAULT = {"access", "privacy", "security", "failure handling"}
+# The size card. Each line is `- <signal>: <value>`. Only the first group is required.
+# Guarded areas and layers are worked out from Folders, so a card needn't list them.
 SIZE_CARD = [
     "Functional criteria",
     "Non-functional criteria",
     "Data movements",
     "Extra screen states",
+    "Open questions",
+    "Domain certainty",
+]
+SIZE_CARD_OPTIONAL = [
     "Business rules and branches",
-    "Areas and layers",
-    "Guarded areas",
     "New and reused",
     "Shared code changed",
     "Effects that can't be undone",
-    "Open questions",
-    "Domain certainty",
     "Dependencies",
     "Kinds of test",
     "Calibration",
+    "Why guarded areas belong together",
 ]
+SIZE_CARD_DERIVED = ["Areas and layers", "Guarded areas"]
+# Added to stories by the size card and user journeys. Older stories lack them.
+NEW_STORY_HEADINGS = ("Journey step", "Non-functional criteria", "Size card")
 JOURNEY_STEP = re.compile(r"J\d+, step \d+(?:\b.*)?|None: \S.*", re.DOTALL)
 NUMBER = r"#([1-9][0-9]{0,8})"
 BACK_END = ("src/api", "src/engine", "src/taxdata")
@@ -351,8 +368,10 @@ def story_folder_problem(paths: list[str], *, prepares: bool) -> str | None:
 INSIDE = r"(?:(?:>|(?:[-*+]|\d+[.)])[ \t])[ \t]*)*"
 
 
-def shape_problems(policy: Policy, kind: str, body: str) -> list[str]:
-    parts, wanted = sections(body), HEADINGS[kind]
+def shape_problems(
+    policy: Policy, kind: str, body: str, headings: list[str] | None = None
+) -> list[str]:
+    parts, wanted = sections(body), headings or HEADINGS[kind]
     problems = []
     problems += [f"{name} is empty." for name, text in parts.items() if not text]
     found = re.findall(
@@ -525,13 +544,51 @@ def card_values(text: str) -> tuple[dict[str, str], list[str]]:
     for item in items:
         name, _, value = item.partition(": ")
         values[name] = value.strip()
-    if list(values) != SIZE_CARD or not all(values.values()):
+    known = SIZE_CARD + SIZE_CARD_OPTIONAL + SIZE_CARD_DERIVED
+    if (
+        len(values) != len(items)
+        or not set(SIZE_CARD) <= set(values)
+        or not set(values) <= set(known)
+        or not all(values.values())
+    ):
         return values, [
-            "Size card needs these lines, in order, each with a value: "
+            "Size card needs these lines, each with a value: "
             + "; ".join(SIZE_CARD)
-            + ". Write each as `- <signal>: <value>`."
+            + ". It may also have: "
+            + "; ".join(SIZE_CARD_OPTIONAL)
+            + ". Write each as `- <signal>: <value>`. The guarded areas and layers "
+            "come from Folders."
         ]
     return values, []
+
+
+def derived_size(policy: Policy, body: str) -> tuple[list[str], list[str]]:
+    """Return the guarded areas and the layers a story's Folders touch."""
+    paths = folders_in(body)
+    # A new test file is open work wherever it is, so it never makes an area. This is the
+    # one place that says so, and it comes from `new_test_files` in factory/policy.json.
+    counted = [p for p in paths if policy.tier_of(Change(p, "added")) != 0]
+    areas = []
+    # A migration belongs to the data it saves, so it isn't a separate area.
+    for path in guarded(policy, [p for p in counted if "migrations" not in p]):
+        found = re.search(r"/features/([^/]+)", path)
+        area = found[1] if found else path
+        if area not in areas:
+            areas.append(area)
+    layers = []
+    for path in paths:
+        layer = (
+            "database"
+            if "migrations" in path
+            else "web"
+            if path.startswith(SCREENS.rsplit("/", 1)[0])
+            else "docs"
+            if path.startswith("docs")
+            else next((p.split("/")[1] for p in BACK_END if is_under(path, p)), None)
+        )
+        if layer and layer not in layers:
+            layers.append(layer)
+    return areas, layers
 
 
 def first_number(text: str) -> int:
@@ -539,7 +596,7 @@ def first_number(text: str) -> int:
     return int(found[0]) if found else 0
 
 
-def size_problems(body: str) -> list[str]:
+def size_problems(policy: Policy, body: str) -> list[str]:
     """Return why a story is too big. The limits are in SIZE_LIMITS."""
     parts = sections(body)
     values, problems = card_values(parts.get("Size card", ""))
@@ -547,28 +604,30 @@ def size_problems(body: str) -> list[str]:
         return problems
     limits = SIZE_LIMITS
     functional = len(bullets(parts.get("Examples", ""))[1])
-    kinds = set(non_functional_kinds(parts.get("Non-functional criteria", ""))[0])
+    kinds = (
+        set(non_functional_kinds(parts.get("Non-functional criteria", ""))[0])
+        - KINDS_BY_DEFAULT
+    )
     if first_number(values["Functional criteria"]) != functional:
         problems.append(
             "The size card's functional criteria count must match the Examples."
         )
-    saved = re.fullmatch(
-        r"entered \d+, shown \d+, read \d+, saved (\d+)", values["Data movements"]
+    # Loose on purpose: `saved 1`, `saved: 1` and `1 saved` all work.
+    saved = re.search(
+        r"saved\W{0,3}(\d+)|(\d+)\W{0,3}saved", values["Data movements"], re.IGNORECASE
     )
     blocking = re.match(r"(\d+) blocking", values["Open questions"])
     if not saved:
         problems.append(
-            "Data movements must read like `entered 2, shown 3, read 1, saved 1`."
+            "Data movements must say how much is saved, like `entered 2, shown 3, read 1, "
+            "saved 1`."
         )
     if not blocking:
         problems.append("Open questions must start like `0 blocking, 1 other`.")
-    if not re.match(r"\d+", values["Areas and layers"]):
-        problems.append(
-            "Areas and layers must start with a number, like `2 (api, web)`."
-        )
     if problems:
         return problems
-    layers = first_number(values["Areas and layers"])
+    areas, _ = derived_size(policy, body)
+    together = bool(values.get("Why guarded areas belong together"))
     found = [
         (functional > limits["functional"], f"{functional} functional criteria"),
         (
@@ -580,14 +639,16 @@ def size_problems(body: str) -> list[str]:
             f"more than {limits['screen_states']} extra screen states",
         ),
         (
-            first_number(values["Guarded areas"]) > limits["guarded"],
-            f"more than {limits['guarded']} guarded area",
+            len(areas) > limits["guarded"]
+            or (len(areas) > limits["guarded_alone"] and not together),
+            f"{len(areas)} guarded areas ({', '.join(areas)})"
+            + (
+                ""
+                if len(areas) > limits["guarded"]
+                else " and no reason they go together"
+            ),
         ),
-        (
-            bool(saved and int(saved[1])) and layers > limits["layers"],
-            f"new saved data across {layers} layers",
-        ),
-        (bool(blocking and int(blocking[1])), "an open question that blocks it"),
+        (bool(int(blocking[1])), "an open question that blocks it"),
     ]
     reasons = [why for hit, why in found if hit]
     if reasons:
@@ -599,11 +660,28 @@ def size_problems(body: str) -> list[str]:
     return problems
 
 
-def draft_problems(policy: Policy, kind: str, body: str) -> list[str]:
-    """Return what's wrong with a draft, without looking at any other issue."""
+def is_older_story(body: str) -> bool:
+    """Return whether a story was filed before it needed a journey step and size card."""
+    return not any(f"### {name}" in body for name in NEW_STORY_HEADINGS)
+
+
+def draft_problems(
+    policy: Policy, kind: str, body: str, *, filed: bool = False
+) -> list[str]:
+    """Return what's wrong with a draft, without looking at any other issue.
+
+    A story already filed without the newer parts is checked by the rules it was filed
+    under, so pass filed=True for one.
+    """
     if kind == "design":
         return design_problems(policy, body)
-    problems = shape_problems(policy, kind, body)
+    older = filed and kind == "story" and is_older_story(body)
+    problems = shape_problems(
+        policy,
+        kind,
+        body,
+        [h for h in HEADINGS[kind] if h not in NEW_STORY_HEADINGS] if older else None,
+    )
     parts = sections(body)
     outcome = one_line(parts.get("Outcome", ""))
     try:
@@ -623,18 +701,20 @@ def draft_problems(policy: Policy, kind: str, body: str) -> list[str]:
                 problems.append(f"This {problem}")
             problems += story_example_problems(parts.get("Examples", ""))
             step = parts.get("Journey step", "")
-            if not JOURNEY_STEP.fullmatch(step) or (
-                step.startswith("None:") and not PREPARES.match(outcome)
+            if not older and (
+                not JOURNEY_STEP.fullmatch(step)
+                or (step.startswith("None:") and not PREPARES.match(outcome))
             ):
                 problems.append(
                     "Journey step must start like `J1, step 2`. Only a story that "
                     "starts `This only prepares for story N:` may say `None:` and why."
                 )
-            problems += non_functional_kinds(parts.get("Non-functional criteria", ""))[
-                1
-            ]
-            if all(parts.get(n) for n in ("Examples", "Size card")):
-                problems += size_problems(body)
+            if not older:
+                problems += non_functional_kinds(
+                    parts.get("Non-functional criteria", "")
+                )[1]
+                if all(parts.get(n) for n in ("Examples", "Size card")):
+                    problems += size_problems(policy, body)
             if parts.get("Check") and not re.search(r"`[^`\n]+`", parts["Check"]):
                 problems.append("Check must give the command to run, in backticks.")
             story_ref(body)
@@ -674,17 +754,20 @@ def design_mismatches(
     ]
 
 
-def order_problems(body: str, design: str, others: list[Issue]) -> list[str]:
+def order_problems(
+    body: str, design: str, others: list[Issue], elsewhere: frozenset[int] = frozenset()
+) -> list[str]:
     """Return how the stories this waits for differ from the design.
 
-    `others` are the design's other stories that are open or finished.
+    `others` are the design's other stories that are open or finished. `elsewhere` are
+    stories of other designs that this one may also wait for.
     """
     waiting, due = waits_in(body), story_from(body, design).waits_for
     problems = []
-    if waiting - {item["number"] for item in others}:
+    if waiting - {item["number"] for item in others} - elsewhere:
         problems.append(
-            "Waits for can only name other stories of its design that are open or "
-            "finished."
+            "Waits for can only name other stories of its design, or stories of other "
+            "designs, that are open or finished."
         )
     given = {
         number
@@ -779,6 +862,25 @@ class Issues:
 
     def children(self, number: int) -> list[Issue]:
         return self.github.get_all(f"/issues/{number}/sub_issues")
+
+    def other_stories(self, body: str, design: int, others: list[Issue]) -> list[Issue]:
+        """Return the stories of other designs that a story's Waits for names."""
+        known = {item["number"] for item in others}
+        found = []
+        for number in sorted(waits_in(body) - known):
+            try:
+                item = self.github.get(f"/issues/{number}")
+            except GitHubError:
+                continue
+            if (
+                "pull_request" not in item
+                and is_story(item)
+                and same_login(item["user"], self.policy.owner)
+                and (finished(item) or item["state"] == "open")
+                and not names_design(item, design)
+            ):
+                found.append(item)
+        return found
 
     def waits_for(self, number: int) -> list[Issue]:
         return self.github.get_all(f"/issues/{number}/dependencies/blocked_by")
@@ -898,11 +1000,14 @@ class Issues:
             f"Story {number} is already filed as #{item['number']}."
             for item in by_story(kept).get(number, [])
         ]
-        problems += order_problems(body, text, kept)
+        outside = self.other_stories(body, parent, kept)
+        problems += order_problems(
+            body, text, kept, frozenset(item["number"] for item in outside)
+        )
         stop_on(problems)
 
         waiting = waits_in(body)
-        blockers = [item for item in kept if item["number"] in waiting]
+        blockers = [item for item in kept + outside if item["number"] in waiting]
         labels = {GUARDED} if guarded(self.policy, paths) else set()
         labels |= {NEEDS_OWNER} if ask else set()
         return Filing("story", title, body, labels, parent, blockers)
@@ -1038,7 +1143,7 @@ class Issues:
         try:
             problems = (
                 design_problems(self.policy, text)
-                or draft_problems(self.policy, "story", body)
+                or draft_problems(self.policy, "story", body, filed=True)
                 or design_mismatches(
                     self.policy, item["title"], body, text, folders_of(design)
                 )
@@ -1049,7 +1154,10 @@ class Issues:
                 if other["id"] != item["id"]
                 and (finished(other) or other["state"] == "open")
             ]
-            problems = problems or order_problems(body, text, others)
+            outside = self.other_stories(body, design["number"], others)
+            problems = problems or order_problems(
+                body, text, others, frozenset(item["number"] for item in outside)
+            )
             if story_ref(body)[0] != design["number"]:
                 problems.append(
                     f"It names a different design from #{design['number']}."
@@ -1242,9 +1350,6 @@ class Issues:
         feature = self.linked_design(design)[0]
         self.has_open_design(feature, self.designs_of(feature, issues))
         text = tidy(design["body"])
-        if problems := design_problems(self.policy, text):
-            raise Stop(f"Its stories can't be filed. {problems[0]}")
-
         linked = [item for item in self.children(design["number"]) if is_story(item)]
         for issue in issues:
             if (
@@ -1273,6 +1378,9 @@ class Issues:
                     "again."
                 )
             due.append(f"story {story.number}")
+        # A design written under older rules only matters while it has stories to file.
+        if due and (problems := design_problems(self.policy, text)):
+            raise Stop(f"Its stories can't be filed. {problems[0]}")
         if not due and not unfinished:
             raise Stop(
                 "Every story is finished. Check that the feature does what its examples "
