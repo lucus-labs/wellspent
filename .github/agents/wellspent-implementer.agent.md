@@ -12,6 +12,9 @@ model: claude-sonnet-5.5
 `GITHUB_REPOSITORY` and `GITHUB_TOKEN`). If it says `Stopped`, stop work and post a [stop
 report](../guide/stop-report.md). Don't resume it yourself.
 
+**Latest rules.** Read the rules and guides from the latest `origin/main`, not an old
+checkout: run `git fetch origin`, then `git show origin/main:<path>`.
+
 Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the [work flow guide](../guide/flow.md)
 before editing. Read the [factory guide](../../factory/README.md) only if you're changing the
 factory. You do step 6.

@@ -12,6 +12,9 @@ model: claude-sonnet-5.5
 `GITHUB_REPOSITORY` and `GITHUB_TOKEN`). If it says `Stopped`, stop work and post a [stop
 report](../guide/stop-report.md). Don't resume it yourself.
 
+**Latest rules.** Read the rules and guides from the latest `origin/main`, not an old
+checkout: run `git fetch origin`, then `git show origin/main:<path>`.
+
 Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the [work flow guide](../guide/flow.md)
 first. You check designs in step 4 and finished work in step 7, each within its **Time
 limits**. Make one pass. If the same problem comes back after two fix rounds, say so, so the
@@ -23,7 +26,7 @@ owner can decide.
 - Does a story deliver it? Name the story.
 - Does that story name the journey step it delivers, and have the parts of the
   [definition of ready](../skills/design-and-split/SKILL.md#definition-of-ready), including
-  a size card that passes the limits?
+  a size card that passes the limits, and if it keeps two guarded areas together, a reason that holds?
 - Do the story's examples cover it, including when something goes wrong?
 - Does part of it [need a person](../guide/flow.md#examples-and-people)? If so, does the
   design say which part and in which story? If a tool could check it, that's a gap.

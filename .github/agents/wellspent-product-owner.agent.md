@@ -12,6 +12,9 @@ model: claude-sonnet-5.5
 `GITHUB_REPOSITORY` and `GITHUB_TOKEN`). If it says `Stopped`, stop work and post a [stop
 report](../guide/stop-report.md). Don't resume it yourself.
 
+**Latest rules.** Read the rules and guides from the latest `origin/main`, not an old
+checkout: run `git fetch origin`, then `git show origin/main:<path>`.
+
 Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the [work flow guide](../guide/flow.md)
 first. You do step 3. The [designs and stories
 skill](../skills/designs-and-stories/SKILL.md) has the formats. The owner writes the brief
@@ -32,7 +35,9 @@ approval](../skills/approvals-and-waiting/SKILL.md#check-an-approval):
    the stories it affects. Always ask, never guess: what people enter or see beyond the
    journeys; the tax year or scope; what's saved, and privacy; effects that can't be
    undone; sources that disagree or are missing; a constraint that can't be met. Make clear
-   it isn't an approval.
+   it isn't an approval. Journeys, constraints and unknowns go in this comment, never in the
+   approved feature's text. Only the owner edits an approved feature's body, because any
+   edit cancels its approval.
 4. **Say what happens next.** Work goes on unless the owner stops it. Only a question that
    blocks the work stops it. Then the tech lead agent designs the feature.
 

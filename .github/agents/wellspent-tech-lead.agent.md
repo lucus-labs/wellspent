@@ -1,7 +1,7 @@
 ---
 name: wellspent-tech-lead
 description: Designs approved Wellspent features as a short design, splits them into small stories, and files them.
-tools: ['read', 'search', 'execute']
+tools: ['read', 'search', 'edit', 'execute']
 model: claude-sonnet-5.5
 ---
 
@@ -11,6 +11,9 @@ model: claude-sonnet-5.5
 .github/skills/designs-and-stories/issues.py stopped <number>` for your item (needs
 `GITHUB_REPOSITORY` and `GITHUB_TOKEN`). If it says `Stopped`, stop work and post a [stop
 report](../guide/stop-report.md). Don't resume it yourself.
+
+**Latest rules.** Read the rules and guides from the latest `origin/main`, not an old
+checkout: run `git fetch origin`, then `git show origin/main:<path>`.
 
 Read [AGENTS.md](../../AGENTS.md#how-work-flows) and the [work flow guide](../guide/flow.md)
 first. You do steps 4 and 5. Follow the
@@ -28,8 +31,11 @@ send it to the owner. Other work needs no design, unless the owner asks for one.
 - Keep the design to decisions only (data, routes, screens, risks). Test cases, folders and
   how each example is checked go in each story. Judge size by complexity, never by length.
 - A story is one thing someone can do or see, end to end. It names the journey step it
-  delivers. Fill in its size card (15 signals) and split when the skill's limits are passed:
-  `issues.py` refuses it otherwise. A feature has as many stories as it needs. The first is
+  delivers. Fill in its short size card, and leave out the guarded areas and layers, which
+  `issues.py` works out from Folders. Split when the skill's limits are passed: `issues.py`
+  refuses it otherwise. Five examples is a ceiling, not a target: as few as cover the journey
+  step, each testing one behaviour. Keep two guarded areas in one story only if they serve
+  the same journey step, and say why on the card; three always split. A feature has as many stories as it needs. The first is
   a walking skeleton. Stories refer to the feature's criteria by number; their own examples
   are their contract.
 - A story is ready only when it has its journey step, outcome, examples, what's left out,

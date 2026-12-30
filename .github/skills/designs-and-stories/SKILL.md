@@ -70,12 +70,16 @@ by its length.
 - **Examples** are the story's functional criteria, each `- E1. Given ..., when ..., then
   ...`.
 - **Non-functional criteria** are `- N1 (kind). ...`, or `None:` and why.
-- **Size card** has 15 lines, one per signal, which the tech lead fills in. Size is judged by
+- **Size card** is a short list of the signals that change a decision. Six lines are
+  required and the rest are optional. `issues.py` works out the guarded areas and layers
+  from Folders and `factory/policy.json`, so don't write them. Size is judged by
   complexity, never by length. `issues.py` makes the story split when it has more than 5
-  functional criteria, more than 2 kinds of non-functional criteria, more than 2 extra screen
-  states, more than 1 guarded area, new saved data across more than 2 layers, or a blocking
-  question. The limits are `SIZE_LIMITS` in `issues.py`. [The design and split
-  skill](../design-and-split/SKILL.md#the-size-card) lists the signals.
+  functional criteria, more than 2 kinds of non-functional criteria beyond access, privacy,
+  security and failure handling, more than 4 extra screen states, a blocking question, or
+  more than 2 guarded areas. Two guarded areas may stay together only if they serve the same
+  journey step and the card has a `Why guarded areas belong together` line. Each example
+  tests one behaviour. A story may wait for a story of another design by its number. The limits are `SIZE_LIMITS` in `issues.py`. [The design and
+  split skill](../design-and-split/SKILL.md#the-size-card) lists the signals.
 - **Not included**, **Sources and reference**, **Check** (the command to run) and **When to
   stop** are all required. See [the definition of
   ready](../design-and-split/SKILL.md#definition-of-ready).
@@ -175,7 +179,9 @@ Naming devices, showing where they are, or alerts about new sign-ins.
 None: the sign-ins are already saved with their start and last-used times.
 ```
 
-After the owner approves it, the product owner agent posts an understanding check, and the
+After the owner approves it, the product owner agent posts an understanding check as a
+comment (journeys, constraints and unknowns go there, never in the approved feature's text,
+and only the owner edits that text), and the
 tech lead agent writes the design. QA checks it. Nobody approves it. The sign-in module owns
 the saved sign-ins and the list of allowed routes, so both stories use it:
 
@@ -297,8 +303,6 @@ outside the ones below, stop and say so.
 - Data movements: entered 0, shown 1, read 1, saved 0
 - Extra screen states: 0
 - Business rules and branches: 1 (mark the current sign-in)
-- Areas and layers: 2 (api, web)
-- Guarded areas: 1 (the sign-in module)
 - New and reused: new route and page; reuses the session table and menu
 - Shared code changed: the allowed routes list
 - Effects that can't be undone: none
@@ -356,7 +360,7 @@ command again.
 2. **File the first two stories** once the design is filed, in order, so the second can be
    [built early](../../guide/flow.md#build-the-next-story-early). File the next each time one
    merges. The script refuses a third unfinished one. Under **Waits for**, list the issue
-   numbers of the stories the design says it waits for. Add `--ask` if it has a question for
+   numbers of the stories the design says it waits for, including a story of another design. Add `--ask` if it has a question for
    the owner, who takes `factory:needs-owner` off once it's answered.
 3. **Run `sync`** after a story merges, a question is answered or the feature's approval
    changes. Use `--remove-only` to only take `factory:ready` off.
