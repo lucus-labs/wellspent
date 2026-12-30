@@ -34,8 +34,17 @@ DELETE = """DELETE FROM adult_pay
     WHERE household_id = %s AND year = %s AND second_adult_id IS NOT DISTINCT FROM %s"""
 
 
+# A valid pay request is a few hundred bytes. Stop reading well before parsing gets costly.
+MAX_BODY_BYTES = 4096
+
+
 async def raw_body(request: Request) -> bytes:
-    return await request.body()
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="request_too_large")
+    return bytes(body)
 
 
 def household_id(request: Request) -> UUID:

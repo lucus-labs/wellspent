@@ -1,3 +1,4 @@
+import json
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -301,6 +302,26 @@ def test_n3_f23_refusals_do_not_echo_or_change_pay(admin, database_url_in_use, c
         if isinstance(value, str) and value != "weekly"
     )
     assert query(database_url_in_use, "SELECT * FROM adult_pay") == before
+
+
+@pytest.mark.parametrize("path", ["owner", "other"])
+def test_oversized_saves_are_refused_without_changing_pay(
+    admin, database_url_in_use, path
+):
+    url = OWNER if path == "owner" else f"{YEAR}/other-adult/{added_adult(admin)}"
+    check_shape(write(admin, url))
+    before = query(database_url_in_use, "SELECT * FROM adult_pay")
+    headers = {**session_headers(admin), "Content-Type": "application/json"}
+    padded = '{"salary": "65000"' + " " * routes.MAX_BODY_BYTES + "}"
+    for content in (padded.encode(), iter([b" "] * (routes.MAX_BODY_BYTES + 1))):
+        response = admin.put(url, content=content, headers=headers)
+        assert (response.status_code, response.json()) == (
+            413,
+            {"detail": "request_too_large"},
+        )
+    assert query(database_url_in_use, "SELECT * FROM adult_pay") == before
+    at_limit = json.dumps(WEEKLY).ljust(routes.MAX_BODY_BYTES)
+    assert admin.put(url, content=at_limit, headers=headers).status_code == 200
 
 
 def test_f30_f32_database_failures_never_look_empty(
