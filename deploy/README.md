@@ -173,8 +173,9 @@ administrator's OIDC subject:
 {"issuer":"https://id.example.com","subject":"provider-subject","username":"admin"}
 ```
 
-Run `mkdir -p secrets`, then create `secrets/oidc-bootstrap.json` securely. Let only
-its owner read it:
+Run `mkdir -p secrets`, then create `secrets/oidc-bootstrap.json` securely. In a
+clone, use `deploy/secrets` in place of `secrets` here. Let only its owner read
+the file:
 
 ```sh
 chmod 600 secrets/oidc-bootstrap.json
@@ -373,7 +374,8 @@ Alembic revisions in `src/api/app/modules/migrations/versions`, and the
 ### A proxy in a container
 
 Attach the proxy to the `frontend` network, which Docker names
-`deploy_frontend`, and forward requests to `app:80`. A proxy that still
+`deploy_frontend`. If you chose another project name, use it here in place of
+`deploy`. Forward requests to `app:80`. A proxy that still
 uses the older name, `web:80`, works too. Give the proxy a fixed address, so the
 app can trust that one address:
 
@@ -432,6 +434,12 @@ can't start.
    ```sh
    docker network disconnect deploy_frontend your-proxy
    docker compose down --remove-orphans
+   ```
+
+   In a clone, use this as the second command:
+
+   ```sh
+   docker compose --env-file .env -f deploy/docker-compose.yml down --remove-orphans
    ```
 
 2. Add `FRONTEND_SUBNET=172.30.58.0/24` to `.env`.

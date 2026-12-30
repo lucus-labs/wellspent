@@ -91,7 +91,8 @@ docker compose --env-file .env -f deploy/docker-compose.yml stop
 Three other things are different in a clone:
 
 - **More Compose files:** keep them in `deploy/`, and don't set `COMPOSE_FILE`. Instead, add `-f`
-  for each one, after the first `-f`, in every command. The example files are already in `deploy/`.
+  for each one, after the first `-f`, in every command. Put `docker-compose.local-https.yml` before
+  the file for passwords, or the database won't start. The example files are already in `deploy/`.
   Before you change one, [make it a file of your own](#keep-your-changes-to-an-example-file).
 - **Secret files:** keep them in `deploy/secrets/`, which Git ignores.
 - **Versions:** you run the code you have, so don't set `WELLSPENT_VERSION` or run
@@ -138,10 +139,29 @@ to undo an update that changed the database.
    Keep `--remove-orphans`. It removes containers that the new version no longer uses, which
    would otherwise hold the app's port.
 
+7. If your proxy runs in a container of its own, restart it, so that it finds the new container.
+
 If you started using the app when it had separate `web` and `api` containers, you can then
 [remove the networks that aren't used any more](install.md#remove-networks-that-arent-used-any-more).
 If something goes wrong, see the
 [installation guide](install.md#if-something-goes-wrong).
+
+#### Go back after a failed update
+
+Do this only if the app's messages say `The database update failed`. The database didn't change,
+so the code you had before still works.
+
+1. Go back to the code from before your last `git pull`:
+
+   ```sh
+   git switch --detach ORIG_HEAD
+   ```
+
+2. If you renamed `api` or `web`, or deleted `migrate`, in a Compose file of your own for this
+   update, undo that.
+3. Run step 6's command again.
+
+When a fixed version is out, run `git switch main`, then update again.
 
 #### Keep your changes to an example file
 

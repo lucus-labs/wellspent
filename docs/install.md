@@ -26,9 +26,9 @@ Know these limits first:
   to the database.
 - **Sign-in through an identity provider has been tested only with a test provider,** not
   with a real one.
-- **This guide has been followed from start to finish only on a Mac with OrbStack.** It
-  hasn't had a full test on a Linux server, or with a real domain name and public
-  certificate.
+- **This guide hasn't had a full test on a Linux server,** or with a real domain name and
+  public certificate. An earlier version of it was followed from start to finish on a Mac
+  with OrbStack.
 
 ### Choose how the first administrator signs in
 
@@ -70,9 +70,10 @@ Look for a project named `deploy`, or a volume with a name that starts with `dep
 - **If you may already have wellspent,** don't install it again.
   [Move it](#move-from-a-clone) instead, or [update it](#update) if you installed it with this
   guide.
-- **If they belong to something else,** choose another name for this project. In step 2, add it to
-  `.env`, such as `COMPOSE_PROJECT_NAME=wellspent`. Wherever this guide has a name that starts
-  with `deploy_`, use your name in place of `deploy`.
+- **If they belong to something else,** choose another name for this project, one that isn't in
+  either list. In step 2, add it to `.env`, such as `COMPOSE_PROJECT_NAME=wellspent`. Wherever
+  this guide or the [deployment page](../deploy/README.md) has a name that starts with `deploy_`,
+  use your name in place of `deploy`.
 
 Make a new folder:
 
@@ -92,12 +93,14 @@ If either one shows an error, don't go on. A `404` error means that the release 
 try again later.
 
 Run every command below in this folder. Don't change `compose.yaml`, because each update replaces
-it. If you want to change something in it, or already know that you'll keep passwords in files,
-[use more Compose files](#use-more-compose-files).
+it. If you want to change something in it, or keep passwords in files,
+[use more Compose files](#use-more-compose-files). Download them now, but wait until step 2 has
+made `.env` before you list them there.
 
 ## 2. Choose your settings
 
-Finish this step before you start the app. The database keeps the password it first starts
+Finish this step before you start the app. If you use more Compose files, that includes listing
+them in `.env`. The database keeps the password it first starts
 with, so changing the setting later isn't enough. If you ever need to change it, see
 [Environment and secret configuration](../deploy/README.md#environment-and-secret-configuration).
 
@@ -230,6 +233,10 @@ COMPOSE_FILE=compose.yaml:docker-compose.secrets.yml:my-proxy.yml
 Every command in this guide then uses them all. Never use `-f` in this folder, because it
 replaces that list. Paths in these files start from this folder, so secret files go in `secrets/`.
 
+If you also use the [local HTTPS](../deploy/README.md#try-it-on-your-own-computer) file, list it
+before the one for passwords in files. In the other order, the database gets its password twice
+and won't start.
+
 ## Choose a version
 
 `compose.yaml` names one complete version, `0.1.0`, and runs that one until you update. That's the
@@ -285,6 +292,7 @@ These steps are for an app you installed with this guide. For a clone, see
    ```
 
    If either one shows an error, don't go on. A `404` error means that the release isn't out yet.
+   Don't go on either if this version is older than the one you have, such as a newer prerelease.
 2. Compare `.env` with `.env.example`, and add any new settings you need.
 3. If `.env` has `WELLSPENT_VERSION` with a complete version, change it to the new one. If it's
    `latest`, leave it.
@@ -297,6 +305,9 @@ These steps are for an app you installed with this guide. For a clone, see
 
 `--remove-orphans` removes this project's containers that aren't in its Compose files. If you added
 one, such as a proxy, make sure its file is in [`COMPOSE_FILE`](#use-more-compose-files).
+
+If your proxy runs in a container, restart it after the update. Otherwise, it can keep using the
+app's old address and answer 502.
 
 ## Move from a clone
 
@@ -318,7 +329,9 @@ the database.
    Go on only if both commands work and the second one prints nothing. If it lists an update from
    `main`, wait for a newer release. If it lists one of your own, stay on the clone.
 2. Find the project's name with `docker compose ls -a`. It's the one with your clone's folder under
-   **Config files**, and is usually `deploy`.
+   **Config files**, and is usually `deploy`. If it isn't listed, run `docker volume ls` and find
+   the volume that ends in `_postgres-data`. The name is the part before that. If you can't tell
+   which one is yours, start the app from the clone, then look at the first list again.
 3. Make a new folder and download the two files, as in [step 1](#1-get-the-files). Copy your
    settings into it, with your clone's folder in place of `/path/to/clone`:
 
@@ -328,7 +341,8 @@ the database.
 
    Keep the passwords as they are. If the project's name isn't `deploy`, add it to the new `.env`,
    such as `COMPOSE_PROJECT_NAME=wellspent`. Without it, the app would start with an empty
-   database.
+   database. Then use that name in place of `deploy` wherever this guide or the
+   [deployment page](../deploy/README.md) has a name that starts with `deploy_`.
 4. If you use other Compose files, copy those too, and [list them in
    `.env`](#use-more-compose-files). For passwords in files, copy the folder that has them:
 
@@ -339,10 +353,19 @@ the database.
    If you never changed the example with passwords in files, download it as
    [Use more Compose files](#use-more-compose-files) says. Copy any other one, then check it:
 
-   - Paths in it now start from the new folder, so `deploy/secrets` becomes `secrets`.
+   - Copy every file and folder that it uses too, such as a proxy's settings. Paths in it used to
+     start from the clone's `deploy` folder, and now start from the new one. So `./proxy.conf` stays
+     the same if you copy `deploy/proxy.conf` here, but change a path that starts with `../`.
    - If it has settings for `api` or `web`, rename both to `app`. If it has both, put their
      settings together. Delete any settings for `migrate`.
-5. If you keep passwords in files, let only their owner read them. Otherwise, on Linux, Nginx could
+5. Check that the new folder uses the name you found in step 2. Go on only if this shows it, such
+   as `name: deploy`:
+
+   ```sh
+   docker compose config | head -1
+   ```
+
+6. If you keep passwords in files, let only their owner read them. Otherwise, on Linux, Nginx could
    read them too, because it runs in the same container as the API. If yours aren't in `secrets/`,
    use their own folder:
 
@@ -350,9 +373,9 @@ the database.
    chmod 600 secrets/*
    ```
 
-6. If `.env` has no `FRONTEND_SUBNET` line, [fix the proxy's address](#fix-the-proxys-address).
-7. Compare `.env` with `.env.example`, and add any other new settings you need.
-8. In the new folder, download and start the app. This replaces the clone's containers, and updates
+7. If `.env` has no `FRONTEND_SUBNET` line, [fix the proxy's address](#fix-the-proxys-address).
+8. Compare `.env` with `.env.example`, and add any other new settings you need.
+9. In the new folder, download and start the app. This replaces the clone's containers, and updates
    the database:
 
    ```sh
@@ -360,11 +383,20 @@ the database.
    docker compose up -d --wait --remove-orphans
    ```
 
-   If it doesn't start and the messages say that
-   [the database is newer](#if-something-goes-wrong), go back by running the clone's
-   [update command](development.md#update-a-clone) in the clone.
-9. If your proxy runs in a container of its own, restart it, so that it finds the new container.
-10. Sign in, and check that your household profile is there. Then you can
+   If it doesn't start, and [the messages](#if-something-goes-wrong) say that the database is newer
+   or that its update failed, go back to the clone. Run this in the clone's main folder, without
+   `git pull`. If you use other Compose files there, add their `-f` options after the first one:
+
+   ```sh
+   docker compose --env-file .env -f deploy/docker-compose.yml up --build -d --wait --remove-orphans
+   ```
+
+10. If your proxy runs in a container of its own, restart it, so that it finds the new container.
+11. Sign in, and check that your household profile is there. If you can't sign in, or it's empty,
+    stop and do step 5 again. If the name was wrong, your data is still in the clone's volume.
+    Correct the name, then run step 9's commands again.
+
+    Once everything is there, you can
     [remove the networks that aren't used any more](#remove-networks-that-arent-used-any-more).
 
 From now on, run every command in the new folder. Starting the app from the clone would replace the
@@ -390,6 +422,13 @@ For a proxy on the same server:
 
    ```sh
    docker compose down --remove-orphans
+   ```
+
+   If you're updating a clone, use this instead. If you use other Compose files too, add their
+   `-f` options after the first one:
+
+   ```sh
+   docker compose --env-file .env -f deploy/docker-compose.yml down --remove-orphans
    ```
 
 4. Go on with the next step of the move or update.
@@ -432,12 +471,12 @@ If you run it from a clone,
 | What you see | Cause | Fix |
 | --- | --- | --- |
 | `Authentication requires an HTTPS PUBLIC_BASE_URL` or `PUBLIC_BASE_URL must be an absolute HTTP(S) URL` in the messages | `PUBLIC_BASE_URL` doesn't start with `https://` | Correct it, then run step 3's command. |
-| `Wellspent couldn't connect to the database` in the messages | Usually, `POSTGRES_PASSWORD` isn't the password the database first started with, or you keep passwords in files and their Compose file isn't being used. The database's own messages then say `password authentication failed`. To see them, use the command above with `db` in place of `app`. | If a Compose file is missing, [add it](#use-more-compose-files), then run step 3's command. Otherwise, put the first password back, then run step 3's command. If you don't have it, [change the database's password](../deploy/README.md#environment-and-secret-configuration). |
-| `The database update failed` in the messages, with the name of an update | A database update didn't work. The app doesn't start, and the database stays as it was. | Go back to the version you had before, which works because the database didn't change. Without a clone, [set that version](#choose-a-version) in `.env`, then run step 3's command. You can also [report the problem](https://github.com/lucus-labs/wellspent/issues). The app's messages leave out the values in your data. |
-| `The database is newer than this version of Wellspent` in the messages | You started an older version than the one that last updated the database | Use the version you had before, or a newer one. If you were moving from a clone, go back to the clone as [step 8](#move-from-a-clone) says. |
-| `port is already allocated` when you move or update, or the app can't be reached afterwards | The command ran without `--remove-orphans`, so an old container held the app's port | Run the same `up` command again, with `--remove-orphans --force-recreate` at the end. |
+| `Wellspent couldn't connect to the database` in the messages | Usually, `POSTGRES_PASSWORD` isn't the password the database first started with, or you keep passwords in files and their Compose file isn't being used. The database's own messages then say `password authentication failed`. To see them, use the command above with `db` in place of `app`. | If a Compose file is missing, [add it](#use-more-compose-files), or in a clone, add its `-f`. Then run step 3's command. Otherwise, put the first password back, then run step 3's command. If you don't have it, [change the database's password](../deploy/README.md#environment-and-secret-configuration). |
+| `The database update failed` in the messages, with the name of an update | A database update didn't work. The app doesn't start, and the database stays as it was. | Go back to the version you had before, which works because the database didn't change. If you were moving, [step 9](#move-from-a-clone) says how. For a clone, [go back to the earlier code](development.md#go-back-after-a-failed-update). Otherwise, [set the version you had](#choose-a-version) in `.env`, then run step 3's command. This is the only time to choose an older one. You can also [report the problem](https://github.com/lucus-labs/wellspent/issues). The app's messages leave out the values in your data. |
+| `The database is newer than this version of Wellspent` in the messages | You started an older version than the one that last updated the database | Use the version you had before, or a newer one. If you were moving from a clone, go back to the clone as [step 9](#move-from-a-clone) says. |
+| `port is already allocated` when you move or update, or the app can't be reached afterwards | The command ran without `--remove-orphans`, so an old container held the app's port. If you were moving, the project's name could be wrong instead. | If you were moving, first [check the name](#move-from-a-clone), as step 5 says. Then run the same `up` command again, with `--remove-orphans --force-recreate` at the end. |
 | `has neither an image nor a build context specified` when you move or update | A Compose file of your own still has settings for `api`, `web` or `migrate` | In that file, rename `api` and `web` to `app`, and put their settings together. Delete `migrate`. |
 | "HTTPS required" and "Sign-in is unavailable" in the browser | The app doesn't trust your proxy | Do step 5's check. If this started after you moved or updated, [fix the proxy's address](#fix-the-proxys-address). |
 | "Invalid request origin" when you sign in | `PUBLIC_BASE_URL` isn't the address in your browser | Correct it, then run step 3's command. |
-| `Pool overlaps with other one on this address space` when you start the app | Another Docker network already uses the app's range | Change `FRONTEND_SUBNET`, as in step 2. Run [`docker compose down --remove-orphans`](#stop-start-and-update), then step 3's command. |
+| `Pool overlaps with other one on this address space` when you start the app | Another Docker network already uses the app's range. If you were moving, it could be your clone's, because the project's name is wrong. | If you were moving, first [check the name](#move-from-a-clone), as step 5 says. If it's right, change `FRONTEND_SUBNET`, as in step 2. Run [`docker compose down --remove-orphans`](#stop-start-and-update), then step 3's command. |
 | `has active endpoints` when you move or update | Your proxy's container is still attached to the app's network | Follow [Update an older installation](../deploy/README.md#update-an-older-installation). |
