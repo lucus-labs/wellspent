@@ -329,3 +329,28 @@ it('sends twice-monthly days as integers and links a clash to the entered days',
   expect(first.element.value).toBe('29')
   expect(second.element.value).toBe('30')
 })
+
+it('does not attach a delayed refusal to payday fields that changed after submitting', async () => {
+  let finish
+  answers[put] = () => new Promise((resolve) => { finish = resolve })
+  await open()
+  await enter()
+  await wrapper.get(`${OWNER}-schedule`).setValue('twice_a_month')
+  const first = wrapper.get(`${OWNER}-month-day-0`)
+  const second = wrapper.get(`${OWNER}-month-day-1`)
+  await first.setValue('32')
+  await second.setValue('15')
+  await press("Save The owner's pay for 2027")
+  expect(requests.at(-1).body.days).toEqual([32, 15])
+
+  await first.setValue('15')
+  await second.setValue('32')
+  second.element.focus()
+  finish(json({ detail: 'day_invalid' }, 422))
+  await flushPromises()
+  expect(wrapper.get(`${OWNER} [role="alert"]`).text()).toBe('Nothing was saved. Check your changes and try again.')
+  expect(first.attributes('aria-invalid')).toBe('false')
+  expect(second.attributes('aria-invalid')).toBe('false')
+  expect([first.element.value, second.element.value]).toEqual(['15', '32'])
+  focused(`${OWNER}-month-day-1`)
+})

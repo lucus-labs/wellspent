@@ -136,12 +136,13 @@ export function usePay({ session, sessionEnded, focusAfter }) {
     if (running.value || !page.value?.has_rules || !entry || !(saving ? entry.draft : entry.asking)) return
     const moveFocus = focusAfter(adult)
     clearResult(entry)
-    const body = saving ? payBody(entry.draft) : undefined
+    const submitted = saving ? entry.draft : null
+    const body = submitted ? payBody(submitted) : undefined
     if (body === null) {
-      refused(entry, refusedField(entry.draft, 'day_invalid'), moveFocus)
+      refused(entry, refusedField(submitted, 'day_invalid'), moveFocus)
       return
     }
-    const typed = saving ? JSON.stringify(entry.draft) : null
+    const typed = JSON.stringify(submitted)
     const task = start('change')
     if (!task) return
     notice.value = status.value = ''
@@ -169,7 +170,12 @@ export function usePay({ session, sessionEnded, focusAfter }) {
       }
       const code = error.serverMessage
       if (saving && error.status === 422 && Object.hasOwn(fieldErrors, code)) {
-        refused(entry, refusedField(entry.draft, code), moveFocus)
+        if (typed === JSON.stringify(entry.draft)) {
+          refused(entry, refusedField(submitted, code), moveFocus)
+        } else {
+          entry.error = 'Nothing was saved. Check your changes and try again.'
+          moveFocus('error')
+        }
         return
       }
       const unknown = !(error.status >= 400 && error.status < 500)
