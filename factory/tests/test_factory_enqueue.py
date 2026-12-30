@@ -1,12 +1,14 @@
 """Queueing: only in `merge` mode, only after a fresh look, only at the judged commit."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from factory import enqueue
 from factory.enqueue import ENQUEUE, run
+from factory.gate import Outcome
 from factory.github import GitHub, GitHubError
 from factory.merge import ReadOnlyGitHub, decide
 from factory.policy import MergeRules
@@ -133,8 +135,39 @@ def test_a_refusal_from_github_is_an_error(github: Fake) -> None:
         run(github, POLICY, MERGE, lambda: Refusing())
 
 
-def test_an_owner_approved_factory_change_never_queues_itself(github: Fake) -> None:
+def test_a_tier_3_pull_request_is_never_queued_by_itself(
+    github: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
     github.pull["node_id"] = "PR_node"
     judged = decide(github, POLICY, MERGE, 7, wait=0)
-    assert judged.outcome in enqueue.MAY_QUEUE
-    assert "OWNER_COMMIT" not in repr(enqueue.MAY_QUEUE)
+    tier_3 = replace(judged, outcome=Outcome.OWNER_COMMIT)
+    merger = FakeMerger()
+    monkeypatch.setattr(enqueue, "decide", lambda *_: tier_3)
+    text = enqueue.enqueue(github, POLICY, MERGE, judged, lambda: merger)
+    assert "isn't work that can queue itself" in text
+    monkeypatch.setattr(enqueue, "decide_all", lambda *_: [tier_3])
+    assert "no pull request could merge" in run(github, POLICY, MERGE, lambda: merger)
+    assert merger.sent == []
+
+
+def test_a_pull_request_already_in_the_queue_is_skipped(
+    github: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(enqueue, "in_queue", lambda *_: True)
+    text, merger = queued(github)
+    assert "no pull request could merge" in text
+    assert merger.sent == []
+
+
+def test_it_stops_when_few_requests_are_left(
+    github: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ReadOnlyGitHub, "from_environment", lambda: github)
+    monkeypatch.setattr(ReadOnlyGitHub, "requests_left", lambda self: 3, raising=False)
+    monkeypatch.setattr(github, "requests_left", lambda: 3, raising=False)
+    monkeypatch.setattr(
+        enqueue, "merger_sign_in", lambda *_: pytest.fail("asked for the key")
+    )
+    monkeypatch.setattr(enqueue, "run", lambda *_: pytest.fail("went on"))
+    monkeypatch.setattr(enqueue.Policy, "merge_rules", lambda self: MERGE)
+    assert enqueue.main([]) == 0

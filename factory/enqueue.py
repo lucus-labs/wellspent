@@ -17,6 +17,7 @@ from factory.app import merger_sign_in, sign_out
 from factory.gate import Outcome, safe
 from factory.github import GitHub, GitHubError
 from factory.merge import (
+    KEEP_FOR_THE_GATE,
     Decision,
     ReadOnlyGitHub,
     decide,
@@ -30,6 +31,9 @@ ENQUEUE = (
     "mutation($pull: ID!, $head: GitObjectID!) {"
     " enqueuePullRequest(input: {pullRequestId: $pull, expectedHeadOid: $head}) {"
     " mergeQueueEntry { id } } }"
+)
+IN_QUEUE = (
+    "query($pull: ID!) { node(id: $pull) { ... on PullRequest { isInMergeQueue } } }"
 )
 # Only these can be queued by themselves. A Tier 3 change stays with the owner.
 MAY_QUEUE = (Outcome.OPEN, Outcome.STORY)
@@ -55,6 +59,18 @@ def wait_reasons(
     if not now.merges:
         reasons.append(str(now))
     return reasons
+
+
+def in_queue(github: ReadOnlyGitHub, number: int) -> bool:
+    """Say whether the queue already has this pull request. Unknown counts as no."""
+    try:
+        node = github.get(f"/pulls/{number}")["node_id"]
+        answer = github.request(
+            "POST", "/graphql", {"query": IN_QUEUE, "variables": {"pull": node}}
+        )
+        return answer["data"]["node"]["isInMergeQueue"] is True
+    except (GitHubError, LookupError, TypeError, AssertionError):
+        return False
 
 
 def enqueue(
@@ -99,7 +115,9 @@ def run(
     ready = [
         item
         for item in decide_all(github, policy, rules)
-        if item.merges and item.outcome in MAY_QUEUE
+        if item.merges
+        and item.outcome in MAY_QUEUE
+        and not in_queue(github, item.number)
     ]
     if not ready:
         return "Nothing was queued: no pull request could merge.\n"
@@ -123,6 +141,9 @@ def main(argv: list[str]) -> int:
 
     try:
         github = ReadOnlyGitHub.from_environment()
+        if (left := github.requests_left()) < KEEP_FOR_THE_GATE:
+            print(f"Nothing was queued: only {left} requests are left this hour.")
+            return 0
         text = run(
             github,
             policy,
