@@ -285,7 +285,7 @@ These steps are for an app you installed with this guide. For a clone, see
 
 1. Download the new files. This guide always names the newest release that isn't a prerelease. For
    another complete version, put it in both addresses. If you already have a newer version than the
-   one in the addresses, don't go on:
+   one in the addresses, don't go on. Otherwise, run:
 
    ```sh
    curl -fsSL -o compose.yaml https://raw.githubusercontent.com/lucus-labs/wellspent/0.1.0/deploy/docker-compose.release.yml
@@ -333,7 +333,9 @@ the database.
    the volume that ends in `_postgres-data`. The name is the part before that. If you can't tell
    which one is yours, start the app from the clone the way you usually do. Sign in and check that
    your household profile is there, then look at the first list again. If the profile isn't there,
-   that's the wrong name.
+   that's the wrong name. Stop that copy with the same command, but with `down` in place of `up` and
+   its options. Don't add `--volumes`. Then try the name of another volume that ends in
+   `_postgres-data`.
 3. Make a new folder and download the two files, as in [step 1](#1-get-the-files). Copy your
    settings into it, with your clone's folder in place of `/path/to/clone`:
 
@@ -402,7 +404,8 @@ the database.
     docker compose down
     ```
 
-    Then correct the name, and go on from step 5.
+    Then correct the name, and go on from step 5. An empty volume with the wrong name stays behind,
+    and does no harm.
 
     Once everything is there, you can
     [remove the networks that aren't used any more](#remove-networks-that-arent-used-any-more).
