@@ -64,6 +64,7 @@ class FakeGitHub(GitHub):
         # What GitHub says merging each pull request closes, like "owner/repo#50".
         self.closes: dict[int, list[str]] = {}
         self.commits = ["Do the work"]
+        self.parents: dict[str, list[str]] = {}
         self.author = person()
         self.unlisted = 0
         self.runs: list[dict[str, Any]] = []
@@ -169,6 +170,9 @@ class FakeGitHub(GitHub):
                 "total_commits": len(commits) + self.unlisted,
                 "commits": self._page(commits, {"page": "1"} | query),
             }
+        if url.path.startswith("/git/commits/"):
+            sha = url.path.removeprefix("/git/commits/")
+            return {"sha": sha, "parents": [{"sha": p} for p in self.parents[sha]]}
         if url.path.startswith("/git/trees/"):
             assert query == {"recursive": "1"}
             return self._tree(url.path.removeprefix("/git/trees/"))

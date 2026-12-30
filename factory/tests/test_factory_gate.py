@@ -328,6 +328,37 @@ def test_every_way_of_closing_planned_work_counts(place: str) -> None:
     assert_fails(github, "would close story #50")
 
 
+OLD_NAME_TEXTS = [
+    "Closes lucusc/wellspent#{}",
+    "fixes: Lucusc/Wellspent#{}",
+    "Resolves https://github.com/lucusc/wellspent/issues/{}",
+    "Closes [the issue](https://github.com/lucusc/wellspent/issues/{})",
+]
+
+
+@pytest.mark.parametrize("text", OLD_NAME_TEXTS)
+@pytest.mark.parametrize("place", ["title", "body", "commit"])
+def test_the_repositorys_old_name_still_means_this_one(text: str, place: str) -> None:
+    def write(github: FakeGitHub, number: int) -> FakeGitHub:
+        if place == "commit":
+            github.commits.append(text.format(number))
+        else:
+            github.pulls[30][place] += f"\n\n{text.format(number)}"
+        return github
+
+    planned = unlinked(body="", title="[Story] Add a debt")
+    assert_fails(write(planned, 50), "would close story #50")
+    assert_fails(write(story(), 49), "would also close #49")
+    assert_passes(write(story(), 50))
+
+
+@pytest.mark.parametrize("name", ["xlucusc/wellspent", "lucusc/wellspent-2"])
+def test_only_the_whole_old_name_counts(name: str) -> None:
+    github = story()
+    github.commits.append(f"Closes {name}#50")
+    assert_fails(github, f"would also close {name}#50")
+
+
 def test_github_gets_time_to_update_what_a_pull_request_closes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

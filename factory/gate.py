@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from itertools import pairwise
@@ -29,6 +30,9 @@ from factory.stories import (
 
 GUIDE = "factory/README.md"
 BASE = "main"
+QUEUE_BRANCH = re.compile(
+    rf"gh-readonly-queue/{BASE}/pr-([1-9][0-9]{{0,9}})-[0-9a-f]{{40}}"
+)
 APPROVE_COMMAND = "/factory-approve"
 TIER_NAMES = {
     0: "Tier 0 (open)",
@@ -520,6 +524,48 @@ def check(
     return report
 
 
+def queued_pull_request(
+    github: GitHub, queue_sha: str, queue_branch: str
+) -> tuple[int, str]:
+    """Return the pull request that a merge queue commit merges, and its newest commit.
+
+    The branch name only says which one to look up. The commit's parents and the pull
+    request have to agree with it.
+    """
+    name = QUEUE_BRANCH.fullmatch(queue_branch)
+    if not name:
+        raise Rejected("The merge queue's branch doesn't name one pull request.")
+    number = int(name[1])
+    pull = github.get(f"/pulls/{number}")
+    if pull["number"] != number or pull["state"] != "open":
+        raise Rejected(f"The merge queue's branch names #{number}, which isn't open.")
+    commit = github.get(f"/git/commits/{queue_sha}")
+    parents = [parent["sha"] for parent in commit["parents"]]
+    head_sha: str = pull["head"]["sha"]
+    if len(parents) != 2 or parents[1] != head_sha:
+        raise Rejected(
+            f"The merge queue's commit doesn't merge the newest commit of #{number}."
+        )
+    return number, head_sha
+
+
+def check_queued(
+    github: GitHub, policy: Policy, queue_sha: str, queue_branch: str
+) -> Report:
+    """Check the pull request that a merge queue commit merges, as it is now.
+
+    This judges only that pull request's own changes. The commit can also contain others
+    that are ahead of it in the queue, and each of those has its own check.
+    """
+    try:
+        number, head_sha = queued_pull_request(github, queue_sha, queue_branch)
+    except Rejected as error:
+        return Report(problems=[str(error)])
+    report = check(github, policy, number, head_sha)
+    report.notes.append(f"The merge queue is merging #{number} at commit {head_sha}.")
+    return report
+
+
 def safe(text: str) -> str:
     """Make a file name harmless in logs, Markdown and workflow commands."""
     return "".join(
@@ -561,14 +607,16 @@ def run_url() -> str:
     return f"{server}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run}"
 
 
-def check_and_report(number: int, head_sha: str) -> Report:
-    """Check a pull request, with the App's result blocking it until that's done."""
+def check_and_report(
+    commit: str, run_check: Callable[[GitHub, Policy], Report]
+) -> Report:
+    """Run a check, with the App's result blocking the commit until that's done."""
     github = GitHub.from_environment()
     app = sign_in(github.repo, github.api_url)
     try:
-        result = Result(app, head_sha, run_url())
+        result = Result(app, commit, run_url())
         try:
-            report = check(github, Policy.load(), number, head_sha)
+            report = run_check(github, Policy.load())
         except GitHubError as error:
             report = unfinished(error)
         result.finish(report.passed, report.title, render(report))
@@ -581,13 +629,27 @@ def unfinished(error: GitHubError) -> Report:
     return Report(problems=[f"Couldn't finish the check: {safe(str(error))}"])
 
 
+def check_event(event: dict[str, Any]) -> Report:
+    if "workflow_run" in event:
+        run = event["workflow_run"]
+        commit, branch = str(run["head_sha"]), str(run["head_branch"])
+        return check_and_report(
+            commit, lambda github, policy: check_queued(github, policy, commit, branch)
+        )
+    pull = event["pull_request"]
+    number, commit = int(pull["number"]), str(pull["head"]["sha"])
+    return check_and_report(
+        commit, lambda github, policy: check(github, policy, number, commit)
+    )
+
+
 def main() -> int:
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
-    pull = event["pull_request"]
     try:
-        report = check_and_report(int(pull["number"]), str(pull["head"]["sha"]))
+        report = check_event(event)
     except GitHubError as error:
-        # The App couldn't report, so this job's own failure has to block the merge.
+        # The App couldn't report. The merge queue's commit has no older result to go by,
+        # so nothing can merge from it.
         report = unfinished(error)
 
     text = render(report)

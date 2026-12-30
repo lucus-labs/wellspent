@@ -28,6 +28,9 @@ CLOSES_LINK = re.compile(
     re.IGNORECASE,
 )
 
+# GitHub still reads this repository's old name as this repository.
+FORMER_NAME = "lucusc/wellspent"
+
 PLANNED = re.compile(r"\s*\[\s*(epic|feature|design|story)\s*\]")
 
 
@@ -48,20 +51,27 @@ def numbers_after(word: str, body: str | None) -> set[int]:
     }
 
 
+def _issue(github: GitHub, repo: str | None, number: str) -> str:
+    """Name an issue like "owner/repo#50", in lower case, with this repository's name now."""
+    repo = (repo or github.repo).lower()
+    if repo == FORMER_NAME:
+        repo = github.repo.lower()
+    return f"{repo}#{int(number)}"
+
+
 def _written(github: GitHub, pull: dict[str, Any], commits: list[str]) -> set[str]:
     """Return every issue the pull request's own text could close, in lower case."""
     # Merging joins these: the branch's name comes just before the title, and a squash
     # lists the commits. A keyword at the end of one can reach a number in the next.
     texts = (pull["head"]["ref"], pull["title"], pull["body"] or "", *commits)
     text = "\n\n* ".join(texts)
-    written = {
-        f"{found['repo'] or found['linked'] or github.repo}#{int(found['number'])}"
+    return {
+        _issue(github, found["repo"] or found["linked"], found["number"])
         for found in CLOSES.finditer(text)
     } | {
-        f"{found['linked']}#{int(found['number'])}"
+        _issue(github, found["linked"], found["number"])
         for found in CLOSES_LINK.finditer(text)
     }
-    return {item.lower() for item in written}
 
 
 def closing_problem(
