@@ -79,8 +79,11 @@ matching environment variable. The example `deploy/docker-compose.secrets.exampl
 mounts file-backed Compose secrets for PostgreSQL, the database URL, the CSRF
 secret, and the OIDC client secret. Create those files under `deploy/secrets/`,
 then add `-f deploy/docker-compose.secrets.example.yml` to the normal Compose
-command. If OIDC is not enabled, remove the OIDC client secret from the app's
-environment and `secrets` list and from the top-level `secrets` declarations.
+command. If OIDC is not enabled, copy the example to
+`deploy/docker-compose.secrets.yml` and use that file instead. In the copy,
+remove the OIDC client secret from the app's environment and `secrets` list and
+from the top-level `secrets` declarations. Don't edit the example itself,
+because then `git pull` can refuse to update it.
 Compose database credentials are development defaults only. With any
 authentication mode enabled, the API refuses to start while `DATABASE_URL`
 uses one of the published passwords (`wellspent` or `replace-me`). Set
@@ -372,8 +375,9 @@ app can trust that one address:
 
 If `.env` has no `FRONTEND_SUBNET` line, the update has to replace the
 `frontend` network. Docker refuses while your proxy is attached, and says that
-the network `has active endpoints`. Do this once, after `git pull`. It keeps your
-data, and also works if an update has already failed that way.
+the network `has active endpoints`. Do this once, after steps 1 and 4 of
+the [update](../docs/install.md#update). It keeps your data, and also works if an
+update has already failed that way.
 
 1. Detach the proxy, using its container's name, then remove the app's
    containers and networks:
