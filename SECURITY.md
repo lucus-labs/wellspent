@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-Please [report it privately on GitHub](https://github.com/lucusc/wellspent/security/advisories/new).
+Please [report it privately on GitHub](https://github.com/lucus-labs/wellspent/security/advisories/new).
 Don't open an issue, discussion or pull request for it, because those are public.
 
 Include what you can of the following:
@@ -18,4 +18,4 @@ Only the latest version on `main` gets security fixes.
 ## Other security topics
 
 If it's safe to discuss in public, such as a hardening idea, use the
-[Security concern form](https://github.com/lucusc/wellspent/issues/new?template=security_concern.yml).
+[Security concern form](https://github.com/lucus-labs/wellspent/issues/new?template=security_concern.yml).

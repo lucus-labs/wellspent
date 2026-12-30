@@ -53,7 +53,7 @@ step 1, then follow
 ## 1. Get the code
 
 ```sh
-git clone https://github.com/lucusc/wellspent.git
+git clone https://github.com/lucus-labs/wellspent.git
 cd wellspent
 ```
 

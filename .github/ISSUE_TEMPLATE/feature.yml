@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The owner approves this with a label. Any later edit cancels the approval, so put updates in comments. Leave out folders, tables and stories, because the design covers those. [How work flows](https://github.com/lucusc/wellspent/blob/main/AGENTS.md#how-work-flows) says which kind of issue to use. This is public, so use made-up people and amounts.
+        The owner approves this with a label. Any later edit cancels the approval, so put updates in comments. Leave out folders, tables and stories, because the design covers those. [How work flows](https://github.com/lucus-labs/wellspent/blob/main/AGENTS.md#how-work-flows) says which kind of issue to use. This is public, so use made-up people and amounts.
   - type: textarea
     id: epic
     attributes:

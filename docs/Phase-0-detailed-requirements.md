@@ -115,7 +115,7 @@ These are the answer key for Phase 1. Use made-up figures, so no real financial 
 - [x] Database isolation passes; encrypted backup/restore remains separately unimplemented ([network isolation check](../scripts/check_network_isolation.sh#L27), [backup status](encrypted-backup-restore.md#L3))
 - [ ] 2026 and 2027 parameter files verified — Missing: both years' files are empty placeholders without sources or checked dates.
 - [ ] Five reference cases signed off — Missing: there are no hand-checked reference cases, and owner sign-off is outstanding.
-- [x] CI passing on the main branch ([latest main CI run](https://github.com/lucusc/wellspent/actions/runs/52206217391))
+- [x] CI passing on the main branch ([latest main CI run](https://github.com/lucus-labs/wellspent/actions/runs/52206217391))
 
 ## Open decisions
 

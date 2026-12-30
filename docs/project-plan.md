@@ -33,7 +33,7 @@ Build the engine first and prove it against hand-checked cases, then add UI, tra
 Outcome: a secure app that runs, and the correct answers agreed before writing calculations.
 
 - [x] Repo layout: web, api, engine, tax data ([layout test](../scripts/tests/test_repository_layout.py#L36))
-- [x] Compose stack with Postgres, API, web and health checks ([Compose](../deploy/docker-compose.yml#L1), [latest main CI run](https://github.com/lucusc/wellspent/actions/runs/52206217391))
+- [x] Compose stack with Postgres, API, web and health checks ([Compose](../deploy/docker-compose.yml#L1), [latest main CI run](https://github.com/lucus-labs/wellspent/actions/runs/52206217391))
 - [ ] Same-origin Vue-to-FastAPI BFF with configurable local-only, OIDC-only, or both sign-in — Missing: OIDC tests use a test provider; interoperability with an actual authentik deployment has not been demonstrated.
 - [x] Verified-email auto-matching and separate administrator-approved OIDC linking ([matching and linking tests](../src/api/app/modules/auth/tests/test_auth.py#L287), [explicit-link test](../src/api/app/modules/auth/tests/test_auth.py#L449))
 - [ ] One-household authorization rechecked on every data route — Missing: a test with two households covers the household profile ([two-household test](../src/api/app/features/household_profile/tests/test_routes.py#L178)), but no test like it covers the household and account routes.
