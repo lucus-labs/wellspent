@@ -345,24 +345,116 @@ def test_starting_again_keeps_the_settings_and_labels_everything(
     assert all(f"--file {saved} up " in call for call in started)
 
 
+def test_only_the_settings_the_script_writes_are_used_from_a_trials_folder(
+    docker: Docker,
+) -> None:
+    docker.answers(ports="127.0.0.1:8482->443/tcp")
+    docker.node(str(TRIAL), "start", "story-79")
+    saved = docker.folder / "wellspent-try-story-79" / "settings.json"
+    written = json.loads(saved.read_text(encoding="utf-8"))
+    # A trial from an older checkout has settings that aren't used any more.
+    older = {**written, "GATEWAY_SUBNET": "172.30.9.0/24", "ANOTHER": "value"}
+    saved.write_text(json.dumps(older), encoding="utf-8")
+
+    result = docker.node(str(TRIAL), "start", "story-79")
+    used = (docker.folder / "settings").read_text(encoding="utf-8").splitlines()
+
+    assert result.returncode == 0, result.stderr
+    assert {f"{name}={value}" for name, value in written.items()} <= set(used)
+    assert not any(line.startswith(("GATEWAY_SUBNET=", "ANOTHER=")) for line in used)
+
+
+@pytest.mark.parametrize("value", [None, 8000, ["8000"]])
+def test_a_trial_with_a_missing_or_wrong_setting_is_not_started(
+    docker: Docker, value: object
+) -> None:
+    docker.answers(ports="127.0.0.1:8482->443/tcp")
+    docker.node(str(TRIAL), "start", "story-79")
+    saved = docker.folder / "wellspent-try-story-79" / "settings.json"
+    settings = json.loads(saved.read_text(encoding="utf-8"))
+    saved.write_text(json.dumps({**settings, "APP_PORT": value}), encoding="utf-8")
+    before = docker.calls
+
+    result = docker.node(str(TRIAL), "start", "story-79")
+
+    assert result.returncode == 1
+    assert "has no usable APP_PORT" in result.stderr
+    assert settings["POSTGRES_PASSWORD"] not in result.stderr
+    assert docker.calls == before
+
+
+def test_only_the_owner_can_read_a_trials_secrets(docker: Docker) -> None:
+    docker.answers(ports="127.0.0.1:8482->443/tcp")
+
+    result = docker.node(str(TRIAL), "start", "story-79")
+
+    assert result.returncode == 0, result.stderr
+    folder = docker.folder / "wellspent-try-story-79"
+    for path in (folder, *(folder / name for name in ("csrf", "settings.json"))):
+        assert path.stat().st_mode & 0o077 == 0, path.name
+
+
+@pytest.mark.parametrize("action", ["start", "remove"])
+@pytest.mark.parametrize(
+    "problem", ["link", "file", "group", "everyone", "owner", "no marker"]
+)
+def test_who_owns_a_trials_folder_is_checked_before_using_it(
+    docker: Docker, action: str, problem: str
+) -> None:
+    docker.answers(ports="127.0.0.1:8482->443/tcp")
+    docker.node(str(TRIAL), "start", "story-79")
+    folder = docker.folder / "wellspent-try-story-79"
+    kept = folder
+    owner = "process.getuid()"
+    if problem == "link":
+        kept = folder.rename(docker.folder / "elsewhere")
+        folder.symlink_to(kept)
+    elif problem == "file":
+        kept = folder.rename(docker.folder / "elsewhere")
+        folder.write_text("mine", encoding="utf-8")
+    elif problem == "owner":
+        owner = "process.getuid() + 1"
+    else:
+        folder.chmod(0o720 if problem == "group" else 0o702)
+    if problem == "no marker":
+        # The answer is the same, so it can't have come from the marker.
+        (folder / "made-by-trial.mjs").unlink()
+    docker.answers(filter=LABEL)
+    before = docker.calls
+    code = (
+        f"import * as trial from {TRIAL.as_uri()!r}\nconst uid = {owner}\n"
+        f"process.getuid = () => uid\nawait trial.{action}Trial('story-79')"
+    )
+
+    result = docker.node("--input-type=module", "--eval", code)
+
+    assert result.returncode == 1
+    assert "that you own and only you can change" in result.stderr
+    assert docker.calls == before
+    assert folder.exists()
+    assert (kept / "settings.json").exists()
+
+
 def test_a_trial_gets_network_ranges_nothing_else_uses(docker: Docker) -> None:
-    taken = ["172.30.0.0/17", "172.30.128.0/18", "172.31.192.0/19", "172.31.224.0/20"]
+    taken = ["172.30.0.0/16", "172.31.0.0/17", "172.31.128.0/18"]
     taken += [
+        "172.31.192.0/19",
+        "172.31.224.0/20",
         "172.31.240.0/21",
         "172.31.248.0/22",
         "172.31.252.0/23",
         "172.31.255.0/25",
     ]
 
-    result = docker.script(f"trial.freeNetworks({taken}).join()")
+    result = docker.script(f"trial.freeNetwork({taken})")
 
-    assert result.stdout == "172.30.254,172.31.254\n", result.stderr
+    assert result.stdout == "172.31.254\n", result.stderr
 
 
 def test_a_trial_never_takes_the_ranges_an_installed_copy_uses(docker: Docker) -> None:
     taken = ["172.30.0.0/19", "172.30.32.0/20", "172.30.48.0/21", "172.30.56.0/24"]
-    taken += ["172.30.60.0/22", "172.30.64.0/18", "172.30.128.0/17"]
+    taken += ["172.30.60.0/22", "172.30.64.0/18", "172.30.128.0/17", "172.31.0.0/16"]
 
-    result = docker.script(f"trial.freeNetworks({taken}).join()")
+    result = docker.script(f"trial.freeNetwork({taken})")
 
-    assert result.stdout == "172.30.59,172.31.59\n", result.stderr
+    assert result.stdout == "172.30.59\n", result.stderr

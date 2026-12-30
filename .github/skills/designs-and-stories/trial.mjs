@@ -4,13 +4,28 @@
 // only what has them, so it can't remove an installed copy, or a trial started by hand.
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomInt } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const LABEL = 'wellspent.trial'
 const MARKER = 'made-by-trial.mjs'
+
+// What a trial's settings.json holds. Nothing else in it is used.
+const SETTINGS = [
+  'COMPOSE_PROJECT_NAME',
+  'POSTGRES_PASSWORD',
+  'APP_PORT',
+  'LOCAL_HTTPS_PORT',
+  'FRONTEND_SUBNET',
+  'LOCAL_PROXY_SUBNET',
+  'LOCAL_PROXY_POOL',
+  'LOCAL_PROXY_IP',
+  'LOCAL_TLS_CERT_FILE',
+  'LOCAL_TLS_KEY_FILE',
+  'LOCAL_CSRF_FILE',
+]
 
 // Compose reads settings from the environment, so pass on only what Docker itself needs.
 const KEPT = ['PATH', 'HOME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG']
@@ -60,7 +75,8 @@ export function apiContainer(name) {
   return found[0]
 }
 
-// The networks an installed copy uses unless it's told otherwise. It may be stopped.
+// The networks an installed copy uses unless it's told otherwise. It may be stopped, or be from
+// before the app had one container, when it used both.
 const INSTALLED = ['172.30.57.0/24', '172.30.58.0/24']
 
 function range(subnet) {
@@ -69,17 +85,17 @@ function range(subnet) {
   return [first, first + 2 ** (32 - Number(bits)) - 1]
 }
 
-export function freeNetworks(taken) {
+export function freeNetwork(taken) {
   const used = [...INSTALLED, ...taken].map(range)
   const isFree = (subnet) => {
     const [first, last] = range(subnet)
     return used.every(([start, end]) => last < start || first > end)
   }
-  const start = randomInt(256)
-  for (let step = 0; step < 256; step += 1) {
-    const part = (start + step) % 256
-    const pair = [`172.30.${part}`, `172.31.${part}`]
-    if (pair.every((network) => isFree(`${network}.0/24`))) return pair
+  const start = randomInt(512)
+  for (let step = 0; step < 512; step += 1) {
+    const number = (start + step) % 512
+    const network = `172.${30 + Math.floor(number / 256)}.${number % 256}`
+    if (isFree(`${network}.0/24`)) return network
   }
   throw new Error('No network range is free. Remove a trial you have finished with.')
 }
@@ -117,13 +133,22 @@ function removeContainers({ container, network }) {
   if (network.length) docker(['network', 'rm', ...network])
 }
 
+// Checks who owns a trial's folder before using it. Call this before reading anything in it.
 function madeHere(project, folder) {
+  const found = lstatSync(folder, { throwIfNoEntry: false })
+  if (!found) return false
+  if (!found.isDirectory() || found.uid !== process.getuid() || found.mode & 0o022) {
+    throw new Error(
+      `${folder} must be a folder, not a link, that you own and only you can change. ` +
+        "Nothing was read from it. Move it if it's yours, or use another name.",
+    )
+  }
   const marker = join(folder, MARKER)
   return existsSync(marker) && readFileSync(marker, 'utf8') === project
 }
 
 async function chooseSettings(project, folder) {
-  const [gateway, frontend] = freeNetworks(networksInUse())
+  const network = freeNetwork(networksInUse())
   const [web, https] = await freePorts(2)
   const file = (name) => join(folder, name)
 
@@ -133,21 +158,32 @@ async function chooseSettings(project, folder) {
   const certificate = ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '7']
   const subject = ['-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost']
   run('openssl', [...certificate, ...subject, '-keyout', file('tls.key'), '-out', file('tls.crt')])
-  writeFileSync(file('csrf'), randomBytes(48).toString('base64'))
+  writeFileSync(file('csrf'), randomBytes(48).toString('base64'), { mode: 0o600 })
   return {
     COMPOSE_PROJECT_NAME: project,
     POSTGRES_PASSWORD: randomBytes(24).toString('hex'),
     APP_PORT: String(web),
     LOCAL_HTTPS_PORT: String(https),
-    GATEWAY_SUBNET: `${gateway}.0/24`,
-    FRONTEND_SUBNET: `${frontend}.0/24`,
-    LOCAL_PROXY_SUBNET: `${frontend}.0/24`,
-    LOCAL_PROXY_POOL: `${frontend}.0/25`,
-    LOCAL_PROXY_IP: `${frontend}.254`,
+    FRONTEND_SUBNET: `${network}.0/24`,
+    LOCAL_PROXY_SUBNET: `${network}.0/24`,
+    LOCAL_PROXY_POOL: `${network}.0/25`,
+    LOCAL_PROXY_IP: `${network}.254`,
     LOCAL_TLS_CERT_FILE: file('tls.crt'),
     LOCAL_TLS_KEY_FILE: file('tls.key'),
     LOCAL_CSRF_FILE: file('csrf'),
   }
+}
+
+function readSettings(saved) {
+  const settings = JSON.parse(readFileSync(saved, 'utf8'))
+  const missing = SETTINGS.filter((name) => typeof settings?.[name] !== 'string')
+  if (missing.length) {
+    throw new Error(
+      `Not started. ${saved} has no usable ${missing.join(', ')}. ` +
+        'Remove the trial, then start it again.',
+    )
+  }
+  return Object.fromEntries(SETTINGS.map((name) => [name, settings[name]]))
 }
 
 // A service can be reached without publishing a port if it's on a network that isn't the trial's
@@ -194,7 +230,7 @@ export async function startTrial(name) {
     writeFileSync(saved, JSON.stringify(settings), { mode: 0o600 })
   }
 
-  const env = { ...environment, ...JSON.parse(readFileSync(saved, 'utf8')) }
+  const env = { ...environment, ...readSettings(saved) }
   const files = ['docker-compose.yml', 'docker-compose.local-https.yml']
   const compose = ['compose', '--env-file', '/dev/null', '--progress', 'quiet']
   for (const file of files) compose.push('--file', join(checkout, 'deploy', file))
@@ -241,8 +277,8 @@ export async function startTrial(name) {
 export function removeTrial(name) {
   const project = projectFor(name)
   const folder = join(tmpdir(), project)
-  const found = inDocker(`${LABEL}=${project}`)
   const hasFolder = madeHere(project, folder)
+  const found = inDocker(`${LABEL}=${project}`)
   if (!Object.values(found).flat().length && !hasFolder) {
     throw new Error(`This script hasn't started a trial called ${name}.`)
   }

@@ -401,15 +401,13 @@ Tier 2 change, so its design must list it.
 Keep the approved BFF topology unless the user explicitly approves a
 topology change:
 
-- Vue and FastAPI run in separate containers until a story of #97 replaces them with one
-  app container. No other change may combine or split them.
-- The reverse proxy or the app's Compose-published port sends all traffic to the web
-  container, or to the app container that replaces it.
-- That container serves the browser app at `/` and passes `/api/` traffic to FastAPI
-  unchanged. While FastAPI has its own container, the traffic goes over the private
-  `gateway` network.
+- Nginx and FastAPI run together in one `app` container. Don't split them.
+- The reverse proxy or the app's Compose-published port sends all traffic to that
+  container.
+- In it, Nginx serves the browser app at `/` and passes `/api/` traffic to FastAPI
+  unchanged.
 - Postgres and its migrations remain private.
-- Do not publish the API directly to an untrusted network, whichever container runs it.
+- Do not publish the API directly to an untrusted network.
 - Use one public origin for browser assets and API requests.
 
 The default Compose port is `127.0.0.1:8000`. Public URL behavior is driven by
@@ -430,8 +428,7 @@ proxy:
   untrusted peers.
 - Set `FORWARDED_ALLOW_IPS` to actual trusted proxy source addresses or
   CIDRs, never `*`.
-- Do not attach an external or untrusted proxy container to a private network: `data`,
-  and `gateway` while it exists.
+- Do not attach an external or untrusted proxy container to the private `data` network.
 
 With a public prefix such as `/wellspent`, `/wellspent/api/health` must reach
 the FastAPI health endpoint unchanged, and redirects must retain the HTTPS
