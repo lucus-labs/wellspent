@@ -284,7 +284,8 @@ These steps are for an app you installed with this guide. For a clone, see
 [Update a clone](development.md#update-a-clone).
 
 1. Download the new files. This guide always names the newest release that isn't a prerelease. For
-   another complete version, put it in both addresses:
+   another complete version, put it in both addresses. If you already have a newer version than the
+   one in the addresses, don't go on:
 
    ```sh
    curl -fsSL -o compose.yaml https://raw.githubusercontent.com/lucus-labs/wellspent/0.1.0/deploy/docker-compose.release.yml
@@ -292,7 +293,6 @@ These steps are for an app you installed with this guide. For a clone, see
    ```
 
    If either one shows an error, don't go on. A `404` error means that the release isn't out yet.
-   Don't go on either if this version is older than the one you have, such as a newer prerelease.
 2. Compare `.env` with `.env.example`, and add any new settings you need.
 3. If `.env` has `WELLSPENT_VERSION` with a complete version, change it to the new one. If it's
    `latest`, leave it.
@@ -331,7 +331,9 @@ the database.
 2. Find the project's name with `docker compose ls -a`. It's the one with your clone's folder under
    **Config files**, and is usually `deploy`. If it isn't listed, run `docker volume ls` and find
    the volume that ends in `_postgres-data`. The name is the part before that. If you can't tell
-   which one is yours, start the app from the clone, then look at the first list again.
+   which one is yours, start the app from the clone the way you usually do. Sign in and check that
+   your household profile is there, then look at the first list again. If the profile isn't there,
+   that's the wrong name.
 3. Make a new folder and download the two files, as in [step 1](#1-get-the-files). Copy your
    settings into it, with your clone's folder in place of `/path/to/clone`:
 
@@ -393,8 +395,14 @@ the database.
 
 10. If your proxy runs in a container of its own, restart it, so that it finds the new container.
 11. Sign in, and check that your household profile is there. If you can't sign in, or it's empty,
-    stop and do step 5 again. If the name was wrong, your data is still in the clone's volume.
-    Correct the name, then run step 9's commands again.
+    do step 5 again. If the name is wrong, your data is still in the clone's volume. Before you
+    correct the name, remove the copy that has the wrong one:
+
+    ```sh
+    docker compose down
+    ```
+
+    Then correct the name, and go on from step 5.
 
     Once everything is there, you can
     [remove the networks that aren't used any more](#remove-networks-that-arent-used-any-more).
@@ -474,9 +482,9 @@ If you run it from a clone,
 | `Wellspent couldn't connect to the database` in the messages | Usually, `POSTGRES_PASSWORD` isn't the password the database first started with, or you keep passwords in files and their Compose file isn't being used. The database's own messages then say `password authentication failed`. To see them, use the command above with `db` in place of `app`. | If a Compose file is missing, [add it](#use-more-compose-files), or in a clone, add its `-f`. Then run step 3's command. Otherwise, put the first password back, then run step 3's command. If you don't have it, [change the database's password](../deploy/README.md#environment-and-secret-configuration). |
 | `The database update failed` in the messages, with the name of an update | A database update didn't work. The app doesn't start, and the database stays as it was. | Go back to the version you had before, which works because the database didn't change. If you were moving, [step 9](#move-from-a-clone) says how. For a clone, [go back to the earlier code](development.md#go-back-after-a-failed-update). Otherwise, [set the version you had](#choose-a-version) in `.env`, then run step 3's command. This is the only time to choose an older one. You can also [report the problem](https://github.com/lucus-labs/wellspent/issues). The app's messages leave out the values in your data. |
 | `The database is newer than this version of Wellspent` in the messages | You started an older version than the one that last updated the database | Use the version you had before, or a newer one. If you were moving from a clone, go back to the clone as [step 9](#move-from-a-clone) says. |
-| `port is already allocated` when you move or update, or the app can't be reached afterwards | The command ran without `--remove-orphans`, so an old container held the app's port. If you were moving, the project's name could be wrong instead. | If you were moving, first [check the name](#move-from-a-clone), as step 5 says. Then run the same `up` command again, with `--remove-orphans --force-recreate` at the end. |
+| `port is already allocated` when you move or update, or the app can't be reached afterwards | The command ran without `--remove-orphans`, so an old container held the app's port. If you were moving, the project's name could be wrong instead. | If you were moving, first check the name with [step 5 of moving](#move-from-a-clone). If it's wrong, do what step 11 there says. Otherwise, run the same `up` command again, with `--remove-orphans --force-recreate` at the end. |
 | `has neither an image nor a build context specified` when you move or update | A Compose file of your own still has settings for `api`, `web` or `migrate` | In that file, rename `api` and `web` to `app`, and put their settings together. Delete `migrate`. |
 | "HTTPS required" and "Sign-in is unavailable" in the browser | The app doesn't trust your proxy | Do step 5's check. If this started after you moved or updated, [fix the proxy's address](#fix-the-proxys-address). |
 | "Invalid request origin" when you sign in | `PUBLIC_BASE_URL` isn't the address in your browser | Correct it, then run step 3's command. |
-| `Pool overlaps with other one on this address space` when you start the app | Another Docker network already uses the app's range. If you were moving, it could be your clone's, because the project's name is wrong. | If you were moving, first [check the name](#move-from-a-clone), as step 5 says. If it's right, change `FRONTEND_SUBNET`, as in step 2. Run [`docker compose down --remove-orphans`](#stop-start-and-update), then step 3's command. |
+| `Pool overlaps with other one on this address space` when you start the app | Another Docker network already uses the app's range. If you were moving, it could be your clone's, because the project's name is wrong. | If you were moving, first check the name with [step 5 of moving](#move-from-a-clone). If it's wrong, do what step 11 there says. Otherwise, change `FRONTEND_SUBNET`, as in step 2. Run [`docker compose down --remove-orphans`](#stop-start-and-update), then step 3's command. |
 | `has active endpoints` when you move or update | Your proxy's container is still attached to the app's network | Follow [Update an older installation](../deploy/README.md#update-an-older-installation). |

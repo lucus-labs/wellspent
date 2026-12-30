@@ -107,16 +107,18 @@ to undo an update that changed the database.
 
 1. If you changed one of the example files in `deploy/`, first
    [make it a file of your own](#keep-your-changes-to-an-example-file). Otherwise, Git can
-   refuse the next command, and say that your local changes `would be overwritten`.
+   refuse `git pull`, and say that your local changes `would be overwritten`.
 
-   Get the new version:
+   Note the commit you have now, in case you need to go back. Then get the new version:
 
    ```sh
+   git rev-parse HEAD
    git pull
    ```
 
-2. If you wrote a Compose file of your own that has settings for `api` or `web`, rename both
-   to `app`. If it has both, put their settings together. Delete any settings for `migrate`.
+2. If you wrote a Compose file of your own that has settings for `api`, `web` or `migrate`, keep a
+   copy of it. Then rename `api` and `web` to `app`. If it has both, put their settings together.
+   Delete any settings for `migrate`.
 3. If you keep passwords in files, let only their owner read them. Otherwise, on Linux,
    Nginx could read them too, because it now runs in the same container as the API. If yours
    aren't in `deploy/secrets/`, use their own folder:
@@ -151,17 +153,18 @@ If something goes wrong, see the
 Do this only if the app's messages say `The database update failed`. The database didn't change,
 so the code you had before still works.
 
-1. Go back to the code from before your last `git pull`:
+1. Go back to the commit you noted before `git pull`, in place of `<commit>`:
 
    ```sh
-   git switch --detach ORIG_HEAD
+   git switch --detach <commit>
    ```
 
-2. If you renamed `api` or `web`, or deleted `migrate`, in a Compose file of your own for this
-   update, undo that.
-3. Run step 6's command again.
+2. If you changed a Compose file of your own in step 2 of the update, put your copy of the old one
+   back.
+3. Do steps 6 and 7 of the update again.
 
-When a fixed version is out, run `git switch main`, then update again.
+When a fixed version is out, switch back to the branch you use, such as with `git switch main`.
+Then update again. If that update fails too, go back to the same commit as this time.
 
 #### Keep your changes to an example file
 
