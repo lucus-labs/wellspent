@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Repository guidance
-    url: https://github.com/lucusc/wellspent/blob/main/AGENTS.md
+    url: https://github.com/lucus-labs/wellspent/blob/main/AGENTS.md
     about: Find out which kind of issue to use, and read the repository conventions.
   - name: Deployment documentation
-    url: https://github.com/lucusc/wellspent/blob/main/deploy/README.md
+    url: https://github.com/lucus-labs/wellspent/blob/main/deploy/README.md
     about: Review the Compose topology, public URL behavior, and deployment operations.
   - name: Factory guide
-    url: https://github.com/lucusc/wellspent/blob/main/factory/README.md
+    url: https://github.com/lucus-labs/wellspent/blob/main/factory/README.md
     about: Find out which tier a change is in and what it needs before it merges.

@@ -8,7 +8,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Found a real vulnerability? Don't use this form, because issues are public.** [Report it privately](https://github.com/lucusc/wellspent/security/advisories/new) instead.
+        **Found a real vulnerability? Don't use this form, because issues are public.** [Report it privately](https://github.com/lucus-labs/wellspent/security/advisories/new) instead.
 
         Do not paste secrets, credentials, private keys, API tokens, or exploit payloads into a public issue.
   - type: dropdown

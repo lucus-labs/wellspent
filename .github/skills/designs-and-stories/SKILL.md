@@ -382,7 +382,7 @@ repository root, on the latest `main`. If you can't run commands, give the owner
 and say it wasn't checked.
 
 ```sh
-export GITHUB_REPOSITORY=lucusc/wellspent GITHUB_TOKEN="$(gh auth token)"
+export GITHUB_REPOSITORY=lucus-labs/wellspent GITHUB_TOKEN="$(gh auth token)"
 issues=.github/skills/designs-and-stories/issues.py
 python3 $issues check feature feature.md   # Also epic, design or story.
 python3 $issues file feature feature.md

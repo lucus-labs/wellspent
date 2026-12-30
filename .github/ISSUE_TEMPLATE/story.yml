@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Copy the title, outcome and criteria from the approved design without changing them. [How work flows](https://github.com/lucusc/wellspent/blob/main/AGENTS.md#how-work-flows) says who files stories and when.
+        Copy the title, outcome and criteria from the approved design without changing them. [How work flows](https://github.com/lucus-labs/wellspent/blob/main/AGENTS.md#how-work-flows) says who files stories and when.
   - type: textarea
     id: design
     attributes:
