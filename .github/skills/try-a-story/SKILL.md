@@ -61,9 +61,8 @@ The scripts live in [`designs-and-stories`](../designs-and-stories/).
    it from the menu:
    `page.getByRole('navigation', { name: 'Main' }).getByText('Household profile').click()`.
 3. Do what the outcome says. Reload and sign in again to check that it was saved.
-4. Try each example, including any bad input or keyboard use it covers. If the change
-   involves saved personal data, sign in as a second person, who shouldn't see the first
-   one's.
+4. Try each example, including any bad input or keyboard use it covers. Sign in as a
+   second person only if a criterion asks about what others can see.
 
    A trial holds one household, and everyone you create joins it, so they share its data. To
    try a second household, call `signIn('lee')` once, then move Lee into it:
@@ -81,8 +80,8 @@ The scripts live in [`designs-and-stories`](../designs-and-stories/).
 
    After that, sign Lee in with `newPage` and `fillSignIn(page, 'lee')`, because `signIn`
    fails.
-5. Search the logs for any made-up names and amounts you entered, with
-   `docker compose -p wellspent-try-story-79 logs`. They shouldn't be there.
+5. Only if a criterion asks, search the logs for the made-up names and amounts you entered,
+   with `docker compose -p wellspent-try-story-79 logs`. They shouldn't be there.
 6. Remove the copy and its data, with the same script: `trial.mjs remove story-79`. It takes
    only what `start` made.
 

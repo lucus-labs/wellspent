@@ -1,6 +1,6 @@
 ---
 name: secure-changes
-description: Wellspent's security rules, and how to test them. Read it before designing, writing or reviewing a change to sign-in, saved personal data, input or database handling, dependencies, workflows, or a script that runs commands or deletes things.
+description: Wellspent's security rules, and how to test them. Read it before designing, writing or reviewing a change to sign-in, existing saved data, input or database handling, dependencies, workflows, or a script that runs commands or deletes things.
 ---
 
 # Secure changes
@@ -52,18 +52,23 @@ This skill and AGENTS.md win if they disagree with it.
   sign out the next person, or show them anything. Clear the last person's information when
   a session ends. *Test:* answer an old request after someone else signs in.
 
-## Saved personal data
+## Changes to saved data
 
-- **Know every place it's copied to.** Keep it out of logs, error messages, web addresses and
-  the browser's storage. *Test:* make a save fail, then search the error and the logs for the
-  value.
+Development uses made-up data only, so saving personal data isn't a reason for extra
+review, a split or a wait. But production will hold real people's data, so write code as if
+the data is real: keep it out of logs, error messages, web addresses and the browser's
+storage, and return only the fields the screen uses. Test these only where a criterion asks
+for it, not as default QA steps. *Tests:* make a save fail, then search the error and the
+logs for the value; check the exact fields returned.
+
 - **Use `run_query`** from the database module. It hides the values when PostgreSQL refuses
   one. Each call is its own transaction, so do a check and the save that depends on it in
   one statement. If something else can change what you checked, that statement also needs a
   lock or a constraint.
 - **Let the database settle ties.** Use a constraint, not a check followed by a save.
   *Test:* two saves at the same time.
-- **Return only the fields the screen uses.** *Test:* the exact fields.
+- **Keep existing data.** A change to a saved column or table must not lose or reinterpret
+  what is there. *Test:* migrate rows that already exist.
 - **Add the feature to the lists that protect others like it.** If a list is in `factory/`,
   say so in your report, because it needs its own pull request.
 

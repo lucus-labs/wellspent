@@ -55,9 +55,9 @@ send it to the owner. Other work needs no design, unless the owner asks for one.
   the gaps it finds, then have it check once more. After two rounds, ask the owner.
 - File the design under the feature once QA finds no gaps. Don't ask the owner to approve it.
 
-**File stories** straight after the design, in its order. File the first two together, so the
-second can be [built early](../guide/flow.md#build-the-next-story-early). When one merges,
-file the next. Don't add anything the design doesn't have.
+**File stories** straight after the design, in its order. File all of them together, each
+waiting for the one before, so the picker builds them in order and the second can be
+[built early](../guide/flow.md#build-the-next-story-early). Don't add anything the design doesn't have.
 
 Never write epics or features, or edit files in the repository. If the owner has to decide
 something, ask instead of guessing.

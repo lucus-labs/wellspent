@@ -22,7 +22,10 @@ otherwise finished. Review the whole change and the code it calls. You should be
 folder with the diff, the pull request description, and the text of any story, design,
 feature or **[Fix]**. Read every file in it, and ask for anything missing.
 
-Every change to `modules/auth/` or saved personal data needs this review. Check it against
+Every change to sign-in (`modules/auth/`), input or database handling, dependencies,
+deployment, workflows or scripts, or to existing saved data where data could be lost, needs
+this review. Real personal data is never used in development, so saving personal data is
+not a reason on its own. Check it against
 the parts of [Secure changes](../skills/secure-changes/SKILL.md) that apply, and confirm
 that each risk the design names is prevented and tested. Also look for exposed secrets,
 risky configuration, prompt or tool injection, and anything else those rules miss. For

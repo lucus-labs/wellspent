@@ -53,8 +53,8 @@ git worktree add --detach "$folder/checkout" <commit>
    its criteria. Also walk the journey step it names, and say what you saw at it. They're in the story. If there's no story, try only the main thing the
    **[Fix]** or description says the change does, and any criterion in the **[Fix]**. If the
    app can't show something, run the script that does, or name the CI test that covers it.
-2. **Then try the serious risks:** the ones you were given, and any privacy, sign-in or data
-   loss check that the change needs. Never skip those to save time.
+2. **Then try the serious risks:** the ones you were given, and any sign-in or data
+   loss check that the change needs. Do privacy checks only when a criterion asks for them. Never skip those to save time.
 3. **Get CI's result** for the same commit, from the newest run this lists. Wait if it's still
    running. If it lists nothing, CI hasn't passed.
 

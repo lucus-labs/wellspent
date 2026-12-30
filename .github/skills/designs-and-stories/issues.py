@@ -120,9 +120,15 @@ KINDS_OF_NFC = [
     "money accuracy",
     "failure handling",
 ]
-# Expected of any story that saves or shows personal data, so they don't count toward
+# Expected of any story that saves or shows data, so they don't count toward
 # the limit on kinds. Only the kinds beyond these do.
 KINDS_BY_DEFAULT = {"access", "privacy", "security", "failure handling"}
+# Folders that count as one guarded area, whichever of them a story lists. This is the one
+# place that says so. Anything else counts by feature, or by its folder.
+AREA_GROUPS = {
+    "calculation": ["src/engine", "src/taxdata", "tests/reference"],
+    "container image": ["Dockerfile", ".dockerignore", "deploy/tests"],
+}
 # The size card. Each line is `- <signal>: <value>`. Only the first group is required.
 # Guarded areas and layers are worked out from Folders, so a card needn't list them.
 SIZE_CARD = [
@@ -146,7 +152,12 @@ SIZE_CARD_OPTIONAL = [
 SIZE_CARD_DERIVED = ["Areas and layers", "Guarded areas"]
 # Added to stories by the size card and user journeys. Older stories lack them.
 NEW_STORY_HEADINGS = ("Journey step", "Non-functional criteria", "Size card")
-JOURNEY_STEP = re.compile(r"J\d+, step \d+(?:\b.*)?|None: \S.*", re.DOTALL)
+# Steps like `J1, step 2`, `J1, steps 1-3` or `J1, step 2; J2, step 1`.
+JOURNEY_STEP = re.compile(
+    r"J\d+, steps? \d+(?:\s*[-–,]\s*\d+)*(?:\s*;\s*J\d+, steps? \d+(?:\s*[-–,]\s*\d+)*)*"
+    r"(?:\s+\S.*)?|None: \S.*",
+    re.DOTALL,
+)
 NUMBER = r"#([1-9][0-9]{0,8})"
 BACK_END = ("src/api", "src/engine", "src/taxdata")
 SCREENS = "src/web/src"
@@ -284,7 +295,7 @@ def stories_in(body: str | None) -> tuple[list[Story], list[str]]:
             continue
         if not re.fullmatch(r"Nothing\.?|story \d+(, story \d+)*", found[3]):
             problems.append(
-                f"Story {number} must wait for `Nothing`, or for `story 1`."
+                f"Story {number} must wait for `Nothing`, or for `story 1`, or a list like `story 1, story 2`."
             )
         waits_for = {int(item) for item in re.findall(r"story (\d+)", found[3])}
         if any(not 0 < item < int(number) for item in waits_for):
@@ -562,6 +573,17 @@ def card_values(text: str) -> tuple[dict[str, str], list[str]]:
     return values, []
 
 
+def area_of(path: str) -> str:
+    """Return the guarded area a path belongs to: its group, feature or folder."""
+    for name, members in AREA_GROUPS.items():
+        if any(is_under(path, member) for member in members):
+            return name
+    if found := re.search(r"/features/([^/]+)", path):
+        return found[1]
+    # A file counts as its folder, so two files side by side are one area.
+    return path.rpartition("/")[0] if "." in path.rpartition("/")[2] else path
+
+
 def derived_size(policy: Policy, body: str) -> tuple[list[str], list[str]]:
     """Return the guarded areas and the layers a story's Folders touch."""
     paths = folders_in(body)
@@ -571,8 +593,7 @@ def derived_size(policy: Policy, body: str) -> tuple[list[str], list[str]]:
     areas = []
     # A migration belongs to the data it saves, so it isn't a separate area.
     for path in guarded(policy, [p for p in counted if "migrations" not in p]):
-        found = re.search(r"/features/([^/]+)", path)
-        area = found[1] if found else path
+        area = area_of(path)
         if area not in areas:
             areas.append(area)
     layers = []
@@ -708,7 +729,7 @@ def draft_problems(
                 or (step.startswith("None:") and not PREPARES.match(outcome))
             ):
                 problems.append(
-                    "Journey step must start like `J1, step 2`. Only a story that "
+                    "Journey step must start like `J1, step 2`, `J1, steps 1-3` or `J1, step 2; J2, step 1`. Only a story that "
                     "starts `This only prepares for story N:` may say `None:` and why."
                 )
             if not older:
@@ -990,8 +1011,6 @@ class Issues:
 
         linked = [item for item in self.children(parent) if is_story(item)]
         others = [item for item in linked if item["title"] != title]
-        if sum(item["state"] == "open" for item in others) >= 2:
-            problems.append(f"Design #{parent} already has two unfinished stories.")
         # One that was closed without being finished can be filed again.
         kept = [
             item
@@ -1389,8 +1408,6 @@ class Issues:
                 "say, then close the design and the feature."
             )
 
-        # The same limit as story_filing().
-        due = due[: max(0, 2 - len(unfinished))]
         steps = [f"file {' and '.join(due)}"] if due else []
         try:
             first = self.start_first(design, unfinished + done)
