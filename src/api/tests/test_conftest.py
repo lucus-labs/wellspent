@@ -75,6 +75,8 @@ def test_a_failure_does_not_print_a_password_set_separately(tmp_path: Path) -> N
         "postgresql://tester:x@y/made-up@127.0.0.1:1/example",
         "postgresql://tester:made-up@value:x@127.0.0.1:made-up/example",
         "postgresql://tester@127.0.0.1:1/example?password=made-up",
+        "postgresql://tester@127.0.0.1:1/example?sslpassword=made-up",
+        "postgresql://tester@127.0.0.1:1/example?PASSWORD=made-up",
         "host=127.0.0.1 password=made-up",
     ],
 )
