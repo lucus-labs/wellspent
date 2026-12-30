@@ -492,7 +492,7 @@ def test_work_that_an_open_design_covers_waits(
     path = f"{PLAN}PlanView.vue"
     github.old[path], github.new[path] = "<p>One</p>\n", "<p>Two</p>\n"
     body = f"### Feature\n\n#12\n\n### Folders\n\n{folders}"
-    github.add_issue(13, POLICY.labels["design_approved"], body=body)
+    github.add_issue(13, title="[Design] A design", body=body)
     assert reason in waits(github)
     assert bool(waits(github)) == bool(reason)
 

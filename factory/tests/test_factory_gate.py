@@ -24,7 +24,7 @@ from factory.tests.fakes import (
 
 POLICY = Policy.load()
 FEATURE = "factory:feature-approved"
-DESIGN = "factory:design-approved"
+DESIGN = "[Design] A design"
 AUTH = "src/api/app/modules/auth/auth.py"
 FOLDERS = "### Folders\n\nsrc/api/app/modules/auth\ndeploy\n\n### Tests\n\nAll.\n"
 FIX = "### Feature\n\nNone: it's a bug fix.\n\n" + FOLDERS
@@ -42,15 +42,10 @@ def pull_with(*files: Any, **pull: Any) -> FakeGitHub:
     return github
 
 
-def fix(**design: Any) -> FakeGitHub:
-    """A guarded pull request for approved design #12, which has no feature."""
-    github = pull_with(changed(AUTH), body="Tighten sign-in.\r\n\r\nDesign: #12\r\n")
-    github.add_issue(12, DESIGN, **{"body": FIX} | design)
-    return github
-
-
-def story(body: str = "Design: #49\r\n\r\nCloses #50\r\n") -> FakeGitHub:
-    """A guarded pull request for story #50 of design #49, for feature #40.
+def story(
+    body: str = "Design: #49\r\n\r\nCloses #50\r\n", design: int = 49
+) -> FakeGitHub:
+    """A guarded pull request for story #50 of a design, for feature #40.
 
     Story #51 waits for #50.
     """
@@ -58,9 +53,16 @@ def story(body: str = "Design: #49\r\n\r\nCloses #50\r\n") -> FakeGitHub:
     github.closes[30] = [f"{REPO}#50"]
     github.add_issue(40, FEATURE)
     github.events[40][0]["created_at"] = EARLIER
-    github.sub_issues[40] = [github.add_issue(49, DESIGN, body=FOR_FEATURE)]
-    github.sub_issues[49] = [github.add_issue(n, locked=True) for n in (50, 51)]
+    github.sub_issues[40] = [github.add_issue(design, title=DESIGN, body=FOR_FEATURE)]
+    github.sub_issues[design] = [github.add_issue(n, locked=True) for n in (50, 51)]
     github.blocked_by[51] = [github.issues[50]]
+    return github
+
+
+def fix(**design: Any) -> FakeGitHub:
+    """A guarded pull request for story #50 of design #12, for feature #40."""
+    github = story("Design: #12\r\n\r\nCloses #50\r\n", design=12)
+    github.issues[12] |= design
     return github
 
 
@@ -116,7 +118,7 @@ def test_the_report_shows_when_each_issue_was_approved_and_edited() -> None:
     github = story()
     github.edited[49] = EARLIER
     text = render(run(github))
-    assert f"Design #49: approved {APPROVED_AT}, last edited {EARLIER}." in text
+    assert "Design #49: open, and filed by @lucusc." in text
     assert f"Feature #40: approved {EARLIER}, never edited." in text
 
 
@@ -145,12 +147,6 @@ def test_a_pull_request_cannot_link_two_designs() -> None:
     assert_fails(github, "it links 2 designs")
 
 
-def test_a_plan_approval_does_not_approve_a_design() -> None:
-    github = fix()
-    github.add_issue(12, "factory:plan-approved", body=FIX)
-    assert_fails(github, f"doesn't have the `{DESIGN}` label")
-
-
 def test_open_work_follows_the_same_rules_if_it_links_a_design() -> None:
     github = story()
     github.files[30] = [changed("docs/plan.md")]
@@ -170,13 +166,12 @@ def test_nothing_passes_before_it_is_checked() -> None:
 
 def test_the_outcome_says_who_approved_it() -> None:
     assert run(story()).outcome is Outcome.STORY
-    assert run(fix()).outcome is Outcome.DESIGN
     github = story()
     github.files[30] = [changed("docs/plan.md")]
     assert run(github).outcome is Outcome.STORY
     github.issues[50]["locked"] = False
     assert run(github).outcome is None
-    github.issues[49]["labels"] = []
+    github.issues[40]["labels"] = []
     assert run(github).outcome is None
 
 
@@ -187,8 +182,8 @@ def test_guarded_work_without_a_design_is_the_owners_decision() -> None:
     report = run(pull_with(changed(AUTH), body="Tighten sign-in."))
     assert report.outcome is Outcome.OWNER_DECIDES
     text = render(report)
-    assert "passed: no approved design, so the owner decides" in text.lower()
-    assert "**No design was approved for this.**" in text
+    assert "passed: no approved feature, so the owner decides" in text.lower()
+    assert "**No approved feature covers this.**" in text
     assert "### Sign-in" in text
 
 
@@ -265,7 +260,6 @@ def unlinked(path: str = AUTH, body: str = "Closes #50", **closed: Any) -> FakeG
         ({"title": "[Epic] Debts"}, "epic"),
         ({"title": " [ story ]Add a debt"}, "story"),
         ({"title": "[\u017ftory] Add a debt"}, "story"),
-        ({"title": "Debts", "labels": [{"name": DESIGN}]}, "design"),
         ({"title": "Debts", "labels": [{"name": FEATURE}]}, "feature"),
     ],
 )
@@ -282,8 +276,6 @@ def test_closing_planned_work_needs_its_design(
     "parent",
     [
         {"title": "[Design] Debts"},
-        {"labels": [{"name": DESIGN}]},
-        {"title": "[Feature] Debts", "labels": [{"name": DESIGN}]},
     ],
 )
 def test_a_story_is_known_by_its_place_under_a_design(parent: dict[str, Any]) -> None:
@@ -448,7 +440,7 @@ def test_not_knowing_an_issues_parent_fails(
 
 BOTH = pytest.mark.parametrize(
     ("number", "label", "again"),
-    [(49, DESIGN, LATER), (40, FEATURE, "2026-12-27T04:00:00Z")],
+    [(40, FEATURE, "2026-12-27T04:00:00Z")],
 )
 
 
@@ -506,23 +498,37 @@ def test_what_the_owner_approves_is_their_own_open_labeled_issue(
 
 
 @pytest.mark.parametrize("approved_at", [APPROVED_AT, LATER])
-def test_approving_a_feature_again_means_approving_its_design_again(
+def test_approving_a_feature_again_needs_nothing_from_its_design(
     approved_at: str,
 ) -> None:
     github = story()
     github.events[40].append(github.event("labeled", approved_at, FEATURE))
-    assert_fails(github, "Feature #40 wasn't approved before design #49")
-    github.events[49].append(github.event("labeled", "2026-12-27T06:00:00Z", DESIGN))
     assert_passes(github)
 
 
-def test_approving_a_feature_then_its_design_in_the_same_second_counts() -> None:
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"state": "closed"}, "Design #49 is closed"),
+        ({"pull_request": {}}, "is a pull request"),
+        ({"user": user("Copilot")}, "Design #49 wasn't filed from @lucusc's account"),
+        ({"user": None}, "Design #49 wasn't filed from @lucusc's account"),
+        ({"body": "Just do it."}, "Design #49"),
+    ],
+)
+def test_a_design_needs_no_approval_but_must_be_open_readable_and_the_owners(
+    change: dict[str, Any], problem: str
+) -> None:
     github = story()
-    for number, label in ((40, FEATURE), (49, DESIGN)):
-        github.events[number] = [github.event("labeled", LATER, label)]
-    assert_passes(github)
-    github.events[40] = [github.event("labeled", LATER, FEATURE)]
-    assert_fails(github, "Feature #40 wasn't approved before design #49")
+    assert github.issues[49]["labels"] == []
+    github.issues[49] |= change
+    assert_fails(github, problem)
+
+
+def test_a_design_without_a_feature_is_refused() -> None:
+    github = pull_with(changed(AUTH), body="Design: #12")
+    github.add_issue(12, title=DESIGN, body=FIX)
+    assert_fails(github, "Design #12 doesn't name a feature")
 
 
 def test_a_design_must_be_a_sub_issue_of_the_feature_it_names() -> None:
@@ -542,22 +548,11 @@ def folders(*paths: str) -> str:
     return f"### Feature\n\nNone: it's a fix.\n\n### Folders\n\n{listed}\n"
 
 
-def test_separate_designs_without_a_feature_both_pass_with_no_note() -> None:
-    github = pull_with(changed("Makefile"), body="Design: #60")
-    github.add_issue(60, DESIGN, body=folders("Makefile"))
-    github.add_issue(61, DESIGN, body=folders("AGENTS.md", ".github/skills/a"))
-    assert_passes(github)
-    assert "#61" not in render(run(github))
-    github.add_pull(30, [changed("AGENTS.md")], body="Design: #61")
-    assert_passes(github)
-    assert "#60" not in render(run(github))
-
-
 def test_designs_with_features_can_be_open_together() -> None:
     github = story()
     github.add_issue(41, FEATURE)
-    github.add_issue(60, DESIGN, body=FOR_FEATURE.replace("#40", "#41"))
-    github.add_issue(12, DESIGN, body=FIX)
+    github.add_issue(60, title=DESIGN, body=FOR_FEATURE.replace("#40", "#41"))
+    github.add_issue(12, title=DESIGN, body=FOR_FEATURE)
     assert_passes(github)
 
 
@@ -575,7 +570,7 @@ def test_shared_paths_are_noted_and_never_block(
     start: Any, theirs: list[str], shared: str
 ) -> None:
     github = start()
-    github.add_issue(60, DESIGN, body=folders(*theirs))
+    github.add_issue(60, title=DESIGN, body=folders(*theirs))
     assert_passes(github)
     assert f"Open design #60 also covers {shared}. Check" in render(run(github))
 
@@ -585,7 +580,6 @@ def test_shared_paths_are_noted_and_never_block(
     [
         {"body": folders("deployment", "src/api/app/modules/authority")},
         {"state": "closed"},
-        {"labels": []},
         {"pull_request": {}},
     ],
 )
@@ -593,7 +587,7 @@ def test_nothing_is_noted_without_an_open_approved_design_that_overlaps(
     change: dict[str, Any],
 ) -> None:
     github = fix()
-    github.add_issue(60, DESIGN, **{"body": folders("deploy")} | change)
+    github.add_issue(60, title=DESIGN, **{"body": folders("deploy")} | change)
     assert_passes(github)
     assert "#60" not in render(run(github))
 
@@ -603,7 +597,7 @@ def test_a_design_the_gate_cannot_read_is_noted_and_never_blocks(
     monkeypatch: pytest.MonkeyPatch, missing: bool
 ) -> None:
     github = fix()
-    github.add_issue(60, DESIGN, body="Just do it.")
+    github.add_issue(60, title=DESIGN, body="Just do it.")
     if missing:
         shown = github.shown
         monkeypatch.setattr(
@@ -679,10 +673,10 @@ def test_a_storys_folders_dont_change_what_its_design_allows() -> None:
 
 def test_every_other_design_is_checked_but_not_the_pull_requests_own() -> None:
     github = fix()
-    github.add_issue(60, DESIGN, body=folders("scripts"))
-    github.add_issue(61, DESIGN, body="Just do it.")
-    github.add_issue(62, DESIGN, body=folders("deploy"))
-    github.add_issue(63, DESIGN, body=folders("deploy/tests"))
+    github.add_issue(60, title=DESIGN, body=folders("scripts"))
+    github.add_issue(61, title=DESIGN, body="Just do it.")
+    github.add_issue(62, title=DESIGN, body=folders("deploy"))
+    github.add_issue(63, title=DESIGN, body=folders("deploy/tests"))
     assert_passes(github)
     text = render(run(github))
     assert "Couldn't read the Folders of open design #61" in text
@@ -700,7 +694,7 @@ def test_failing_to_list_other_designs_never_blocks() -> None:
 
 def test_another_designs_folders_do_not_count() -> None:
     github = fix()
-    github.add_issue(60, DESIGN, body=folders("scripts"))
+    github.add_issue(60, title=DESIGN, body=folders("scripts"))
     github.files[30] = [changed("scripts/build.sh")]
     assert_fails(github, "aren't in a folder that design #12 lists")
 
@@ -743,18 +737,6 @@ def test_a_design_with_unclear_text_fails(heading: str) -> None:
 
 
 # What merging closes
-
-
-def test_a_design_without_a_feature_may_close_only_itself() -> None:
-    github = fix()
-    github.pulls[30]["body"] += "Closes #12"
-    github.closes[30] = [f"{REPO}#12"]
-    assert_passes(github)
-    github.closes[30].append(f"{REPO}#50")
-    assert_fails(github, "only issue this may close is #12")
-    github.closes[30] = []
-    github.commits = ["Closes #50"]
-    assert_fails(github, "would also close #50")
 
 
 @pytest.mark.parametrize(

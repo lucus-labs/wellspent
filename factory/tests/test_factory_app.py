@@ -206,7 +206,7 @@ def test_newest_result_counts(pull: FakeGitHub, fake_app: FakeApp) -> None:
     assert fake_app.counted == "failure"
     output = fake_app.checks[-1]["output"]
     assert output["title"] == "Not yet"
-    assert "Design #12 doesn't have" in output["summary"]
+    assert "Design #12 needs exactly one" in output["summary"]
     pull.add_pull(30, [changed("docs/plan.md")])
     assert gate.main() == 0
     assert fake_app.counted == "success"
@@ -219,7 +219,7 @@ def test_the_result_says_when_the_owner_decides(
     assert gate.main() == 0
     output = fake_app.checks[-1]["output"]
     assert "the owner decides by merging" in output["title"]
-    assert "No design was approved for this" in output["summary"]
+    assert "No approved feature covers this" in output["summary"]
 
 
 def test_older_pass_stops_counting_if_the_check_crashes(

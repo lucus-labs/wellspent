@@ -16,7 +16,7 @@ its old and new locations count.
 |---|---|---|
 | 0, open | `docs/`, README files, and new test files outside `factory/` | CI passes |
 | 1, standard | Feature folders, shared web components and styles, `tests/` | CI passes |
-| 2, guarded | Everything else | CI passes, and the owner decides by merging, unless it builds a feature. Then it needs an approved design. |
+| 2, guarded | Everything else | CI passes, and the owner decides by merging, unless it builds a story of an approved feature. Then the feature's approval covers it. |
 | 3, owner | `factory/`, and `factory-gate.yml` and `factory-merge.yml` in `.github/workflows/` | CI passes, its own pull request, and the owner's approval of the exact commit |
 
 The Tier 1 folders are `src/api/app/features/`, `src/web/src/features/`,
@@ -33,7 +33,7 @@ The Tier 1 folders are `src/api/app/features/`, `src/web/src/features/`,
 If Tier 0 or 1 work turns out to need a Tier 2 file and has no design, carry on and
 explain why in the pull request. It becomes Tier 2, so the owner decides by merging it. If
 it has a design, see [Work with a design](#work-with-a-design). If it turns out to be a
-feature, stop, because that needs an approved design first. Don't copy guarded code into an
+feature, stop, because that needs an approved feature first. Don't copy guarded code into an
 open folder or work around the boundary.
 
 ## How work is organized
@@ -44,12 +44,12 @@ Each type of issue is a sub-issue of the one above it.
 |---|---|---|
 | `[Epic]` | A large outcome | Nothing |
 | `[Feature]` | Something a person can do, and why | `factory:feature-approved` |
-| `[Design]` | How to build it, and which folders it changes | `factory:design-approved` |
-| `[Story]` | One part of a design, built in one pull request | Nothing |
+| `[Design]` | How to build it, and which folders it changes | Nothing. The approved feature covers it. |
+| `[Story]` | One part of a design, built in one pull request | Nothing. The approved feature covers it. |
 
 Guarded work that isn't a feature, such as a security fix, needs none of these.
 
-When a pull request names a design, the gate goes by the text the owner approved, not
+When a pull request names a design, the gate goes by the design's text and the feature's approval, not
 titles or other labels. When it doesn't, titles, approval labels and sub-issue links show
 whether it would close planned work.
 
@@ -58,19 +58,17 @@ whether it would close planned work.
 ### Work that isn't a feature
 
 Open the pull request without a `Design:` line. The gate passes, lists what to check for
-the areas it changes, and says that no design was approved. The owner decides by merging
+the areas it changes, and says that no approved feature covers it. The owner decides by merging
 it.
 
 The gate fails if merging would close an epic, feature, design or story, because that
-work needs an approved design. It counts an issue as a story if its title starts with
+work needs an approved feature and its design. It counts an issue as a story if its title starts with
 `[Story]` or it's a sub-issue of a design. This applies to Tier 0 and 1 too. Closing any
 other issue is fine.
 
 A Tier 2 pull request also fails if its description seems to name a design in a way the
 gate can't read, like `Design: 13` without the `#`.
 
-The owner can still approve a design first, for example to agree on a risky change before
-it's built. Then the steps below apply.
 
 ### Work with a design
 
@@ -86,19 +84,20 @@ it's built. Then the steps below apply.
    src/api/app/modules/auth
    ```
 
-   Under **Feature**, put only the feature's number, or `None:` and a reason. Under
+   Under **Feature**, put only the feature's number. Under
    **Folders**, use a simple list with one path on each line. Use backticks around
    a path with double underscores, like `src/api/app/__init__.py`, or GitHub shows it in
    bold.
-2. If it has a feature, make the design a sub-issue of it. The owner approves the
-   feature first. It can be moments before the design.
-3. The owner reads the design and adds `factory:design-approved`.
-4. Put `Design: #13` on its own line in the pull request description, using the
+2. Make the design a sub-issue of its feature. The owner's approval of the feature
+   (`factory:feature-approved`) is the authority for the design and its stories. The design
+   needs no approval of its own, and the gate refuses one with no feature.
+3. Put `Design: #13` on its own line in the pull request description, using the
    design's number.
 
 The pull request can change only guarded files inside the design's **Folders**, plus any
 Tier 0 or 1 files. If it needs another guarded file, move that file out, or have the
-owner add it to the design and approve it again.
+owner add it to the design. The gate doesn't need the design approved, so the
+tech lead changes it and the gate reads the new text.
 
 Once a story passes its checks, the gate's report names it and shows its files apart from
 the rest of the design's. It takes them from the story's own **Folders**. If the pull request changes
@@ -106,23 +105,23 @@ a guarded file that the design lists and the story doesn't, the report says so. 
 helps the reader: what passes depends on the design's **Folders**.
 
 Any number of approved features and designs can be open at once. Close each when its work
-is finished, because its approval counts until then.
+is finished, because a feature's approval counts until then. A design must be open, filed
+from the owner's account, and a sub-issue of an approved feature.
 
-If another open design with the `factory:design-approved` label lists the same path, or
+If another open design lists the same path, or
 one inside the other, the gate's report names that design and the shared paths. The note
 never blocks the merge. Check that the two designs' changes work together. It compares only
 the designs' **Folders**, so it misses Tier 0 or 1 files they don't list.
 
-Editing, renaming, closing or reopening an approved feature or design cancels its
-approval. Ticking a checkbox in it counts as an edit, but comments don't. To approve it
-again, the owner removes the label and adds it back. After approving a feature again,
-approve its design again too.
+Editing, renaming, closing or reopening an approved feature cancels its approval. Ticking
+a checkbox in it counts as an edit, but comments don't. To approve it again, the owner
+removes the label and adds it back. Editing a design doesn't cancel anything.
 
-The gate shows when each issue was approved and last edited.
+The gate shows when the feature was approved and last edited.
 
 ### What the pull request closes
 
-For a design with a feature, the pull request delivers one story. Put `Closes #14` on
+The pull request delivers one story. Put `Closes #14` on
 its own line, using the story's number. The story must be:
 
 - a sub-issue of the design, and filed from the owner's account
@@ -133,8 +132,6 @@ Nothing else may close when it merges, including the design, feature and epic. T
 covers the branch name, the title, the description, every commit message, and issues
 linked in the sidebar. An issue written with this repository's old name,
 `lucusc/wellspent`, counts as one here, because GitHub still follows that name.
-
-For a design without a feature, the pull request may close the design and nothing else.
 
 A Tier 0 or 1 pull request needs a design only if it closes planned work. If it has a
 `Design:` line, the same rules apply.
@@ -148,10 +145,10 @@ A Tier 0 or 1 pull request needs a design only if it closes planned work. If it 
 
 A new commit needs a new comment. An edited comment doesn't count.
 
-Agents must never add `factory:feature-approved`, `factory:design-approved` or
+Agents must never add `factory:feature-approved` or
 `factory:ready`, or post `/factory-approve`, even when they are signed in as the owner.
 One exception: the `designs-and-stories` skill's script may add `factory:ready` to a
-story of an approved design, as described in
+story of an approved feature, as described in
 [Choose work for an agent](#choose-work-for-an-agent).
 
 ## Merge with the queue
@@ -185,7 +182,7 @@ nothing can merge.
 |---|---|
 | Tier 0 or 1, with no design | It could merge, if it meets everything below |
 | Tier 3, approved with `/factory-approve` | It could merge once `tier_3` is on |
-| A story of an approved design | It could merge once `stories` is on, which isn't possible yet |
+| A story of an approved feature | It could merge once `stories` is on, which isn't possible yet |
 | Anything else | The owner merges it |
 
 Every pull request needs all of these:
@@ -252,7 +249,7 @@ For Tier 0 and 1, and for stories, any of these makes it wait:
   browser saves.
 - Web code and tests over 2,000 lines or 100,000 characters.
 - A Tier 0 or 1 pull request that mentions an open epic, feature, design or story, or
-  changes files that an open approved design covers.
+  changes files that an open design covers.
 - Any answer to the UX review except "None of these".
 
 ### The QA report
@@ -289,9 +286,8 @@ A pass says why it passed:
 | Result | Meaning |
 |---|---|
 | No approval needed | Tier 0 or 1, with no design |
-| A story of an approved design | The owner approved the design and its feature |
-| An approved design without a feature | The owner approved the design |
-| No approved design, so the owner decides by merging | Nobody has approved this yet |
+| A story of an approved feature | The owner approved the feature, and the story's design is under it |
+| No approved feature, so the owner decides by merging | Nobody has approved this yet |
 | The owner approved this commit | Tier 3 |
 
 In the code, that's `Report.outcome`.
@@ -381,14 +377,14 @@ itself. A scheduled job in the owner's Copilot app runs it.
 
 The job first runs the `designs-and-stories` script with `sync --remove-only --apply`.
 That takes `factory:ready` off any story that hasn't started and no longer qualifies,
-such as when its design is no longer approved. If that fails, the job doesn't run the
+such as when its feature is no longer approved. If that fails, the job doesn't run the
 picker.
 
 An issue qualifies when:
 
 - it was filed from the owner's account
 - the owner added `factory:ready`, or the `designs-and-stories` script added it to a
-  story of an approved design
+  story of an approved feature
 - it's locked, and nobody else has commented on it
 - it isn't assigned
 - its **Folders** are all Tier 0 or 1
@@ -401,7 +397,7 @@ policy.
 The script adds `factory:ready` only through `sync --apply`, and only when:
 
 - the story is a sub-issue of a design that has a feature, and the gate would accept the
-  owner's approval of both
+  owner's approval of the feature
 - the design and story both pass the script's `check`, and the design's criteria still
   match the feature's
 - the story names that design, and has the title, outcome and criteria the design gives it
@@ -418,6 +414,17 @@ The script adds `factory:ready` only through `sync --apply`, and only when:
 
 To run the picker, set `GITHUB_REPOSITORY` and `GITHUB_TOKEN`. Run it from one place
 at a time.
+
+## Settings the factory depends on
+
+These are repository settings that nothing here can check. If one changes, the factory
+stops working.
+
+- **Actions policy "Allow the factory gate to start".** It allows `pull_request_target`
+  and `workflow_run` to start `factory-gate.yml`, and nothing else. Without it the gate
+  never runs, so **Factory result** is never reported.
+- The rules on `main` and the merge queue settings, described in the first item of
+  [Known gaps](#known-gaps).
 
 ## Known gaps
 
@@ -436,7 +443,7 @@ at a time.
 - **The queue checks each pull request once.** After that, taking an approval away, changing
   the title or description, or linking another issue doesn't stop the merge. To stop it, take
   the pull request out of the queue.
-- **A changed design or feature can leave an old result showing.**
+- **A changed feature can leave an old result showing.**
   `factory-recheck.yml` runs the gate again when an approved one is edited, closed or
   reopened, or an approval label is added or removed. Until that finishes, or if it
   fails, the old result still shows. It doesn't run when a design is unlinked from its
@@ -448,12 +455,14 @@ at a time.
   request closes. To run the gate again, edit the pull request description.
 - **Anyone who can edit issues can change which stories a design has, and their order.**
   Those are links on GitHub, not part of the text the owner approved.
-- **The gate doesn't limit a design without a feature to one pull request.**
-- **The gate doesn't stop two approved designs for the same feature.** Stories wait only
+- **Anyone who can edit a design can widen its Folders.** A design needs no approval, so
+  the gate trusts the text of any open design the owner filed. Read the Folders in the
+  gate's report.
+- **The gate doesn't stop two designs for the same feature.** Stories wait only
   for the ones linked to them, so both designs could build the same thing. When a new
   design replaces another, close the old one.
 - **The gate can't tell that a pull request is for a story** unless it closes the story or
-  has a `Design:` line. A Tier 2 one still says that no design was approved.
+  has a `Design:` line. A Tier 2 one still says that no approved feature covers it.
 - **Changing the policy doesn't recheck open pull requests.** Edit their descriptions.
 - **A pull request can change `ci.yml` for its own run.** That makes it Tier 2, so read
   those changes closely.

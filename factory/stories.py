@@ -115,12 +115,17 @@ def _kinds(policy: Policy, issue: dict[str, Any]) -> list[str]:
     title = unicodedata.normalize("NFKC", issue["title"]).casefold()
     named = PLANNED.match(title)
     labels = {label["name"] for label in issue["labels"]}
-    approved = [
-        kind
-        for kind in ("design", "feature")
-        if policy.labels[f"{kind}_approved"] in labels
-    ]
+    approved = ["feature"] if policy.labels["feature_approved"] in labels else []
     return [named[1], *approved] if named else approved
+
+
+def open_designs(github: GitHub, policy: Policy) -> list[dict[str, Any]]:
+    """Return the open issues whose titles say they are designs."""
+    return [
+        issue
+        for issue in github.get_all("/issues?state=open")
+        if "pull_request" not in issue and "design" in _kinds(policy, issue)
+    ]
 
 
 def planned_kind(github: GitHub, policy: Policy, issue: dict[str, Any]) -> str | None:

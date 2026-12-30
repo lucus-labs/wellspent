@@ -21,8 +21,8 @@ from factory.approved_text import Unclear, feature_of, folders_of
 from factory.github import GitHub, GitHubError
 from factory.policy import NEVER, Change, Policy, is_under, same_login
 from factory.stories import (
-    closing_problem,
     numbers_after,
+    open_designs,
     planned_work_closed,
     story_problems,
     visible,
@@ -56,9 +56,8 @@ class Outcome(Enum):
     """Why a pull request passed. Never merge OWNER_DECIDES for the owner."""
 
     OPEN = "no approval needed"
-    STORY = "a story of an approved design"
-    DESIGN = "an approved design without a feature"
-    OWNER_DECIDES = "no approved design, so the owner decides by merging"
+    STORY = "a story of an approved feature"
+    OWNER_DECIDES = "no approved feature, so the owner decides by merging"
     OWNER_COMMIT = "the owner approved this commit"
 
 
@@ -241,7 +240,7 @@ def approval(
 def check_approval(
     github: GitHub, policy: Policy, issue: dict[str, Any], kind: str, report: Report
 ) -> Approval:
-    """Return when the owner approved a design or feature that they also filed."""
+    """Return when the owner approved an issue that they also filed."""
     number = issue["number"]
     if not same_login(issue["user"], policy.owner):
         raise NotApproved(
@@ -257,18 +256,36 @@ def check_approval(
     return approved
 
 
+def check_design_issue(
+    github: GitHub, policy: Policy, design: dict[str, Any], report: Report
+) -> None:
+    """Check that a design is open and that the owner filed it. It needs no approval."""
+    number = design["number"]
+    if "pull_request" in design:
+        raise NotApproved(f"#{number} is a pull request, not a design issue.")
+    if design["state"] != "open":
+        raise NotApproved(f"Design #{number} is closed. Link the current design.")
+    if not same_login(design["user"], policy.owner):
+        raise NotApproved(
+            f"Design #{number} wasn't filed from @{policy.owner}'s account. The owner "
+            "needs to file their own."
+        )
+    report.notes.append(f"Design #{number}: open, and filed by @{policy.owner}.")
+
+
 def check_feature(
     github: GitHub,
     policy: Policy,
     number: int,
     design: dict[str, Any],
-    design_approved: Approval,
+    _design_approved_at: Any,
     report: Report,
 ) -> None:
+    # The gate passes None. The designs-and-stories script still passes a design's
+    # approval time until it stops asking for one, and keeps the old ordering check.
     feature = github.get(f"/issues/{number}")
     approved = check_approval(github, policy, feature, "feature", report)
-    # GitHub numbers events in order, so labels added in the same second still have one.
-    if approved >= design_approved:
+    if _design_approved_at is not None and approved >= _design_approved_at:
         raise NotApproved(
             f"Feature #{number} wasn't approved before design #{design['number']}. "
             "Check that the design still fits the feature, then remove and reapply "
@@ -337,19 +354,18 @@ def story_notes(
 def overlap_notes(
     github: GitHub, policy: Policy, number: int, folders: list[str]
 ) -> list[str]:
-    """Return a note for each other approved design that may change the same paths.
+    """Return a note for each other open design that may change the same paths.
 
     These only help the reader, so nothing here can fail the check.
     """
-    label = policy.labels["design_approved"]
     try:
-        designs = github.get_all(f"/issues?state=open&labels={label}")
+        designs = open_designs(github, policy)
     except GitHubError:
         return ["Couldn't check whether other open designs list the same paths."]
     notes = []
     for design in designs:
         other = design["number"]
-        if other == number or "pull_request" in design:
+        if other == number:
             continue
         try:
             theirs = folders_of(design)
@@ -385,21 +401,27 @@ def check_design(
     number = numbers.pop()
     design = github.get(f"/issues/{number}")
     try:
-        approved = check_approval(github, policy, design, "design", report)
+        check_design_issue(github, policy, design, report)
         feature = feature_of(design)
         folders = folders_of(design)
-        if feature is not None:
-            check_feature(github, policy, feature, design, approved, report)
+        if feature is None:
+            raise NotApproved(
+                f"Design #{number} doesn't name a feature. A design is authorized by "
+                f"the feature @{policy.owner} approved, so it needs one. Work with no "
+                "feature has no design: remove the `Design:` line and the owner "
+                "decides by merging."
+            )
+        check_feature(github, policy, feature, design, None, report)
     except NotApproved as error:
         report.problems.append(str(error))
         return
     except Unclear as error:
         report.problems.append(
-            f"Design #{number} {error}. Have the owner fix it and approve it again."
+            f"Design #{number} {error}. Have the owner fix it and check again."
         )
         return
 
-    report.checked_as = Outcome.DESIGN if feature is None else Outcome.STORY
+    report.checked_as = Outcome.STORY
     guarded = [
         path
         for tier, change in report.files
@@ -409,16 +431,11 @@ def check_design(
     ]
     covers = [f"Design #{number} covers: {quote_paths(folders)}"]
     commits = github.commit_texts(main_sha(github), pull["head"]["sha"])
-    if feature is not None:
-        problems = story_problems(github, policy, number, pull, commits, wait)
-        report.problems += problems
-        if not problems:
-            story = min(numbers_after("closes", pull["body"]))
-            covers = story_notes(github, number, folders, story, guarded)
-    elif problem := closing_problem(
-        github, pull, number, commits, wait, must_close=False
-    ):
-        report.problems.append(problem)
+    problems = story_problems(github, policy, number, pull, commits, wait)
+    report.problems += problems
+    if not problems:
+        story = min(numbers_after("closes", pull["body"]))
+        covers = story_notes(github, number, folders, story, guarded)
     report.notes += covers + overlap_notes(github, policy, number, folders)
 
     outside = [
@@ -428,7 +445,7 @@ def check_design(
         report.problems.append(
             f"These guarded files aren't in a folder that design #{number} lists: "
             f"{quote_paths(outside)}. Move them out of this pull request, or have the "
-            "owner add them to its Folders and approve it again."
+            "owner add them to its Folders."
         )
 
 
@@ -454,14 +471,14 @@ def check_without_design(
     if planned := planned_work_closed(github, policy, pull, commits, wait):
         report.problems.append(
             f"This has no design, and merging it would close {', '.join(planned)}. "
-            "Work on those needs an approved design. Put it on its own line in the "
+            "Work on those needs an approved feature and its design. Put it on its own line in the "
             "description, like `Design: #12`. If this isn't that work, stop it closing "
             "them: check the branch name, the title, the description, every commit "
             "message, and the issues linked in the sidebar."
         )
     elif guarded:
         report.notes.append(
-            "**No design was approved for this.** It changes guarded files, so "
+            "**No approved feature covers this.** It changes guarded files, so "
             f"@{policy.owner} is deciding on it by merging it."
         )
 
