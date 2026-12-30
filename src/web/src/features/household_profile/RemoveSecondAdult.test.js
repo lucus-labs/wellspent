@@ -1,67 +1,79 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  alex, answers, both, button, field, jordan, json, later, messages, nothing, open, part, press,
-  refusal, sam, saved, savedCard, sent, startServer, status, stopServer, submit, type, typed, wrapper,
+  alex, answers, both, button, buttons, completeness, edit, editButton, field, hasForm, jordan, json, later,
+  messages, nothing, open, openForms, part, press, refusal, sam, sent, shown, startServer, status, stopServer, submit,
+  title, type, typed, wrapper,
 } from './screenTestTools.js'
 
 // Tests of removing the second adult, and of finding that someone else removed them. Test
 // names start with the criteria they cover.
-const ASK = 'Remove second adult'
-const YES = 'Yes, remove second adult'
-const KEEP = 'Cancel, keep second adult'
-const SAM_QUESTION = 'Remove the second adult, Sam Sample?'
-const NO_NAME_QUESTION = 'Remove the second adult, who has no saved name?'
-const WARNING = "Their name and birth date will be deleted, with anything you've typed for them. This can't be undone."
-const REMOVING = 'Removing the second adult…'
-const REMOVED = 'The second adult was removed.'
-const REMOVED_THEN_ADDED = 'The second adult you chose was removed. Someone has since added a second adult.'
-const HAS_GONE = "The second adult you had open has been removed. The details below won't be saved unless you add them."
-const ALREADY = "There's already a second adult in What's saved. Copy anything you want to keep, then cancel to see and change their details."
-const NOT_REMOVED = "The second adult wasn't removed this time."
-const CANNOT_TELL = "Something went wrong, and we can't tell if the second adult was removed."
-const CHECK_FIRST = `${CANNOT_TELL} Check What's saved before you try again.`
-const NOT_SAVED = "The second adult's details weren't saved this time."
-const FIRST_SAVED = "The first adult's details were saved."
-const SECOND_SAVED = "The second adult's details were saved."
+const ASK = 'Remove the other adult, Sam Sample'
+const YES = 'Yes, remove the other adult, Sam Sample'
+const KEEP = 'Cancel, keep the other adult, Sam Sample'
+const OPEN_ADD = 'Add another adult'
+const CANCEL_ADD = 'Cancel adding another adult'
+const SAVE_ALEX = 'Save details for Alex Example'
+const SAVE_SAM = 'Save details for Sam Sample'
+const SAM_QUESTION = 'Remove the other adult, Sam Sample?'
+const NO_NAME_QUESTION = 'Remove the other adult, who has no saved name?'
+const WARNING = "Their name and birth date will be deleted. This can't be undone."
+const REMOVING = 'Removing the other adult, Sam Sample…'
+const REMOVED = 'The other adult, Sam Sample, was removed.'
+const ADDED_SINCE = 'Someone has since added another adult.'
+const REMOVED_THEN_ADDED = `${REMOVED} ${ADDED_SINCE}`
+const SOMEONE_REMOVED = 'The other adult, Sam Sample, has been removed from this profile.'
+const HAS_GONE = "The other adult you were changing has been removed. The details below won't be saved unless you add them."
+const ADDED_HAS_GONE = "The other adult you were adding has been removed. The details below won't be saved unless you add them."
+const ALREADY = "There's already another adult in this profile. Copy anything you want to keep, then cancel to see their details."
+const NOT_REMOVED = "The other adult wasn't removed this time."
+const CANNOT_TELL = "Something went wrong, and we can't tell if the other adult was removed."
+const STILL_THERE = `${CANNOT_TELL} They were still in the profile when we checked.`
+const NOT_SAVED = "The other adult's details weren't saved this time."
+const FIRST_SAVED = 'The details for Alex Example were saved.'
 const STILL_WORKING = 'Wellspent is still working on something else. Try again in a moment.'
 const COULD_NOT_LOAD = "We couldn't load the saved profile."
 const QUIET = { first: [], second: [], line: '' }
+const SAM_SHOWN = { Heading: 'Sam Sample', 'Birth date': 'November 3, 1992', Age: '34' }
+const JORDAN_SHOWN = { Heading: 'Jordan Sample', 'Birth date': 'April 20, 1990', Age: '37' }
 
 const FOR_FIRST = { Name: 'Robin Example', Day: '31', Month: '02', Year: '19' }
 const FOR_SECOND = { Name: 'Samantha Typed', Day: '30', Month: '02', Year: '1990' }
-const JORDAN_TYPED = { Name: 'Jordan Sample', Day: '20', Month: '04', Year: '1990' }
 
 const withJordan = { ...alex, second_adult: jordan }
 const fails = () => json({}, 500)
 const notFound = () => json({ detail: 'second_adult_not_found' }, 404)
-const only = (adult, ...shown) => ({ ...QUIET, [adult]: shown })
+const only = (adult, ...items) => ({ ...QUIET, [adult]: items })
 const focused = () => document.activeElement
-const heading = () => part('second').get('h3').element
 const alertIn = (adult) => part(adult).get('[role="alert"]').element
 
 // The question, found the way a screen reader names it.
 function question() {
-  return wrapper.findAll('[role="group"][aria-labelledby]').find((group) => (
-    document.getElementById(group.attributes('aria-labelledby')).textContent.startsWith('Remove the second adult')
+  return part('second').findAll('[role="group"][aria-labelledby]').find((group) => (
+    document.getElementById(group.attributes('aria-labelledby')).textContent.startsWith('Remove ')
   ))
 }
 
+// Opens the page with both forms open and something typed in each.
 async function openTyped(profile = both) {
-  await open(profile)
+  await openForms(profile)
   await type('first', FOR_FIRST)
   await type('second', FOR_SECOND)
 }
 
+// Opens the page with something typed for the first adult, and the question about the second.
 async function openAsking(profile = both) {
-  await openTyped(profile)
-  await press(ASK)
+  await openForms(profile, ['first'])
+  await type('first', FOR_FIRST)
+  await part('second').findAll('button').find((item) => item.text() === 'Remove').trigger('click')
+  await flushPromises()
 }
 
 // Checks that the form for someone who has gone would now add them as someone new.
 async function expectAddForm() {
+  expect(title('second')).toBe('Add another adult')
   expect(question()).toBeUndefined()
-  for (const label of [ASK, YES, KEEP, 'Save second adult']) expect(button(label)).toBeUndefined()
+  for (const label of [ASK, YES, KEEP, SAVE_SAM]) expect(button(label)).toBeUndefined()
   expect(typed('second')).toEqual(FOR_SECOND)
   const calls = sent().length
   await submit('second')
@@ -69,7 +81,6 @@ async function expectAddForm() {
   const { kind, body } = sent().at(-1)
   expect(kind).toBe('add')
   expect(body.id).not.toBe(sam.id)
-  // The question doesn't come back once they're added.
   expect(question()).toBeUndefined()
 }
 
@@ -84,24 +95,37 @@ describe('F13: the question', () => {
   it.each([
     ['a saved name', both, SAM_QUESTION],
     ['no saved name', { ...alex, second_adult: { ...sam, name: null } }, NO_NAME_QUESTION],
+    ['the same name', { ...both, second_adult: { ...sam, name: alex.name } }, 'Remove the other adult, Alex Example?'],
   ])('F10 N5: with %s, says who will be removed and that it can\'t be undone', async (_, profile, asked) => {
-    await openTyped(profile)
-    expect(question()).toBeUndefined()
-    await press(ASK)
-    expect(button(ASK)).toBeUndefined()
+    await openAsking(profile)
     const group = question()
     expect(document.getElementById(group.attributes('aria-labelledby')).textContent).toBe(asked)
     expect(document.getElementById(group.attributes('aria-describedby')).textContent).toBe(WARNING)
-    expect(group.text()).not.toContain('Samantha')
-    expect(group.findAll('button').map((item) => item.text())).toEqual([YES, KEEP])
+    expect(group.findAll('button').map((item) => item.text())).toEqual(['Yes, remove', 'Cancel'])
+    // Their details stay, but nothing else can be chosen for them.
+    expect(shown('second')).toMatchObject({ 'Birth date': 'November 3, 1992' })
+    expect(part('second').findAll('button').map((item) => item.text())).toEqual(['Yes, remove', 'Cancel'])
     const ids = wrapper.findAll('[id]').map((item) => item.attributes('id'))
     expect(new Set(ids).size).toBe(ids.length)
     // A long name fits a phone (N6).
     expect(wrapper.get(`#${group.attributes('aria-labelledby')}`).classes()).toEqual(expect.arrayContaining(['min-w-0', 'break-words']))
   })
 
+  it('F13: the owner can\'t be removed, and neither can anyone being changed', async () => {
+    await open(both)
+    const removes = () => wrapper.findAll('button').filter((item) => item.text() === 'Remove')
+    expect(removes()).toHaveLength(1)
+    expect(part('first').findAll('button').map((item) => item.text())).toEqual(['Edit'])
+    await edit('second')
+    expect(removes()).toEqual([])
+    wrapper.unmount()
+    await open(alex)
+    expect(removes()).toEqual([])
+  })
+
   it('N4 F5: opening and canceling send nothing, keep what is typed, and move the focus', async () => {
-    await openTyped()
+    await openForms(both, ['first'])
+    await type('first', FOR_FIRST)
     // Safari doesn't focus a button that's clicked, so this works with and without the focus.
     for (const focus of [true, false]) {
       if (focus) button(ASK).element.focus()
@@ -109,36 +133,36 @@ describe('F13: the question', () => {
       await press(ASK)
       expect(focused()).toBe(question().element)
       // Nothing in the group comes before "Yes", so it's the next Tab.
-      expect(question().get('a, input, select, button, [tabindex="0"]').text()).toBe(YES)
+      expect(question().get('a, input, select, button, [tabindex="0"]').text()).toBe('Yes, remove')
       if (focus) button(KEEP).element.focus()
+      else focused().blur()
       await press(KEEP)
       expect(question()).toBeUndefined()
       expect(focused()).toBe(button(ASK).element)
     }
     expect(fetch.mock.calls).toHaveLength(1)
     expect(typed('first')).toEqual(FOR_FIRST)
-    expect(typed('second')).toEqual(FOR_SECOND)
     expect(messages()).toEqual(QUIET)
   })
 
-  it('has the newest saved name, after either adult is saved', async () => {
+  it('has the newest saved name, after the first adult is saved', async () => {
     await openAsking()
-    answers.first = () => json({ ...both, second_adult: { ...sam, name: 'Sam Newer' } })
-    await submit('first')
-    expect(question().text()).toContain('Remove the second adult, Sam Newer?')
-    answers.change = () => json({ ...both, second_adult: { ...sam, name: null } })
-    await submit('second')
-    expect(question().text()).toContain(NO_NAME_QUESTION)
-    expect(messages()).toEqual(only('second', SECOND_SAVED))
+    for (const [name, asked] of [['Sam Newer', 'Remove the other adult, Sam Newer?'], [null, NO_NAME_QUESTION]]) {
+      answers.first = () => json({ ...both, second_adult: { ...sam, name } })
+      if (!hasForm('first')) await edit('first')
+      await submit('first')
+      expect(question().text()).toContain(asked)
+    }
   })
 
   it('confirming while the first adult is being saved sends nothing, then or later', async () => {
     await openAsking()
+    await type('first', { Day: '4', Month: '06', Year: '1985' })
     const answer = later()
     answers.first = () => answer.promise
     await submit('first')
     await press(YES)
-    expect(messages()).toEqual({ first: ['Saving the first adult…'], second: [STILL_WORKING], line: '' })
+    expect(messages()).toEqual({ first: ['Saving details for Alex Example…'], second: [STILL_WORKING], line: '' })
     answer.resolve(json(both))
     await flushPromises()
     expect(sent().map(({ kind }) => kind)).toEqual(['first'])
@@ -162,7 +186,7 @@ describe('F13: the question', () => {
 })
 
 describe('a removal that works', () => {
-  it('F14 F9 N4: says so, shows only the first adult, and focuses the heading', async () => {
+  it('F14 F9 N4: says so, shows only the first adult, and focuses the Add button', async () => {
     await openAsking()
     button(YES).element.focus()
     await press(YES)
@@ -172,84 +196,97 @@ describe('a removal that works', () => {
     expect(headers['X-CSRF-Token']).toBe('csrf-token')
     expect(sent('load')).toHaveLength(1)
     expect(messages()).toEqual(only('second', REMOVED))
-    expect(Object.keys(saved().adults)).toEqual(['First adult'])
-    expect(saved().sentences).toEqual(['This profile is complete.'])
-    expect(savedCard().text()).not.toMatch(/second/i)
-    expect(focused()).toBe(heading())
-    // The form has closed, and the first adult's text is still there.
-    expect(part('second').find('form').exists()).toBe(false)
+    expect(wrapper.findAll('h3')).toHaveLength(1)
+    expect(completeness()).toEqual(['This profile is complete.'])
+    expect(focused()).toBe(button(OPEN_ADD).element)
+    // The first adult's text is still there.
     expect(question()).toBeUndefined()
     expect(typed('first')).toEqual(FOR_FIRST)
-    await press('Add a second adult')
+    await press(OPEN_ADD)
     expect(typed('second')).toEqual({ Name: '', Day: '', Month: '', Year: '' })
     expect(messages()).toEqual(QUIET)
   })
 
-  it('N4: focuses the heading even if the focus moved while it ran', async () => {
-    await openAsking()
-    const waiting = later()
-    answers.remove = () => waiting.promise
-    await press(YES)
-    field('first', 'Name').element.focus()
-    waiting.resolve(json(alex))
-    await flushPromises()
-    expect(focused()).toBe(heading())
-  })
+  it.each([['nobody', alex], ['Jordan', withJordan]])(
+    'N4: with %s there then, moves the focus only if it was in that part or lost', async (_, answer) => {
+      const places = [
+        ['Cancel', () => button(KEEP).element, true],
+        ['the question', () => question().element, true],
+        ['nothing', () => document.body, true],
+        ['a field of the first adult', () => field('first', 'Name').element, false],
+      ]
+      for (const [name, place, moves] of places) {
+        await openAsking()
+        const waiting = later()
+        answers.remove = () => waiting.promise
+        await press(YES)
+        if (place() === document.body) focused().blur()
+        else place().focus()
+        const element = focused()
+        waiting.resolve(json(answer))
+        await flushPromises()
+        const next = answer === alex ? button(OPEN_ADD) : editButton('second')
+        expect(focused(), name).toBe(moves ? next.element : element)
+        wrapper.unmount()
+      }
+      await open()
+    },
+  )
 
-  it('F14 F5: opens the form of someone added since, and says so', async () => {
+  it('F14 F5: shows someone added since, and says so', async () => {
     await openAsking()
     answers.remove = () => json(withJordan)
     await press(YES)
     expect(messages()).toEqual(only('second', REMOVED_THEN_ADDED))
-    expect(typed('second')).toEqual(JORDAN_TYPED)
+    expect(shown('second')).toEqual(JORDAN_SHOWN)
     expect(typed('first')).toEqual(FOR_FIRST)
-    expect(saved().adults['Second adult'].Name).toBe('Jordan Sample')
-    expect(focused()).toBe(heading())
     expect(question()).toBeUndefined()
-    await press(ASK)
-    expect(question().text()).toContain('Remove the second adult, Jordan Sample?')
-    await press(YES)
+    await press('Remove the other adult, Jordan Sample')
+    expect(question().text()).toContain('Remove the other adult, Jordan Sample?')
+    await press('Yes, remove the other adult, Jordan Sample')
     expect(sent().at(-1)).toMatchObject({ kind: 'remove', id: jordan.id })
   })
 
   it.each([
     ['nothing', alex, []],
-    ['a name', { ...alex, name: null }, ['The first adult is missing a name.']],
-    ['a birth date', { ...alex, birth_date: null, age: null }, ['The first adult is missing a birth date.']],
-    ['both', nothing, ['The first adult is missing a name and a birth date.']],
-    ['a name for someone added since', { ...alex, second_adult: { ...jordan, name: null } }, ['The second adult is missing a name.']],
+    ['a name', { ...alex, name: null }, ['The owner is missing a name.']],
+    ['a birth date', { ...alex, birth_date: null, age: null }, ['Alex Example is missing a birth date.']],
+    ['both', nothing, ['The owner is missing a name and a birth date.']],
+    ['a name for someone added since', { ...alex, second_adult: { ...jordan, name: null } }, ['The other adult is missing a name.']],
   ])('F8 F9: then says what is missing, with %s missing', async (_, answer, missing) => {
     await openAsking({ ...alex, second_adult: { ...sam, birth_date: null, age: null } })
-    expect(saved().sentences).toEqual(['This profile is incomplete.', 'The second adult is missing a birth date.'])
+    expect(completeness()).toEqual(['This profile is incomplete.', 'Sam Sample is missing a birth date.'])
     answers.remove = () => json(answer)
     await press(YES)
-    expect(saved().sentences).toEqual(
+    expect(completeness()).toEqual(
       missing.length ? ['This profile is incomplete.', ...missing] : ['This profile is complete.'],
     )
   })
 
-  it('F8: What\'s saved shows a newer change to the first adult', async () => {
-    await openAsking()
+  it('F8: shows a newer change to the first adult', async () => {
+    await open(both)
+    await press(ASK)
     answers.remove = () => json({ ...alex, name: 'Alex Newer' })
     await press(YES)
-    expect(saved().adults).toEqual({ 'First adult': { Name: 'Alex Newer', 'Birth date': 'June 4, 1985', Age: '42' } })
-    expect(typed('first')).toEqual(FOR_FIRST)
+    expect(shown('first')).toEqual({ Heading: 'Alex Newer Owner', 'Birth date': 'June 4, 1985', Age: '42' })
   })
 
   it.each([
-    ['no names', { ...nothing, second_adult: { ...sam, name: null } }, NO_NAME_QUESTION],
-    ['the same name', { ...both, second_adult: { ...sam, name: alex.name } }, 'Remove the second adult, Alex Example?'],
-  ])('F10: the button, question and messages say which adult, with %s', async (_, profile, asked) => {
+    ['no names', { ...nothing, second_adult: { ...sam, name: null } }, 'the other adult', 'The other adult'],
+    ['the same name', { ...both, second_adult: { ...sam, name: alex.name } }, 'the other adult, Alex Example', 'The other adult, Alex Example,'],
+  ])('F10: the messages say which adult, with %s', async (_, profile, label, subject) => {
     await open(profile)
-    expect(wrapper.findAll('button').map((item) => item.text())).toEqual(['Save first adult', 'Save second adult', ASK])
-    await press(ASK)
-    expect(question().text()).toContain(asked)
+    await press(`Remove ${label}`)
     answers.remove = fails
-    await press(YES)
-    expect(messages()).toEqual(only('second', CHECK_FIRST))
-    answers.remove = () => json({ ...profile, second_adult: null })
-    await press(YES)
-    expect(messages()).toEqual(only('second', REMOVED))
+    await press(`Yes, remove ${label}`)
+    expect(messages()).toEqual(only('second', STILL_THERE))
+    const waiting = later()
+    answers.remove = () => waiting.promise
+    await press(`Yes, remove ${label}`)
+    expect(messages()).toEqual(only('second', `Removing ${label}…`))
+    waiting.resolve(json({ ...profile, second_adult: null }))
+    await flushPromises()
+    expect(messages()).toEqual(only('second', `${subject} was removed.`))
   })
 })
 
@@ -262,28 +299,27 @@ describe('F15: a removal that fails', () => {
     ['409', () => json({}, 409), NOT_REMOVED, 1],
     ['422', refusal('invalid_request'), NOT_REMOVED, 0],
     ['422 with a detail\'s code', refusal('name_too_long'), NOT_REMOVED, 0],
-    ['500', () => new Response('Sam', { status: 500 }), CHECK_FIRST, 1],
-    ['504', () => new Response('<html>', { status: 504 }), CHECK_FIRST, 1],
-    ['an unreadable answer', () => new Response('<html>', { status: 200 }), CHECK_FIRST, 1],
-    ['an empty answer', () => new Response(null, { status: 204 }), CHECK_FIRST, 1],
-    ['an answer without the second adult', () => json({ name: null, birth_date: null, age: null }), CHECK_FIRST, 1],
-    ['an answer that still has them', () => json(both), CHECK_FIRST, 1],
-    ['no connection', () => { throw new TypeError('Failed to fetch') }, CHECK_FIRST, 1],
-  ])('F5 N4: %s', async (_, answer, shown, loads) => {
+    ['500', () => new Response('Sam', { status: 500 }), STILL_THERE, 1],
+    ['504', () => new Response('<html>', { status: 504 }), STILL_THERE, 1],
+    ['an unreadable answer', () => new Response('<html>', { status: 200 }), STILL_THERE, 1],
+    ['an empty answer', () => new Response(null, { status: 204 }), STILL_THERE, 1],
+    ['an answer without the second adult', () => json({ name: null, birth_date: null, age: null }), STILL_THERE, 1],
+    ['an answer that still has them', () => json(both), STILL_THERE, 1],
+    ['no connection', () => { throw new TypeError('Failed to fetch') }, STILL_THERE, 1],
+  ])('F5 N4: %s', async (_, answer, message, loads) => {
     await openAsking()
     answers.remove = answer
     const yes = button(YES).element
     yes.focus()
     await press(YES)
-    expect(messages()).toEqual(only('second', shown))
+    expect(messages()).toEqual(only('second', message))
     // The message is inside the question, which stays open.
-    expect(question().get('[role="alert"]').text()).toBe(shown)
+    expect(question().get('[role="alert"]').text()).toBe(message)
     expect(question().text()).toContain(SAM_QUESTION)
     expect(focused()).toBe(yes)
     expect(yes.isConnected).toBe(true)
     expect(typed('first')).toEqual(FOR_FIRST)
-    expect(typed('second')).toEqual(FOR_SECOND)
-    expect(saved().adults['Second adult'].Name).toBe('Sam Sample')
+    expect(shown('second')).toEqual(SAM_SHOWN)
     expect(sent('load')).toHaveLength(1 + loads)
     expect(wrapper.emitted('session-error')).toBeUndefined()
 
@@ -298,61 +334,101 @@ describe('F15: a removal that fails', () => {
     ['500', fails], ['no connection', () => { throw new TypeError('Failed to fetch') }],
     ['an answer that still has them', () => json(both)], ['404', notFound], ['409', () => json({}, 409)],
   ])('F14: %s counts as removed if the profile it loads shows that', async (_, answer) => {
-    for (const [loaded, shown] of [[alex, REMOVED], [withJordan, REMOVED_THEN_ADDED]]) {
+    for (const [loaded, message] of [[alex, REMOVED], [withJordan, REMOVED_THEN_ADDED]]) {
       await openAsking()
       answers.remove = answer
       answers.load = () => json(loaded)
       await press(YES)
-      expect(messages()).toEqual(only('second', shown))
-      expect(focused()).toBe(heading())
+      expect(messages()).toEqual(only('second', message))
+      expect(focused()).toBe(loaded === alex ? button(OPEN_ADD).element : editButton('second').element)
       expect(typed('first')).toEqual(FOR_FIRST)
-      expect(wrapper.html()).not.toContain('Sam Sample')
-      if (loaded === withJordan) expect(typed('second')).toEqual(JORDAN_TYPED)
-      else expect(button('Add a second adult')).toBeDefined()
+      if (loaded === withJordan) expect(shown('second')).toEqual(JORDAN_SHOWN)
       wrapper.unmount()
     }
     await open()
   })
 
   it.each([[fails, CANNOT_TELL], [notFound, NOT_REMOVED]])(
-    'says when the profile could not be loaded either', async (answer, shown) => {
+    'says when the profile could not be loaded either', async (answer, message) => {
       await openAsking()
       answers.remove = answer
       answers.load = fails
       await press(YES)
-      expect(messages()).toEqual(only('second', shown))
+      expect(messages()).toEqual(only('second', message))
       expect(wrapper.text()).toContain(COULD_NOT_LOAD)
-      expect(savedCard()).toBeUndefined()
-      expect(button('Add a second adult')).toBeUndefined()
+      expect(completeness()).toBeUndefined()
+      // The question stays, but not their details, because nobody knows what's saved.
       expect(question().text()).toContain(SAM_QUESTION)
-      expect(typed('second')).toEqual(FOR_SECOND)
+      expect(shown('second')).toBeUndefined()
+      expect(buttons()).toEqual(['Try again', SAVE_ALEX, 'Cancel changes for Alex Example', YES, KEEP])
 
       // They're still there, so nothing else changes.
       answers.load = () => json(both)
       await press('Try again')
-      expect(messages()).toEqual(only('second', shown))
+      expect(messages()).toEqual(only('second', message))
       expect(question()).toBeDefined()
-      expect(typed('second')).toEqual(FOR_SECOND)
+      expect(shown('second')).toEqual(SAM_SHOWN)
     },
   )
 
-  it.each([['nobody', alex, ''], ['Jordan', withJordan, ALREADY]])(
-    'F16: if only a later Try again shows they have gone, with %s there, it does not say they were removed by you', async (_, loaded, line) => {
+  it('F16: the question does not say there is no name while what is saved is not known', async () => {
+    const noName = { ...alex, second_adult: { ...sam, name: null } }
+    await openAsking(noName)
+    expect(question().text()).toContain(NO_NAME_QUESTION)
+    // Saving the first adult loses the profile too, while the question about the second is open.
+    for (const [kind, act] of [['remove', () => press('Yes, remove the other adult')], ['first', () => submit('first')]]) {
+      await type('first', { Day: '4', Month: '06', Year: '1985' })
+      answers[kind] = fails
+      answers.load = fails
+      await act()
+      expect(wrapper.get('#removal-question').text()).toBe('Remove the other adult?')
+      expect(title('second')).toBe('Other adult')
+      expect(wrapper.text()).not.toMatch(/no name|no saved name/i)
+      answers.load = () => json(noName)
+      await press('Try again')
+      expect(wrapper.get('#removal-question').text()).toBe(NO_NAME_QUESTION)
+      expect(title('second')).toBe('No name yet Other adult')
+    }
+  })
+
+  it('canceling the question with nothing loaded hides their card until the profile loads', async () => {
+    await openAsking()
+    answers.remove = fails
+    answers.load = fails
+    await press(YES)
+    await press(KEEP)
+    expect(part('second').findAll('h3, button')).toEqual([])
+    expect(focused()).toBe(wrapper.get('h2').element)
+    answers.load = () => json(both)
+    await press('Try again')
+    expect(shown('second')).toEqual(SAM_SHOWN)
+  })
+
+  it.each([
+    ['nobody', alex, SOMEONE_REMOVED], ['Jordan', withJordan, `${SOMEONE_REMOVED} ${ADDED_SINCE}`],
+  ])('F16: if only a later Try again shows they have gone, with %s there, it does not say you removed them', async (_, loaded, message) => {
+    for (const cancel of [false, true]) {
       await openAsking()
       answers.remove = fails
       answers.load = fails
       await press(YES)
+      if (cancel) await press(KEEP)
       answers.load = () => json(loaded)
       await press('Try again')
-      expect(messages()).toEqual({ ...only('second', HAS_GONE), line })
+      expect(messages()).toEqual(only('second', message))
+      expect(question()).toBeUndefined()
       expect(focused()).toBe(wrapper.get('h2').element)
       expect(typed('first')).toEqual(FOR_FIRST)
-      await expectAddForm()
-    },
-  )
+      if (loaded === withJordan) expect(shown('second')).toEqual(JORDAN_SHOWN)
+      else expect(button(OPEN_ADD)).toBeDefined()
+      wrapper.unmount()
+    }
+    await open()
+  })
 
   it('a new action clears a removal\'s messages, and it clears the others', async () => {
-    await openAsking()
+    await open(both)
+    await press(ASK)
     answers.remove = () => json({}, 400)
     await press(YES)
     const alert = alertIn('second')
@@ -361,22 +437,23 @@ describe('F15: a removal that fails', () => {
     expect(alertIn('second').textContent.trim()).toBe(NOT_REMOVED)
     expect(alertIn('second')).not.toBe(alert)
     // Something in the other part leaves it.
+    await edit('first')
     await submit('first')
     expect(messages()).toEqual({ first: [FIRST_SAVED], second: [NOT_REMOVED], line: '' })
     // Its own part clears it, and every success.
     await press(KEEP)
     expect(messages()).toEqual(QUIET)
+    await edit('first')
     answers.first = () => json({}, 400)
     await submit('first')
+    const firstError = messages().first
+    await edit('second')
     answers.change = () => json({}, 400)
     await submit('second')
-    const firstError = messages().first
     expect(messages()).toEqual({ first: firstError, second: [NOT_SAVED], line: '' })
+    await press('Cancel changes for Sam Sample')
     await press(ASK)
     expect(messages()).toEqual({ first: firstError, second: [], line: '' })
-    await press(YES)
-    await submit('second')
-    expect(messages()).toEqual({ first: firstError, second: [NOT_SAVED], line: '' })
     answers.remove = () => json(alex)
     await press(YES)
     expect(messages()).toEqual({ first: firstError, second: [REMOVED], line: '' })
@@ -391,8 +468,7 @@ describe('F15: a removal that fails', () => {
       expect(wrapper.emitted('session-error')).toHaveLength(1)
       expect(messages()).toEqual(QUIET)
       const calls = fetch.mock.calls.length
-      for (const label of [YES, KEEP, 'Save first adult']) await press(label)
-      await submit('second')
+      for (const label of [YES, KEEP, SAVE_ALEX]) await press(label)
       expect(fetch.mock.calls).toHaveLength(calls)
       expect(question()).toBeDefined()
       expect(messages()).toEqual(QUIET)
@@ -434,43 +510,43 @@ describe('F15: a removal that fails', () => {
     await press(YES)
     for (const running of [removal, loading]) {
       expect(status('second')).toBe(REMOVING)
-      const buttons = wrapper.findAll('button')
-      expect(buttons.map((item) => item.text())).toEqual(['Save first adult', 'Save second adult', YES, KEEP])
-      for (const item of buttons) {
+      expect(buttons()).toEqual([SAVE_ALEX, 'Cancel changes for Alex Example', YES, KEEP])
+      for (const item of wrapper.findAll('button')) {
         expect(item.attributes('aria-disabled')).toBe('true')
         expect(item.classes()).toContain('aria-disabled:opacity-50')
         expect(item.attributes()).not.toHaveProperty('disabled')
       }
       const calls = fetch.mock.calls.length
-      for (const item of buttons) await item.trigger('click')
+      for (const item of wrapper.findAll('button')) await item.trigger('click')
       await submit('first')
-      await submit('second')
       expect(fetch.mock.calls).toHaveLength(calls)
       expect(messages()).toEqual({ first: [STILL_WORKING], second: [REMOVING], line: '' })
       expect(focused()).toBe(yes)
       running.resolve(json(both, running === removal ? 500 : 200))
       await flushPromises()
     }
-    expect(messages()).toEqual(only('second', CHECK_FIRST))
+    expect(messages()).toEqual(only('second', STILL_THERE))
     for (const item of wrapper.findAll('button')) expect(item.attributes()).not.toHaveProperty('aria-disabled')
   })
 
-  it('the Remove button does nothing while something else runs', async () => {
-    await openTyped()
-    for (const [kind, adult, shown] of [['first', 'first', STILL_WORKING], ['change', 'second', 'Saving the second adult…']]) {
-      const answer = later()
-      answers[kind] = () => answer.promise
-      await submit(adult)
-      expect(button(ASK).attributes('aria-disabled')).toBe('true')
-      expect(button(ASK).classes()).toContain('aria-disabled:opacity-50')
-      expect(button(ASK).attributes()).not.toHaveProperty('disabled')
-      await press(ASK)
+  it('nothing in view mode opens while something else runs', async () => {
+    await openForms(both, ['first'])
+    const answer = later()
+    answers.first = () => answer.promise
+    await submit('first')
+    for (const label of [ASK, 'Edit details for Sam Sample']) {
+      expect(button(label).attributes('aria-disabled')).toBe('true')
+      expect(button(label).classes()).toContain('aria-disabled:opacity-50')
+      expect(button(label).attributes()).not.toHaveProperty('disabled')
+      await press(label)
+      expect(shown('second')).toEqual(SAM_SHOWN)
       expect(question()).toBeUndefined()
-      expect(status('second')).toBe(shown)
-      answer.resolve(json(both))
-      await flushPromises()
-      expect(question()).toBeUndefined()
+      expect(status('second')).toBe(STILL_WORKING)
     }
+    answer.resolve(json(both))
+    await flushPromises()
+    expect(shown('second')).toEqual(SAM_SHOWN)
+    expect(question()).toBeUndefined()
   })
 
   it('stops waiting after 20 seconds for each answer, and ignores late ones', async () => {
@@ -490,7 +566,6 @@ describe('F15: a removal that fails', () => {
     for (const item of wrapper.findAll('button')) expect(item.attributes()).not.toHaveProperty('aria-disabled')
     expect(messages()).toEqual(only('second', CANNOT_TELL))
     expect(typed('first')).toEqual(FOR_FIRST)
-    expect(typed('second')).toEqual(FOR_SECOND)
 
     const before = wrapper.html()
     const calls = fetch.mock.calls.length
@@ -501,7 +576,7 @@ describe('F15: a removal that fails', () => {
     expect(fetch.mock.calls).toHaveLength(calls)
     expect(vi.getTimerCount()).toBe(0)
     await press(KEEP)
-    expect(button(ASK)).toBeDefined()
+    expect(question()).toBeUndefined()
   })
 })
 
@@ -516,10 +591,10 @@ describe('F16: saving the second adult finds that someone removed them', () => {
     ['an answer without them', () => json(alex), undefined, ''],
     ['an answer with Jordan', () => json(withJordan), undefined, ALREADY],
   ])('F5 F15 N4: with %s', async (_, answer, load, line) => {
-    await openAsking()
+    await openTyped()
     answers.change = answer
     if (load) answers.load = load
-    button('Save second adult').element.focus()
+    button(SAVE_SAM).element.focus()
     await submit('second')
     expect(messages()).toEqual({ ...only('second', HAS_GONE), line })
     expect(sent('load')).toHaveLength(load ? 2 : 1)
@@ -540,13 +615,12 @@ describe('F16: saving the second adult finds that someone removed them', () => {
     await openTyped()
     answers.change = answer
     answers.load = load
-    const save = button('Save second adult').element
+    const save = button(SAVE_SAM).element
     save.focus()
     await submit('second')
     expect(messages()).toEqual(only('second', NOT_SAVED))
     expect(typed('second')).toEqual(FOR_SECOND)
     expect(focused()).toBe(save)
-    await press('Save second adult')
     await submit('second')
     expect(sent().at(-1)).toMatchObject({ kind: 'change', id: sam.id })
   })
@@ -557,18 +631,19 @@ describe('F16: saving the second adult finds that someone removed them', () => {
     answers.first = notFound
     answers.load = fails
     await submit('first')
-    expect(messages()).toEqual(only('first', "The first adult's details weren't saved this time."))
-    expect(button('Save second adult')).toBeDefined()
+    expect(messages()).toEqual(only('first', "The owner's details weren't saved this time."))
+    expect(button(SAVE_SAM)).toBeDefined()
   })
 
   it.each([['nobody', null, ''], ['Jordan', jordan, ALREADY]])(
     'F15: an add whose answer no longer has them, with %s there, says they were removed', async (_, second, line) => {
       await open(alex)
-      await press('Add a second adult')
+      await press(OPEN_ADD)
       await type('second', FOR_SECOND)
       answers.add = () => json({ ...alex, second_adult: second })
+      field('second', 'Name').element.focus()
       await submit('second')
-      expect(messages()).toEqual({ ...only('second', HAS_GONE), line })
+      expect(messages()).toEqual({ ...only('second', ADDED_HAS_GONE), line })
       expect(sent('load')).toHaveLength(1)
       expect(focused()).toBe(alertIn('second'))
       const [{ body: { id } }] = sent('add')
@@ -579,18 +654,19 @@ describe('F16: saving the second adult finds that someone removed them', () => {
 
   it('F15: after a 409 for an add, nobody there means it does not say there is already one', async () => {
     await open(alex)
-    await press('Add a second adult')
+    await press(OPEN_ADD)
     await type('second', FOR_SECOND)
     answers.add = () => json({ detail: 'second_adult_exists' }, 409)
     await submit('second')
-    expect(messages()).toEqual(only('second', NOT_SAVED))
+    expect(messages()).toEqual(only('second', "The adult you're adding wasn't saved this time."))
     expect(typed('second')).toEqual(FOR_SECOND)
-    expect(button('Add second adult')).toBeDefined()
+    expect(button(CANCEL_ADD)).toBeDefined()
   })
 
   it('canceling the add form shows whoever is there now, even the same adult added back', async () => {
-    for (const [there, shown] of [[jordan, 'Jordan Sample'], [sam, 'Sam Sample']]) {
+    for (const [there, details] of [[jordan, JORDAN_SHOWN], [sam, SAM_SHOWN]]) {
       await openTyped()
+      await type('first', { Day: '4', Month: '06', Year: '1985' })
       answers.change = notFound
       answers.load = () => json(alex)
       await submit('second')
@@ -598,8 +674,8 @@ describe('F16: saving the second adult finds that someone removed them', () => {
       await submit('first')
       expect(messages()).toEqual({ first: [FIRST_SAVED], second: [HAS_GONE], line: ALREADY })
       expect(typed('second')).toEqual(FOR_SECOND)
-      await press('Cancel adding second adult')
-      expect(typed('second').Name).toBe(shown)
+      await press(CANCEL_ADD)
+      expect(shown('second')).toEqual(details)
       expect(messages()).toEqual(QUIET)
       wrapper.unmount()
     }
@@ -610,20 +686,37 @@ describe('F16: saving the second adult finds that someone removed them', () => {
     await openTyped()
     answers.change = notFound
     answers.load = () => json(alex)
+    field('second', 'Name').element.focus()
     await submit('second')
     expect(focused()).toBe(alertIn('second'))
+    const answer = later()
+    answers.add = () => answer.promise
     await submit('second')
-    expect(status('second')).toBe('The second adult was added.')
-    expect(focused()).toBe(heading())
+    expect(focused()).toBe(part('second').get('h3').element)
+    answer.resolve(json(both))
+    await flushPromises()
+    expect(messages().second).toHaveLength(1)
+  })
+
+  it('N4: the message does not take the focus from the first adult\'s fields', async () => {
+    await openTyped()
+    const answer = later()
+    answers.change = () => answer.promise
+    await submit('second')
+    field('first', 'Year').element.focus()
+    answer.resolve(json(alex))
+    await flushPromises()
+    expect(messages()).toEqual(only('second', HAS_GONE))
+    expect(focused()).toBe(field('first', 'Year').element)
   })
 })
 
 describe('F16: saving the first adult finds that someone removed the second', () => {
+  const UNKNOWN = "Something went wrong, and we can't tell if the owner's details were saved. Compare them with what's saved now before you try again."
   const finds = [
-    ['nobody there', () => json(alex), undefined, FIRST_SAVED, ''],
-    ['Jordan there', () => json(withJordan), undefined, FIRST_SAVED, ALREADY],
-    ['nobody there after an unknown result', fails, () => json(alex),
-      "Something went wrong, and we can't tell if the first adult's details were saved. Check What's saved before you try again.", ''],
+    ['nobody there', () => json(alex), undefined, FIRST_SAVED, false],
+    ['Jordan there', () => json(withJordan), undefined, FIRST_SAVED, true],
+    ['nobody there after an unknown result', fails, () => json(alex), UNKNOWN, false],
   ]
 
   async function saveFirst(answer, load, during) {
@@ -641,33 +734,81 @@ describe('F16: saving the first adult finds that someone removed the second', ()
     return element
   }
 
-  it.each(finds)('F5: with %s, keeps all the text and says so', async (_, answer, load, shown, line) => {
-    await openAsking()
-    const element = await saveFirst(answer, load, () => button('Save first adult').element)
-    expect(messages()).toEqual({ first: [shown], second: [HAS_GONE], line })
-    expect(typed('first')).toEqual({ ...FOR_FIRST, Day: '4', Month: '06', Year: '1985' })
-    expect(focused()).toBe(element)
-    await expectAddForm()
-  })
-
-  it.each(finds)('N4: with %s, the focus stays unless its place has gone', async (_, answer, load) => {
-    const places = [
-      ['a field', false, () => field('second', 'Year').element, true],
-      ['the save button', false, () => button('Save second adult').element, true],
-      ['the Remove button', false, () => button(ASK).element, false],
-      ['the question', true, () => question().element, false],
-      ['Yes', true, () => button(YES).element, false],
-      ['Cancel', true, () => button(KEEP).element, false],
-    ]
-    for (const [name, asking, place, stays] of places) {
-      if (asking) await openAsking()
-      else await openTyped()
-      const element = await saveFirst(answer, load, place)
-      expect(focused(), name).toBe(stays ? element : alertIn('second'))
-      expect(element.isConnected, name).toBe(stays)
+  it.each(finds)('F5: with %s, keeps an open form\'s text and focus, and says so', async (_, answer, load, message, someone) => {
+    for (const place of ['Name', 'Year']) {
+      await openTyped()
+      const element = await saveFirst(answer, load, () => field('second', place).element)
+      expect(messages()).toEqual({ first: [message], second: [HAS_GONE], line: someone ? ALREADY : '' })
+      expect(focused()).toBe(element)
+      expect(element.isConnected).toBe(true)
+      await expectAddForm()
       wrapper.unmount()
     }
     await open()
+  })
+
+  it.each(finds)('F15 N4: with %s and no form open, says so and never leaves the focus nowhere', async (_, answer, load, message, someone) => {
+    const places = [
+      ['the Remove button', false, () => button(ASK).element],
+      ['the Edit button', false, () => editButton('second').element],
+      ['the question', true, () => question().element],
+      ['Yes', true, () => button(YES).element],
+      ['Cancel', true, () => button(KEEP).element],
+    ]
+    for (const [name, asking, place] of places) {
+      if (asking) await openAsking()
+      else await openForms(both, ['first'])
+      if (asking) {
+        // An old error about the removal goes with the question.
+        answers.remove = () => json({}, 400)
+        await press(YES)
+      }
+      const element = await saveFirst(answer, load, place)
+      // Both messages show: a result for the first adult, and that the second has gone.
+      const notice = someone ? `${SOMEONE_REMOVED} ${ADDED_SINCE}` : SOMEONE_REMOVED
+      expect(messages(), name).toEqual({ first: [message], second: [notice], line: '' })
+      expect(question(), name).toBeUndefined()
+      const next = someone ? editButton('second') : button(OPEN_ADD)
+      expect(focused(), name).toBe(element.isConnected ? element : next.element)
+      if (someone) expect(shown('second'), name).toEqual(JORDAN_SHOWN)
+      wrapper.unmount()
+    }
+    await open()
+  })
+
+  it('F15: the next action clears that message', async () => {
+    await openForms(both, ['first'])
+    await saveFirst(() => json(alex), undefined, () => button(SAVE_ALEX).element)
+    expect(messages().second).toEqual([SOMEONE_REMOVED])
+    await press(OPEN_ADD)
+    expect(messages()).toEqual(QUIET)
+  })
+
+  it('F16: someone whose save had an unknown result has gone, so it no longer says to compare', async () => {
+    for (const [find, first] of [[() => submit('first'), FIRST_SAVED], [() => press('Try again')]]) {
+      await openForms(both)
+      answers.change = fails
+      if (!first) answers.load = fails
+      await submit('second')
+      expect(messages().second[0]).toContain("we can't tell")
+      answers.first = () => json(alex)
+      answers.load = () => json(alex)
+      await find()
+      expect(messages()).toEqual({ first: first ? [first] : [], second: [HAS_GONE], line: '' })
+      expect(title('second')).toBe('Add another adult')
+      wrapper.unmount()
+    }
+    await open()
+  })
+
+  it.each([
+    ['no name', { ...sam, name: null }, 'The other adult'],
+    ['the same name', { ...sam, name: alex.name }, 'The other adult, Alex Example,'],
+  ])('F10: with %s, says which adult has gone', async (_, second, subject) => {
+    await openForms({ ...alex, second_adult: second }, ['first'])
+    answers.first = () => json(alex)
+    await submit('first')
+    expect(messages().second).toEqual([`${subject} has been removed from this profile.`])
   })
 })
 
@@ -680,7 +821,7 @@ it('N4: brings each message on screen, unless the focus moves to the other part'
   await openAsking()
   answers.remove = fails
   await press(YES)
-  expect(scrolled.splice(0)).toEqual([CHECK_FIRST])
+  expect(scrolled.splice(0)).toEqual([STILL_THERE])
   answers.remove = () => json(both)
   answers.load = () => json(alex)
   await press(YES)
@@ -693,10 +834,11 @@ it('N4: brings each message on screen, unless the focus moves to the other part'
   expect(scrolled.splice(0)).toEqual([HAS_GONE])
   wrapper.unmount()
 
-  for (const [focusOnQuestion, last] of [[false, FIRST_SAVED], [true, HAS_GONE]]) {
+  for (const [focusOnQuestion, last] of [[false, FIRST_SAVED], [true, SOMEONE_REMOVED]]) {
     await openAsking()
-    answers.first = () => json(alex)
-    button(focusOnQuestion ? YES : 'Save first adult').element.focus()
+    await type('first', { Day: '4', Month: '06', Year: '1985' })
+    answers.first = () => json({ ...alex, name: 'Alex Example' })
+    button(focusOnQuestion ? YES : SAVE_ALEX).element.focus()
     await submit('first')
     expect(scrolled.splice(0).at(-1)).toBe(last)
     wrapper.unmount()
