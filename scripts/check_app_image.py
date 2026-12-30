@@ -330,13 +330,13 @@ def expected_licenses(lock: Mapping[str, Any]) -> set[str]:
     }
 
 
-def check_licenses(found: Mapping[str, str], root: Path = ROOT) -> None:
+def check_licenses(found: Mapping[str, str]) -> None:
     """Compare the licenses in the image with the repository's own files and package list."""
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
-        wanted = (root / name).read_text(encoding="utf-8")
+        wanted = (ROOT / name).read_text(encoding="utf-8")
         expect(wanted.strip(), f"The repository's {name} is empty.")
         expect(found.get(name) == wanted, f"The image doesn't have the same {name}.")
-    lock = json.loads((root / "src/web/package-lock.json").read_text(encoding="utf-8"))
+    lock = json.loads((ROOT / "src/web/package-lock.json").read_text(encoding="utf-8"))
     packages = expected_licenses(lock)
     expect(
         any(name.startswith("tailwindcss@") for name in packages),

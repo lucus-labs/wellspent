@@ -126,7 +126,7 @@ published. GitHub allows it for 30 days.
 | The upload didn't finish, or pulling it without signing in failed | Re-run the failed job. |
 | The checked image is missing or has changed | Re-run all the jobs. |
 | This version is already published from another commit | Publish a release with a new version. |
-| A rule about the tag, its commit, the prerelease box or the Compose file | Nothing was built. Fix what the message names, then publish a new release. |
+| A rule about the tag, its commit, the prerelease box or the Compose file | This attempt published nothing, and running it again won't help. Fix what the message names. Then delete the refused release and its tag, and publish it again from `main`. If an earlier attempt may have published that version, use a new one instead. |
 
 ## Python tests
 
