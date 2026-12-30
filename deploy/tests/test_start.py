@@ -139,6 +139,17 @@ def test_the_container_stops_with_an_error_when_a_program_does(
     assert container.events[-1] == f"{other} stopped"
 
 
+def test_a_failed_update_starts_nothing(container: Container) -> None:
+    container.has("update-code", text="1")
+    process = container.start()
+    assert process.wait(20) == 1
+    assert process.stderr is not None
+    assert "The database wasn't updated, so Wellspent didn't start." in (
+        process.stderr.read()
+    )
+    assert container.events == ["update_database.py"]
+
+
 def test_a_stop_during_the_update_ends_it_and_starts_nothing(
     container: Container,
 ) -> None:
