@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -25,6 +26,7 @@ DOCKER = """#!/bin/sh
 here=$(dirname "$0")
 echo "$*" >> "$here/calls"
 case "$*" in
+  *"/app/licenses"*) cat "$here/licenses" ;;
   "network inspect"*) echo 172.30.1.0/24 ;;
   "network ls --quiet") echo some-network ;;
   *" ls "*)
@@ -47,9 +49,9 @@ case "$*" in
     for name in container-app network-data volume-data; do
       echo "$name $label" >> "$here/things"
     done
-    while [ "$1" != --file ] || [ "${2%override.json}" = "$2" ]; do shift; done
-    cat "$(dirname "$2")/postgres_password" > "$here/password"
-    dirname "$2" > "$here/folder"
+    cat secrets/postgres-password > "$here/password"
+    cp .env override.json "$here"
+    dirname "$PWD" > "$here/folder"
     touch "$here/started"
     [ ! -e "$here/wait" ] || exec sleep 30
     echo "it broke" >&2
@@ -67,11 +69,23 @@ OTHERS = [
 ]
 
 
+def all_licenses() -> dict[str, str]:
+    """What a complete image has."""
+    lock = json.loads((ROOT / "src/web/package-lock.json").read_text(encoding="utf-8"))
+    own = {
+        name: (ROOT / name).read_text(encoding="utf-8")
+        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md")
+    }
+    packages = check.expected_licenses(lock)
+    return own | {f"web/{name}.txt": f"{name}\n\nMade up\n" for name in packages}
+
+
 class Docker:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         (folder / "docker").write_text(DOCKER, encoding="utf-8")
         (folder / "docker").chmod(0o755)
+        (folder / "licenses").write_text(json.dumps(all_licenses()), encoding="utf-8")
         (folder / "things").write_text("\n".join(OTHERS) + "\n", encoding="utf-8")
 
     def read(self, name: str) -> str:
@@ -143,6 +157,84 @@ def test_every_command_names_its_own_project(docker: Docker) -> None:
     assert len(names) == 1
     assert names.pop().startswith("wellspent-check-")
     assert not any("prune" in call for call in calls)
+
+
+def test_it_uses_the_published_files_and_never_downloads_a_release(
+    docker: Docker,
+) -> None:
+    docker.start().communicate(timeout=60)
+    settings = dict(line.split("=", 1) for line in docker.read(".env").splitlines())
+    assert settings["COMPOSE_FILE"].split(":") == [
+        "compose.yaml",
+        "docker-compose.local-https.yml",
+        "docker-compose.secrets.yml",
+        "my-proxy.yml",
+        "old-version.yml",
+        "override.json",
+    ]
+    assert check.FILES["docker-compose.release.yml"] == "compose.yaml"
+    assert "--file" not in docker.read("calls")
+    app = json.loads(docker.read("override.json"))["services"]["app"]
+    assert (app["image"], app["pull_policy"]) == ("made-up-image", "never")
+
+
+def test_a_missing_or_empty_license_is_an_error() -> None:
+    """N7."""
+    whole = all_licenses()
+    check.check_licenses(whole)
+    names = {name.rpartition("@")[0] for name in whole}
+    assert {"web/vue", "web/@vue/shared", "web/tailwindcss"} <= names
+    # Only for development, so it isn't in the app.
+    assert "web/vitest" not in names
+
+    for name in whole:
+        package = name.removeprefix("web/").removesuffix(".txt")
+        for text in (None, "", f"{package}\n", f"{package}\n\n \n"):
+            changed = {**whole, name: text or ""}
+            if text is None:
+                del changed[name]
+            with pytest.raises(check.CheckFailed, match="LICENSE|NOTICES|no license"):
+                check.check_licenses(changed)
+
+
+def test_the_build_stops_when_a_package_has_no_license(tmp_path: Path) -> None:
+    """N7. It names the package instead of leaving it out."""
+    packages = {
+        "": {"version": "0.1.0"},
+        "node_modules/tailwindcss": {"version": "1.0.0", "dev": True},
+        "node_modules/@made/up": {"version": "2.0.0"},
+        "node_modules/@made/up/node_modules/inner": {"version": "3.0.0"},
+        "node_modules/only-for-tests": {"version": "4.0.0", "dev": True},
+    }
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(json.dumps({"packages": packages}), encoding="utf-8")
+    for path in packages:
+        (tmp_path / path).mkdir(parents=True, exist_ok=True)
+        if path and "tests" not in path:
+            (tmp_path / path / "LICENSE").write_text("Made up", encoding="utf-8")
+
+    def collect(name: str) -> tuple[int, str]:
+        script = ROOT / "scripts" / "collect_web_licenses.mjs"
+        result = subprocess.run(
+            ["node", str(script), str(tmp_path), str(tmp_path / name)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return result.returncode, result.stderr
+
+    assert collect("all") == (0, "")
+    found = {
+        str(path.relative_to(tmp_path / "all")) for path in tmp_path.rglob("*.txt")
+    }
+    assert found == {"tailwindcss@1.0.0.txt", "@made/up@2.0.0.txt", "inner@3.0.0.txt"}
+
+    file = tmp_path / "node_modules" / "@made" / "up" / "LICENSE"
+    file.write_text(" \n", encoding="utf-8")
+    code, errors = collect("empty")
+    assert code == 1 and "@made/up@2.0.0: it has no license text" in errors
+    file.rename(file.with_name("NOTICE"))
+    assert collect("notice")[0] == 1
 
 
 def test_no_image_is_an_error() -> None:
