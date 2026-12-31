@@ -38,6 +38,8 @@ send it to the owner. Other work needs no design, unless the owner asks for one.
   the same journey step, and say why on the card; three always split. A feature has as many stories as it needs. The first is
   a walking skeleton. Stories refer to the feature's criteria by number; their own examples
   are their contract.
+- The first story that needs a piece to meet its examples owns it. Don't give a piece to a
+  later story when an earlier one can't pass without it.
 - A story is ready only when it has its journey step, outcome, examples, what's left out,
   sources and reference examples, a check command, when to stop and its size card. Use the
   definition in the skill.
