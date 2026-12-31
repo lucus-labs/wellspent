@@ -216,7 +216,9 @@ def own_feature_folders(
         folder.strip("/")
         for folder in folders
         for root in FEATURE_ROOTS
-        if folder.startswith(root) and folder.strip("/") != root.strip("/")
+        if folder.startswith(root)
+        and (name := folder[len(root) :].strip("/").split("/")[0])
+        and "." not in name
     )
 
 

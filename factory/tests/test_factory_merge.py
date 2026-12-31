@@ -1183,8 +1183,15 @@ def test_only_a_locked_story_folders_inside_features_are_its_own(github: Fake) -
     github.issues[14]["body"] = (
         "### Folders\n\nsrc/api/app/features/spending\n"
         "src/web/src/features/spending/\nsrc/web/src/components\n"
-        "src/api/app/features\n"
+        "src/api/app/features\nsrc/web/src/features/index.js\n"
+        "src/api/app/features/__init__.py\n"
     )
     assert merge.own_feature_folders(github, POLICY, github.pull) == OWN
     github.issues[14]["locked"] = False
     assert merge.own_feature_folders(github, POLICY, github.pull) == ()
+
+
+def test_a_lookalike_folder_does_not_own_another_feature() -> None:
+    path = "src/web/src/features/spendingx/a.js"
+    old, new = {path: "a = 1\n"}, {path: "money = 2\n"}
+    assert file_reasons(old, new, own=OWN)
