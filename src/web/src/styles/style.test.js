@@ -27,12 +27,17 @@ function contrast(first, second) {
   return (values[0] + 0.05) / (values[1] + 0.05)
 }
 
-function blend(hex, neutral, opacity) {
-  const lightness = Number(neutral.match(/^oklch\(([\d.]+) 0 0\)$/)[1])
+function channels(color) {
+  if (color.startsWith('#')) return color.slice(1).match(/../g).map((part) => parseInt(part, 16))
+  const lightness = Number(color.match(/^oklch\(([\d.]+) 0 0\)$/)[1])
   const linear = lightness ** 3
   const channel = Math.round(255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055))
-  return `#${hex.slice(1).match(/../g).map((part) =>
-    Math.round(parseInt(part, 16) * opacity + channel * (1 - opacity)).toString(16).padStart(2, '0'),
+  return [channel, channel, channel]
+}
+
+function blend(hex, surface, opacity) {
+  return `#${channels(hex).map((channel, index) =>
+    Math.round(channel * opacity + channels(surface)[index] * (1 - opacity)).toString(16).padStart(2, '0'),
   ).join('')}`
 }
 
@@ -41,6 +46,15 @@ describe('light theme form borders', () => {
     expect(token('card')).toBe('oklch(1 0 0)')
     expect(contrast(token('input'), token('background'))).toBeGreaterThanOrEqual(3)
     expect(contrast(token('input'), '#ffffff')).toBeGreaterThanOrEqual(3)
+  })
+
+  it('keeps semantic status colors readable on light and dark surfaces', () => {
+    for (const name of ['success', 'warning', 'info']) {
+      expect(contrast(token(name), token('background'))).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(token(name, dark), token('card', dark))).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(contrast(token('brand-green'), token('background'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(token('brand-green', dark), token('background', dark))).toBeGreaterThanOrEqual(4.5)
   })
 
   describe('device dark theme', () => {

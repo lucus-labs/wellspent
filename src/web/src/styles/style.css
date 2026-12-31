@@ -6,6 +6,14 @@
 @theme inline {
     --font-sans: ui-sans-serif, system-ui, sans-serif;
     --font-heading: var(--font-sans);
+    --color-brand-ink: var(--brand-ink);
+    --color-brand-paper: var(--brand-paper);
+    --color-brand-green: var(--brand-green);
+    --color-brand-gold: var(--brand-gold);
+    --color-brand-muted: var(--brand-muted);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-info: var(--info);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -47,30 +55,39 @@
 }
 
 :root {
-    --background: #f3f6f4;
-    --foreground: #172b35;
+    color-scheme: light;
+    --brand-ink: #12323d;
+    --brand-paper: #f4f6f1;
+    --brand-green: #245d58;
+    --brand-gold: #d4ad4a;
+    --brand-muted: #bdd2ca;
+    --background: #f1f5f1;
+    --foreground: #17323a;
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
+    --card-foreground: #17323a;
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: #136c64;
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
+    --popover-foreground: #17323a;
+    --primary: #12323d;
+    --primary-foreground: #f4f6f1;
+    --secondary: #e5efe9;
+    --secondary-foreground: #17323a;
+    --muted: #edf2ee;
     --muted-foreground: #52666d;
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
+    --accent: #e5efe9;
+    --accent-foreground: #17323a;
+    --destructive: #b42318;
+    --success: #245d47;
+    --warning: #725400;
+    --info: #245d58;
     --border: #d7e1dc;
     --input: #718a80;
-    --ring: #228d81;
+    --ring: #245d58;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
+    --radius: 0.375rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
@@ -84,24 +101,28 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: #69d6bc;
+    --brand-green: #9fdbd8;
+    --background: #102329;
+    --foreground: #edf3ef;
+    --card: #17323a;
+    --card-foreground: #edf3ef;
+    --popover: #17323a;
+    --popover-foreground: #edf3ef;
+    --primary: #71cbb8;
     --primary-foreground: #102521;
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: #a3bdb5;
-    --ring: #9ff5df;
+    --secondary: #233d42;
+    --secondary-foreground: #edf3ef;
+    --muted: #233d42;
+    --muted-foreground: #b7c9c4;
+    --accent: #2a484c;
+    --accent-foreground: #edf3ef;
+    --destructive: #ffb4a9;
+    --success: #9bd7b0;
+    --warning: #f0d98a;
+    --info: #9fdbd8;
+    --border: #345157;
+    --input: #91aaa2;
+    --ring: #9fe0d0;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -122,8 +143,22 @@
   * {
     @apply border-border outline-ring/50;
     }
+  html {
+    accent-color: var(--primary);
+  }
   body {
     @apply bg-background text-foreground;
     @apply font-sans;
     }
+  a {
+    text-underline-offset: 0.2em;
+  }
+  input,
+  textarea {
+    caret-color: var(--primary);
+  }
+  ::selection {
+    color: var(--brand-ink);
+    background: color-mix(in srgb, var(--brand-gold) 42%, transparent);
+  }
 }

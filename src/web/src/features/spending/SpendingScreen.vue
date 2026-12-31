@@ -72,16 +72,21 @@ onMounted(load)
 <template>
   <section
     ref="screen"
-    class="mt-8 flex min-w-0 max-w-2xl flex-col gap-5"
+    class="flex min-w-0 flex-col gap-5"
     aria-labelledby="spending-title"
     @keydown.enter="$event.repeat && $event.preventDefault()"
     @click.capture="ignoreSecondClick"
   >
-    <header class="flex flex-col gap-2">
-      <h2 id="spending-title" ref="heading" tabindex="-1" class="text-xl font-semibold outline-none">Spending</h2>
-      <p v-if="month" class="font-medium">{{ month }}</p>
-      <p>Everyone in your household who signs in can see and change these totals.</p>
-      <p>Leave out anything already taken off your pay, savings moves and credit card payments. Take off refunds.</p>
+    <header class="flex min-w-0 flex-col gap-4">
+      <div>
+        <h2 id="spending-title" ref="heading" tabindex="-1" class="text-xl font-semibold outline-none">Spending entries</h2>
+        <p v-if="month" class="mt-2 font-medium">{{ month }}</p>
+        <p class="mt-2 text-sm text-muted-foreground">Everyone in your household who signs in can see and change these totals.</p>
+      </div>
+      <details class="w-full border border-border bg-muted/40 px-4 py-3">
+        <summary class="cursor-pointer font-medium">What to include</summary>
+        <p class="mt-3 max-w-prose text-sm text-muted-foreground">Leave out anything already taken off your pay, savings moves and credit card payments. Take off refunds.</p>
+      </details>
     </header>
     <div v-if="page && newest" data-month-picker class="flex min-w-0 flex-wrap gap-4">
       <Field class="w-fit">
@@ -107,19 +112,25 @@ onMounted(load)
       <Button class="mt-2 justify-self-start aria-disabled:opacity-50" variant="outline" type="button" :aria-disabled="Boolean(running) || undefined" @click="tryAgain">Try again</Button>
     </Alert>
     <template v-if="page">
-      <SpendingPay :page="page" :month-name="month" />
-      <SpendingCategory
-        v-for="category in page.categories"
-        :key="category.id"
-        :category="category"
-        :month-name="month"
-        :entry="entryFor(category.id)"
-        :running="Boolean(running)"
-        @action="action(category, $event)"
-        @type="type(category, $event)"
-        @save="save(category)"
-        @remove="remove(category)"
-      />
+      <div class="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_294px]">
+        <div class="grid min-w-0 gap-4 md:grid-cols-2">
+          <SpendingCategory
+            v-for="category in page.categories"
+            :key="category.id"
+            :category="category"
+            :month-name="month"
+            :entry="entryFor(category.id)"
+            :running="Boolean(running)"
+            @action="action(category, $event)"
+            @type="type(category, $event)"
+            @save="save(category)"
+            @remove="remove(category)"
+          />
+        </div>
+        <aside class="min-w-0 border border-border bg-card p-5" aria-label="Pay context for the selected month">
+          <SpendingPay :page="page" :month-name="month" />
+        </aside>
+      </div>
     </template>
   </section>
 </template>

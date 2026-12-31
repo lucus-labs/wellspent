@@ -82,12 +82,13 @@ async function press(label) {
 }
 
 function expectProfile() {
-  expect(wrapper.get('h2').text()).toBe('Household profile')
+  expect(wrapper.get('#page-title').text()).toBe('Household profile')
+  expect(wrapper.get('#household-profile-title').text()).toBe('Household details')
   expect(menu().length).toBeGreaterThan(1)
 }
 
 function expectAccount() {
-  expect(wrapper.get('h2').text()).not.toBe('Household profile')
+  expect(wrapper.get('#page-title').text()).toBe('Your account')
   expect(wrapper.text()).toContain('Change password')
   expect(wrapper.text()).not.toContain('Loading…')
   expect(menu().map((item) => item.text())).toEqual(['Account', 'Household profile', 'Pay', 'Spending'])
@@ -179,13 +180,10 @@ it('F1: the profile opens after signing in with a password', async () => {
   expect(claims()[0].body).toBeUndefined()
 })
 
-it('second adult N6: a long username can break onto another line', async () => {
+it('second adult N6: a long username stays available in the header and wraps in the notice', async () => {
   await open()
   await signIn('alexander.montgomery@example.com')
-  expect(wrapper.get('h1').text()).toContain('alexander.montgomery@example.com')
-  expect(wrapper.get('h1').classes()).toContain('break-words')
-  // Beside the menu, the heading's part of the page can't get narrower without this.
-  expect(wrapper.get('h1').element.parentElement.classList.contains('min-w-0')).toBe(true)
+  expect(wrapper.get('header span.truncate').attributes('title')).toBe('alexander.montgomery@example.com')
   const notice = wrapper.findAll('[data-slot="alert-description"]').find((item) => item.text().startsWith('Signed in as'))
   expect(notice.classes()).toEqual(expect.arrayContaining(['min-w-0', 'break-words']))
 })

@@ -51,11 +51,16 @@ describe('what is saved', () => {
     await open(both)
     expect([shown('first'), shown('second')]).toEqual([ALEX_SHOWN, SAM_SHOWN])
     expect(wrapper.find('form, input, select').exists()).toBe(false)
-    expect(buttons()).toEqual(['Edit details for Alex Example', 'Edit details for Sam Sample', 'Remove the other adult, Sam Sample'])
+    expect(buttons()).toEqual(['Remove the other adult, Sam Sample', 'Edit details for Alex Example', 'Edit details for Sam Sample'])
     for (const adult of ADULTS) {
       expect(editButton(adult).text()).toBe('Edit')
       expect(editButton(adult).get('svg').attributes('aria-hidden')).toBe('true')
     }
+    expect(part('first').find('[data-adult-action]').exists()).toBe(false)
+    expect(part('second').find('[data-adult-action]').exists()).toBe(false)
+
+    const record = wrapper.get('[aria-label="Current household record"]')
+    expect(wrapper.get('[data-profile-actions]').element.parentElement.parentElement).toBe(record.element)
 
     const card = part('second').get('[data-slot="card"]').element
     await edit('second')
@@ -63,7 +68,7 @@ describe('what is saved', () => {
     expect(title('second')).toBe('Sam Sample')
     expect(typed('second')).toEqual(SAM_TYPED)
     expect(shown('first')).toEqual(ALEX_SHOWN)
-    expect(buttons()).toEqual(['Edit details for Alex Example', 'Save details for Sam Sample', 'Cancel changes for Sam Sample'])
+    expect(buttons()).toEqual(['Save details for Sam Sample', 'Cancel changes for Sam Sample', 'Edit details for Alex Example'])
     // Both can be open. What's typed changes neither heading nor button.
     await edit('first')
     expect(typed('first')).toEqual(ALEX_TYPED)
@@ -90,7 +95,7 @@ describe('what is saved', () => {
       await openForms(profile)
       for (const statement of [
         "Anyone with an account in your household can see and change this profile. The Owner badge doesn't change that.",
-        'Wellspent is only for households in Alberta for now.',
+        'The current profile workflow supports Alberta households with one or two adults.',
         "A complete profile isn't a retirement projection or a finished plan.",
       ]) expect(wrapper.text()).toContain(statement)
       for (const adult of profile.second_adult ? ADULTS : ['first']) {
@@ -119,10 +124,10 @@ describe('F10 N5: what each adult is called', () => {
     // The question and its buttons always say the role, and only once.
     const removing = asked.replace(', who has no saved name', '')
     expect(shownHeadings()).toEqual(headings)
-    expect(buttons()).toEqual([`Edit details for ${first}`, `Edit details for ${second}`, `Remove ${removing}`])
+    expect(buttons()).toEqual([`Remove ${removing}`, `Edit details for ${first}`, `Edit details for ${second}`])
     await press(`Remove ${removing}`)
     expect(wrapper.get('#removal-question').element.textContent).toBe(`Remove ${asked}?`)
-    expect(buttons()).toEqual([`Edit details for ${first}`, `Yes, remove ${removing}`, `Cancel, keep ${removing}`])
+    expect(buttons()).toEqual([`Yes, remove ${removing}`, `Cancel, keep ${removing}`, `Edit details for ${first}`])
     await press(`Cancel, keep ${removing}`)
 
     for (const adult of ADULTS) await edit(adult)
@@ -188,12 +193,12 @@ describe('F10 N5: what each adult is called', () => {
     await open(profile)
     expect(title('second')).toBe(name)
     apart(heading('second'))
-    expect(buttons().slice(1)).toEqual([`Edit details for ${name}`, `Remove ${who}`])
+    expect(buttons()).toEqual([`Remove ${who}`, 'Edit details for Alex Example', `Edit details for ${name}`])
     await press(`Remove ${who}`)
     const question = wrapper.get('#removal-question')
     expect(question.element.textContent).toBe(`Remove ${who}?`)
     apart(question)
-    expect(buttons().slice(1)).toEqual([`Yes, remove ${who}`, `Cancel, keep ${who}`])
+    expect(buttons()).toEqual([`Yes, remove ${who}`, `Cancel, keep ${who}`, 'Edit details for Alex Example'])
     await press(`Cancel, keep ${who}`)
 
     // The field has exactly what's saved, and that's what is sent.
@@ -229,7 +234,7 @@ describe('F10 N5: what each adult is called', () => {
   it('the Owner badge is on the adult stored first, whoever has signed in', async () => {
     for (const username of ['alex', 'sam', 'Sam Sample']) {
       await open(both, username)
-      const badges = wrapper.findAll('[data-slot="badge"]')
+      const badges = wrapper.findAll('[role="group"] [data-slot="badge"]')
       expect(badges.map((item) => item.text())).toEqual(['Owner'])
       expect(heading('first').element.contains(badges[0].element)).toBe(true)
       expect(badges[0].get('svg').attributes('aria-hidden')).toBe('true')
@@ -286,7 +291,7 @@ describe('loading', () => {
 
     answers.load = () => json(alex)
     await button('Try again').trigger('click')
-    expect(document.activeElement.textContent).toBe('Household profile')
+    expect(document.activeElement.textContent).toBe('Household details')
     await flushPromises()
     expect(wrapper.text()).not.toContain("We couldn't load")
     expect(shown('first')).toEqual(ALEX_SHOWN)

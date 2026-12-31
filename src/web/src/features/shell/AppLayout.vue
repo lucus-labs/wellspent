@@ -19,10 +19,11 @@ function skipToContent() {
 </script>
 
 <template>
-  <div class="relative mx-auto flex min-h-screen w-[calc(100%-2rem)] max-w-6xl flex-col sm:w-[calc(100%-4rem)]">
-    <Button as="a" href="#main-content" class="absolute top-4 left-0 z-50 transition-none not-focus:sr-only" @click.prevent="skipToContent">Skip to content</Button>
+  <div class="relative flex min-h-screen flex-col">
+    <Button as="a" href="#main-content" class="absolute top-2 left-4 z-50 transition-none not-focus:sr-only" @click.prevent="skipToContent">Skip to content</Button>
     <AppHeader :session="session" :busy="busy" @sign-out="emit('signOut')" />
-    <main id="main-content" ref="mainContent" tabindex="-1" class="flex flex-1 flex-col outline-none" :aria-busy="loading || busy">
+    <slot name="navigation" />
+    <main id="main-content" ref="mainContent" tabindex="-1" class="mx-auto flex w-[calc(100%-2rem)] max-w-[1192px] flex-1 flex-col outline-none sm:w-[calc(100%-4rem)]" :aria-busy="loading || busy">
       <slot />
     </main>
     <AppFooter />

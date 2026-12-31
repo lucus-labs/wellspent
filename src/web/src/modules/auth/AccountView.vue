@@ -25,11 +25,11 @@ async function submitPassword() {
 </script>
 
 <template>
-  <Alert v-if="mustChangePassword" class="mt-7" role="status">
+  <Alert v-if="mustChangePassword" role="status">
     <AlertTitle>Choose a new password to continue.</AlertTitle>
     <AlertDescription>Your administrator set a temporary password for this account.</AlertDescription>
   </Alert>
-  <div class="mt-8 grid items-start gap-5 md:grid-cols-2">
+  <div class="grid items-start gap-5 md:grid-cols-2">
     <Card v-if="config.local">
       <CardHeader>
         <CardTitle><h2 id="password-title">{{ mustChangePassword ? 'Set a new password' : 'Change password' }}</h2></CardTitle>

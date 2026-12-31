@@ -1,9 +1,9 @@
 <script setup>
-import { PencilIcon, UserRoundIcon } from '@lucide/vue'
+import { UserRoundIcon } from '@lucide/vue'
 import { computed, useTemplateRef } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ROLES, withoutControls } from './naming.js'
 import PersonDetails from './PersonDetails.vue'
 import PersonForm from './PersonForm.vue'
@@ -23,10 +23,9 @@ const props = defineProps({
   asking: Boolean,
   someoneElseAdded: Boolean,
 })
-const emit = defineEmits(['edit', 'enter', 'save', 'cancel', 'ask', 'keep', 'remove'])
+const emit = defineEmits(['enter', 'save', 'cancel', 'ask', 'keep', 'remove'])
 
 const heading = useTemplateRef('heading')
-const editButton = useTemplateRef('editButton')
 const removeButton = useTemplateRef('removeButton')
 const personForm = useTemplateRef('personForm')
 const question = useTemplateRef('question')
@@ -42,7 +41,7 @@ const dimmed = computed(() => (props.running ? 'true' : undefined))
 function focus(place) {
   if (place === 'name') personForm.value.focusName()
   else if (place === 'remove') removeButton.value.$el.focus()
-  else (question.value ?? editButton.value?.$el ?? heading.value).focus()
+  else (question.value ?? heading.value).focus()
 }
 
 function showError(options) {
@@ -54,8 +53,8 @@ defineExpose({ focus, showError })
 </script>
 
 <template>
-  <Card role="group" :aria-labelledby="titleId">
-    <CardHeader>
+  <Card role="group" :aria-labelledby="titleId" class="border-0 bg-transparent p-0">
+    <CardHeader class="rounded-none border-t border-border px-0 pt-4">
       <CardTitle class="min-w-0">
         <h3 :id="titleId" ref="heading" tabindex="-1" class="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 outline-none">
           <template v-if="adding">Add another adult</template>
@@ -68,11 +67,6 @@ defineExpose({ focus, showError })
           </template>
         </h3>
       </CardTitle>
-      <CardAction v-if="canChange" class="row-span-1">
-        <Button ref="editButton" class="aria-disabled:opacity-50" variant="outline" size="sm" type="button" :aria-label="withoutControls(`Edit details for ${who.label}`)" :aria-disabled="dimmed" @click="emit('edit')">
-          <PencilIcon data-icon="inline-start" aria-hidden="true" />Edit
-        </Button>
-      </CardAction>
     </CardHeader>
     <CardContent class="flex flex-col gap-4">
       <template v-if="form">
