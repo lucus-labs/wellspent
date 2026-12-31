@@ -58,6 +58,23 @@ or permission. This repository is public, so never ask for or write real financi
 
 ## Rules that always apply
 
+- Before designing or implementing a feature, check the owner decision in the
+  [RetireePlan research inventory](docs/research/retireeplan-research.md). For **port**, start
+  from the relevant RetireePlan backend code at commit
+  `f94b6cdb5c3f5fb9fb58862303cb62b955f699ab`, not from scratch. **Rewrite** means write
+  from scratch; **reference only** means consult without copying; **skip** means do not use
+  the candidate. If a relevant decision is blank, ask the owner. These decisions do not
+  replace feature approval.
+- When porting, translate TypeScript to Python and follow Wellspent's architecture, not
+  NestJS or Prisma. Put money formulas in `src/engine/` using `Decimal`, and tax values in
+  `src/taxdata/<year>/`. Treat upstream code and tests as unverified: check every rule and
+  constant against CRA, Alberta or other applicable official sources, recording the source
+  and date checked. Build the reference pack with independently calculated expected values;
+  matching RetireePlan's output is not proof. Adapt useful tests to pytest and add boundary
+  and missing cases. In the PR, list source files and commit, changes, verification and
+  discrepancies. On the first port, add RetireePlan's copyright and MIT license to
+  `THIRD_PARTY_NOTICES.md`, and keep listing ported paths there. Use only made-up data and
+  respect the gate's blocked file types.
 - Keep the BFF topology: Nginx and FastAPI in one `app` container; Nginx serves `/` and
   passes `/api/` unchanged; Postgres and migrations stay private. Read
   [`.github/guide/architecture.md`](.github/guide/architecture.md) before you change the
