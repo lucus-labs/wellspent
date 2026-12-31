@@ -60,9 +60,14 @@ const isPayMoney = (value) => typeof value === 'string' && /^[0-9]{1,9}\.[0-9]{2
 const STATES = ['not_entered', 'no_salary', 'out_of_range', 'estimated']
 const isPay = (pay) => /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(pay?.payday) && typeof pay.arrived === 'boolean' && isPayMoney(pay.amount)
 
+// Either an amount that is never negative, or nothing. Nothing is the only answer when pay failed.
+const readableLeft = (page) => (page.left === null
+  || (page.month_over && !page.pay_error && isPayMoney(page.left?.amount) && typeof page.left.over === 'boolean'
+    && !(page.left.over && page.left.amount === '0.00')))
+
 // Either the pay for each adult, or a sign that it couldn't be read. Never both.
 function readablePay(page) {
-  if (typeof page.month_over !== 'boolean' || typeof page.pay_error !== 'boolean') return false
+  if (typeof page.month_over !== 'boolean' || typeof page.pay_error !== 'boolean' || !readableLeft(page)) return false
   if (page.pay_error) return page.adults === null && page.arrived_total === null
   return isPayMoney(page.arrived_total) && Array.isArray(page.adults) && page.adults.length >= 1 && page.adults.length <= 2
     && page.adults.every((adult, at) => adult?.role === (at ? 'other_adult' : 'owner')
