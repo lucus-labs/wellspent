@@ -119,30 +119,37 @@ test('@release spending validation, recovery and deletion', async ({ member }) =
   await expect(card.getByText('Nothing entered', { exact: true })).toBeVisible()
 })
 
-test('@release spending result and unavailable states', async ({ member }) => {
+test('@release spending result for a completed month', async ({ member }) => {
   await navigate(member, 'Spending')
   const yearPicker = member.locator('#spending-year')
   const monthPicker = member.locator('#spending-month')
   await expect(yearPicker).toBeVisible()
   const currentYear = Number(await yearPicker.inputValue())
   const currentMonth = Number(await monthPicker.inputValue())
-  const year = currentMonth === 1 ? currentYear - 1 : currentYear
-  const month = String(currentMonth === 1 ? 12 : currentMonth - 1).padStart(2, '0')
+  const spendingYears = await yearPicker.locator('option').evaluateAll((options) => options.map((option) => Number(option.value)))
 
   await navigate(member, 'Pay')
   const payYear = member.locator('#pay-year')
   await expect(payYear).toBeVisible()
+  const payYears = await payYear.locator('option').evaluateAll((options) => options.map((option) => Number(option.value)))
+  const eligible = payYears.filter((year) => spendingYears.includes(year) && (year < currentYear || (year === currentYear && currentMonth > 1)))
+  test.skip(eligible.length === 0, 'No completed month is offered by both Pay and Spending.')
+  const year = Math.max(...eligible)
+  const month = String(year === currentYear ? currentMonth - 1 : 12).padStart(2, '0')
   if (await payYear.inputValue() !== String(year)) {
     await Promise.all([
       member.waitForResponse((response) => response.url().endsWith(`/api/pay/${year}`)),
       payYear.selectOption(String(year)),
     ])
   }
-  const pay = member.locator('#pay-owner')
-  await openEditor(pay, /Enter .*pay/, /^Change /)
-  await pay.getByRole('radio', { name: /No salary this year option/ }).check()
-  await pay.locator('button[type="submit"]').click()
-  await expect(pay.getByText('No salary this year', { exact: true }).first()).toBeVisible()
+  for (const selector of ['#pay-owner', '#pay-other_adult']) {
+    const pay = member.locator(selector)
+    if (await pay.count() === 0) continue
+    await openEditor(pay, /Enter .*pay/, /^Change /)
+    await pay.getByRole('radio', { name: /No salary this year option/ }).check()
+    await pay.locator('button[type="submit"]').click()
+    await expect(pay.getByText('No salary this year', { exact: true }).first()).toBeVisible()
+  }
 
   await navigate(member, 'Spending')
   await expect(yearPicker).toBeVisible()
@@ -159,6 +166,12 @@ test('@release spending result and unavailable states', async ({ member }) => {
     ])
   }
   const result = member.locator('[data-left]')
+  const housing = member.getByRole('group', { name: 'Housing', exact: true })
+  if (await housing.getByRole('button', { name: /^Delete Housing/ }).count()) {
+    await housing.getByRole('button', { name: /^Delete Housing/ }).click()
+    await housing.getByRole('button', { name: /^Confirm delete Housing/ }).click()
+    await expect(housing.getByText('Nothing entered', { exact: true })).toBeVisible()
+  }
   await expect(result).toContainText('A category has nothing entered.')
   for (const name of ['Housing', 'Food', 'Transportation', 'Household costs', 'Clothing', 'Health', 'Personal care', 'Recreation', 'Other']) {
     const card = member.getByRole('group', { name, exact: true })
@@ -168,7 +181,13 @@ test('@release spending result and unavailable states', async ({ member }) => {
     await expect(card.getByText(name === 'Housing' ? '$123.45' : '$0.00', { exact: true })).toBeVisible()
   }
   await expect(result).toHaveText('You spent $123.45 more than your pay before anything comes off')
+})
 
+test('@release spending unavailable states and retry', async ({ member }) => {
+  await navigate(member, 'Spending')
+  const result = member.locator('[data-left]')
+  await expect(result).toBeVisible()
+  const originalResult = await result.textContent()
   await navigate(member, 'Pay')
   const payFailure = async (route) => {
     const response = await route.fetch()
@@ -189,7 +208,7 @@ test('@release spending result and unavailable states', async ({ member }) => {
   await expect(member.getByText("We couldn't load spending.", { exact: true })).toBeVisible()
   await member.unroute('**/api/spending/open', spendingFailure)
   await member.getByRole('button', { name: 'Try again' }).click()
-  await expect(member.getByRole('heading', { name: 'Pay that arrived', exact: false })).toBeVisible()
+  await expect(result).toHaveText(originalResult)
 })
 
 test('@release administrator reset and first sign-in', async ({ trial, admin }) => {

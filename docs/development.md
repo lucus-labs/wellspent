@@ -85,7 +85,8 @@ workflow can also be started manually with any group; select `release`, `accessi
 scan; use `all` to run both. These checks do not replace screen-reader, actual browser zoom,
 visual or representative-user testing. The mobile administrator-table focus test is marked
 `fixme` until [#171](https://github.com/lucus-labs/wellspent/issues/171) is fixed; a skipped
-test is not a pass.
+test is not a pass. The completed-month spending calculation test also skips if Pay and
+Spending do not both offer any completed month; the failure and retry test still runs.
 
 ## Run it from a clone
 
