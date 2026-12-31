@@ -4,8 +4,12 @@ import SpendingScreen from './SpendingScreen.vue'
 
 const NAMES = ['Housing', 'Food', 'Transportation', 'Household costs', 'Clothing', 'Health', 'Personal care', 'Recreation', 'Other']
 const idOf = (name) => `00000000-0000-4000-8000-${String(NAMES.indexOf(name) + 1).padStart(12, '0')}`
+const payOf = (adults = [{ role: 'owner', name: 'Alex', state: 'not_entered', pays: [] }], total = '0.00') => ({
+  month_over: false, pay_error: false, adults, arrived_total: total,
+})
 const empty = () => ({
   month: '2027-07',
+  ...payOf(),
   categories: NAMES.map((name) => ({ id: idOf(name), name, total: null })),
 })
 const withFood = (total) => {
@@ -56,8 +60,8 @@ const focused = (selector) => expect(document.activeElement).toBe(wrapper.get(se
 it('E1: opens this month with the nine categories, all saying Nothing entered, and says what to leave out', async () => {
   await show()
   expect(requests).toMatchObject([{ request: open, headers: { 'X-CSRF-Token': 'csrf-token' } }])
-  expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual(NAMES)
-  expect(wrapper.findAll('h3')).toHaveLength(9)
+  expect(wrapper.findAll('h3:not(#spending-pay-title)').map((heading) => heading.text())).toEqual(NAMES)
+  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
   expect(wrapper.text().match(/Nothing entered/g)).toHaveLength(9)
   expect(wrapper.text()).toContain('July 2027')
   expect(wrapper.text()).toContain('Everyone in your household who signs in can see and change these totals.')
@@ -173,7 +177,7 @@ it('E5: when spending cannot be loaded, says so and shows no amounts or Nothing 
   expect(wrapper.findAll('h3')).toHaveLength(0)
   answers[open] = () => json(empty())
   await press('Try again')
-  expect(wrapper.findAll('h3')).toHaveLength(9)
+  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
   expect(wrapper.text()).not.toContain("We couldn't load spending.")
 })
 
@@ -275,7 +279,7 @@ it('E2: choosing an earlier month shows its own totals, and a save goes to that 
   await flushPromises()
   expect(wrapper.text()).toContain('June 2027')
   expect(wrapper.get(FOOD).text()).toContain('Nothing entered')
-  expect(wrapper.findAll('h3')).toHaveLength(9)
+  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
   expect(wrapper.text().match(/Nothing entered/g)).toHaveLength(9)
   await press('Enter Food, June 2027')
   await wrapper.get(`${FOOD}-amount`).setValue('2,100.00')
@@ -536,4 +540,178 @@ it('S3: a confirmation closes when a new answer shows its total is gone, and doe
   expect(wrapper.get(FOOD).text()).toContain('Nothing entered')
   expect(wrapper.text()).not.toContain("This can't be undone")
   expect(wrapper.findAll('button').some((item) => item.attributes('aria-label')?.startsWith('Confirm delete'))).toBe(false)
+})
+
+// Story 4: the pay that arrived
+const NOV = {
+  month: '2026-11',
+  month_over: true,
+  pay_error: false,
+  arrived_total: '7500.00',
+  adults: [
+    { role: 'owner', name: 'Alex', state: 'estimated', pays: [
+      { payday: '2026-11-06', arrived: true, amount: '2150.00' },
+      { payday: '2026-11-20', arrived: true, amount: '2150.00' },
+    ] },
+    { role: 'other_adult', name: 'Sam', state: 'estimated', pays: [{ payday: '2026-11-15', arrived: true, amount: '3200.00' }] },
+  ],
+}
+const november = () => ({ ...empty(), ...NOV })
+const paySection = () => wrapper.get('[aria-labelledby="spending-pay-title"]')
+
+it('S4 E1: lists each adult with each pay marked arrived, and counts $7,500.00 before anything comes off', async () => {
+  answers[open] = () => json(november())
+  await show()
+  const text = paySection().text()
+  expect(text).toContain('Alex')
+  expect(text).toContain('November 6: $2,150.00, arrived')
+  expect(text).toContain('November 20: $2,150.00, arrived')
+  expect(text).toContain('Sam')
+  expect(text).toContain('November 15: $3,200.00, arrived')
+  expect(text).toContain('Pay that arrived: $7,500.00, before anything comes off.')
+  expect(text).not.toContain("isn't over")
+  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
+})
+
+it('S4 E2: a pay that has not arrived is listed as not arrived, and the page says the month is not over', async () => {
+  const answer = november()
+  answer.month_over = false
+  answer.arrived_total = '4300.00'
+  answer.adults[1].pays = [{ payday: '2026-11-30', arrived: false, amount: '3200.00' }]
+  answers[open] = () => json(answer)
+  await show()
+  expect(paySection().text()).toContain('November 30: $3,200.00, not arrived')
+  expect(paySection().text()).toContain('$4,300.00')
+  expect(paySection().text()).toContain("This month isn't over.")
+})
+
+it('S4 E3: names each adult with no pay to count and why, and counts nothing for them', async () => {
+  const answer = november()
+  answer.arrived_total = '0.00'
+  answer.adults = [
+    { role: 'owner', name: 'Alex', state: 'not_entered', pays: [] },
+    { role: 'other_adult', name: 'Sam', state: 'no_salary', pays: [] },
+  ]
+  answers[open] = () => json(answer)
+  await show()
+  expect(paySection().text()).toContain("Alex: pay isn't entered for 2026.")
+  expect(paySection().text()).toContain('Sam: no salary this year.')
+  expect(paySection().text()).toContain('$0.00')
+  answer.adults[0].state = 'out_of_range'
+  wrapper.unmount()
+  await show()
+  expect(paySection().text()).toContain("Alex: pay can't be estimated because of age.")
+})
+
+it('S4 E3: two adults with the same name are told apart by role', async () => {
+  const answer = november()
+  answer.adults[1].name = 'alex'
+  answers[open] = () => json(answer)
+  await show()
+  expect(paySection().text()).toContain('(owner)')
+  expect(paySection().text()).toContain('(other adult)')
+})
+
+it('S4 E4: an old pay answer that arrives after another person signs in is dropped, and nobody is signed out', async () => {
+  let release
+  let asked = 0
+  answers[open] = () => (++asked === 1
+    ? new Promise((resolve) => { release = () => resolve(json(november())) })
+    : json({ ...empty(), adults: [{ role: 'owner', name: 'Lee', state: 'not_entered', pays: [] }] }))
+  await show()
+  await wrapper.setProps({ session: { csrf_token: 'lee-token' } })
+  await flushPromises()
+  release()
+  await flushPromises()
+  expect(wrapper.text()).toContain('Lee')
+  expect(wrapper.text()).not.toContain('Alex')
+  expect(wrapper.text()).not.toContain('$7,500.00')
+  expect(wrapper.emitted('session-error')).toBeUndefined()
+})
+
+it('S4 E5: pay that cannot be loaded says so in an alert and shows no adult as having no pay', async () => {
+  answers[open] = () => json({ ...empty(), pay_error: true, adults: null, arrived_total: null })
+  await show()
+  expect(paySection().get('[role="alert"]').text()).toBe("Pay can't be loaded.")
+  expect(paySection().text()).not.toContain("isn't entered")
+  expect(paySection().text()).not.toContain('$')
+  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
+})
+
+it('S4: an answer with pay missing or mixed up counts as not loaded', async () => {
+  const { adults, ...without } = empty()
+  answers[open] = () => json(without)
+  await show()
+  expect(wrapper.text()).toContain("We couldn't load spending.")
+  wrapper.unmount()
+  answers[open] = () => json({ ...empty(), pay_error: true })
+  await show()
+  expect(wrapper.text()).toContain("We couldn't load spending.")
+})
+
+it('S4 N2: every adult and pay has its name and state in text, nothing is shown by position alone, and long names wrap', async () => {
+  const answer = november()
+  answer.adults[0].name = 'A'.repeat(200)
+  answers[open] = () => json(answer)
+  await show()
+  const items = paySection().findAll('li')
+  expect(items.length).toBeGreaterThan(0)
+  for (const item of items.filter((entry) => entry.text().includes('$'))) expect(item.text()).toMatch(/(not )?arrived$/)
+  expect(paySection().html()).toContain('overflow-wrap:anywhere')
+})
+
+it('S4 N1: a month answer replaces the pay with that month\'s pay', async () => {
+  answers['GET /api/spending/2027-06'] = () => json({ ...earlier('2027-06'), ...payOf([{ role: 'owner', name: 'Alex', state: 'estimated', pays: [{ payday: '2027-06-05', arrived: true, amount: '100.00' }] }], '100.00'), month_over: true })
+  await show()
+  await wrapper.get('#spending-month').setValue('06')
+  await flushPromises()
+  expect(paySection().text()).toContain('June 5: $100.00, arrived')
+  expect(paySection().text()).toContain('June 2027')
+})
+
+it('S4 E3: an adult with no name is called by role, and an estimated adult with no pay in the month says so', async () => {
+  const answer = november()
+  answer.arrived_total = '0.00'
+  answer.adults = [
+    { role: 'owner', name: null, state: 'estimated', pays: [] },
+    { role: 'other_adult', name: 'Sam', state: 'estimated', pays: [] },
+  ]
+  answers[open] = () => json(answer)
+  await show()
+  const text = paySection().text()
+  expect(text).not.toContain('null')
+  expect(text).toContain('The owner: no pay in November 2026.')
+  expect(text).toContain('Sam: no pay in November 2026.')
+  expect(text).toContain('$0.00')
+  expect(text).not.toContain("isn't entered")
+})
+
+it('S4: two pays on one payday are both listed', async () => {
+  const answer = november()
+  answer.arrived_total = '4300.00'
+  answer.adults = [{ role: 'owner', name: 'Alex', state: 'estimated', pays: [
+    { payday: '2026-11-06', arrived: true, amount: '2150.00' },
+    { payday: '2026-11-06', arrived: true, amount: '2150.00' },
+  ] }]
+  answers[open] = () => json(answer)
+  const warn = vi.spyOn(console, 'warn')
+  await show()
+  expect(paySection().text().match(/November 6: \$2,150\.00, arrived/g)).toHaveLength(2)
+  expect(warn).not.toHaveBeenCalled()
+  warn.mockRestore()
+})
+
+it('S3/S4: a save keeps its new total on screen when the answer says pay could not be loaded', async () => {
+  const answer = withFood({ amount: '321.00', description: null })
+  answer.pay_error = true
+  answer.adults = null
+  answer.arrived_total = null
+  answers[putFood] = () => json(answer)
+  await show()
+  await press('Enter Food, July 2027')
+  await wrapper.get(`${FOOD}-amount`).setValue('321.00')
+  await press('Save Food, July 2027')
+  expect(wrapper.get(FOOD).text()).toContain('$321.00')
+  expect(wrapper.text()).not.toContain("This total wasn't saved")
+  expect(paySection().text()).toContain("Pay can't be loaded.")
 })

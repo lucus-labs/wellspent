@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.features.household_profile import details
 from app.features.spending.input import read_total
+from app.features.spending.pay_month import month_over, pay_for_month
 from app.modules.database import run_query
 
 STARTING_CATEGORIES = (
@@ -84,15 +85,15 @@ def household_id(request: Request) -> UUID:
     return household
 
 
-def this_month() -> date:
-    return details.today().replace(day=1)
+def this_month(today: date) -> date:
+    return today.replace(day=1)
 
 
 def month_text(month: date) -> str:
     return f"{month.year:04d}-{month.month:02d}"
 
 
-def check_month(sent_month: str) -> date:
+def check_month(sent_month: str, today: date) -> date:
     """January 2000 to this month, written as YYYY-MM, can be read or changed."""
     # [0-9] and fullmatch: no other digits, no space or line break around it.
     if (
@@ -100,7 +101,7 @@ def check_month(sent_month: str) -> date:
         and sent_month >= "2000-01"
     ):
         month = date(int(sent_month[:4]), int(sent_month[5:]), 1)
-        if month <= this_month():
+        if month <= this_month(today):
             return month
     raise HTTPException(status_code=404, detail="month_not_offered")
 
@@ -111,11 +112,13 @@ def order(name: str) -> tuple[int, str]:
     return len(STARTING_CATEGORIES), name
 
 
-def whole_month(household: UUID, month: date) -> dict[str, Any]:
+def whole_month(household: UUID, month: date, today: date) -> dict[str, Any]:
     rows = run_query(READ, (month, household))
     rows.sort(key=lambda row: (*order(row["name"]), str(row["id"])))
     return {
         "month": month_text(month),
+        "month_over": month_over(month, today),
+        **pay_for_month(household, month, today),
         "categories": [
             {
                 "id": row["id"],
@@ -135,14 +138,16 @@ def whole_month(household: UUID, month: date) -> dict[str, Any]:
 @router.post("/open")
 def open_spending(request: Request) -> dict[str, Any]:
     household = household_id(request)
-    month = this_month()
+    today = details.today()
+    month = this_month(today)
     run_query(OPEN, (household, list(STARTING_CATEGORIES)))
-    return whole_month(household, month)
+    return whole_month(household, month, today)
 
 
 @router.get("/{sent_month}")
 def read_month(request: Request, sent_month: str) -> dict[str, Any]:
-    return whole_month(household_id(request), check_month(sent_month))
+    today = details.today()
+    return whole_month(household_id(request), check_month(sent_month, today), today)
 
 
 @router.put("/{sent_month}/totals/{sent_id}")
@@ -153,19 +158,21 @@ def save_total(
     body: Annotated[bytes, Depends(raw_body)],
 ) -> dict[str, Any]:
     household = household_id(request)
-    month = check_month(sent_month)
+    today = details.today()
+    month = check_month(sent_month, today)
     category = details.check_id(sent_id)
     amount, description = read_total(body)
     if not run_query(SAVE, (household, category, month, amount, description)):
         raise HTTPException(status_code=404, detail="category_not_found")
-    return whole_month(household, month)
+    return whole_month(household, month, today)
 
 
 @router.delete("/{sent_month}/totals/{sent_id}")
 def delete_total(request: Request, sent_month: str, sent_id: str) -> dict[str, Any]:
     household = household_id(request)
-    month = check_month(sent_month)
+    today = details.today()
+    month = check_month(sent_month, today)
     category = details.check_id(sent_id)
     if not run_query(DELETE, (household, category, household, category, month)):
         raise HTTPException(status_code=404, detail="category_not_found")
-    return whole_month(household, month)
+    return whole_month(household, month, today)
