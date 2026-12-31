@@ -1,6 +1,6 @@
 # Phased project plan
 
-Build the engine first and prove it against hand-checked cases, then add UI, tracking and optimization. Scope is your household, Alberta, English, with rentals early and the corporation module last.
+Start with a thin budgeting slice, then build the retirement engine and prove it against hand-checked cases before adding planning UI, deeper tracking and optimization. Scope is your household, Alberta, English, with rentals early and the corporation module last.
 
 **In the phases below, only checked items are built. The rest is background, not approved requirements.** It shows the direction and the order. What to build is agreed in a feature issue the owner approves, as [How work flows](../AGENTS.md#how-work-flows) describes.
 
@@ -9,12 +9,16 @@ Build the engine first and prove it against hand-checked cases, then add UI, tra
 | Phase | Delivers | Depends on |
 | --- | --- | --- |
 | 0. Design | Skeleton, sign-in, test cases | None |
-| 1. Engine MVP | Annual projection with tax, benefits and rental | 0 |
-| 2. Planning UI | Scenarios, charts, success rate | 1 |
-| 3. Tracking | Imports, net worth, budget, portfolio | 1, 2 |
-| 4. Optimizer | Ranked retirement strategies | 1, 2; 3 for allocation checkup |
-| 5. Connectors | Optional bank sync | 3 |
-| 6. Corporation | HoldCo/OpCo planning | 1, 4 |
+| 1. Budgeting | Manual accounts, transaction imports, categories and monthly budget | 0 |
+| 2. Engine MVP | Annual projection with tax, benefits and rental | 0 |
+| 3. Planning UI | Scenarios, charts, success rate | 2 |
+| 4. Tracking | Net worth, bills, portfolio and plan vs actual | 1, 2, 3 |
+| 5. Optimizer | Ranked retirement strategies | 2, 3; 4 for allocation checkup |
+| 6. Connectors | Optional bank sync | 1 |
+| 7. Corporation | HoldCo/OpCo planning | 2, 5 |
+
+The [RetireePlan research inventory](research/retireeplan-research.md) identifies possible
+reference material, not approved requirements or verified calculations.
 
 ## Architecture
 
@@ -44,7 +48,21 @@ Outcome: a secure app that runs, and the correct answers agreed before writing c
 
 **Done when:** the stack starts with one command, the configured sign-in modes pass their acceptance checks, household authorization is enforced, database isolation is verified, and the reference cases are signed off. Encrypted backup/restore remains a separate, unscheduled feature with a specification at [`docs/encrypted-backup-restore.md`](encrypted-backup-restore.md).
 
-## Phase 1: Engine MVP and rental property
+## Phase 1: Budgeting
+
+Outcome: maintain a monthly budget from manually managed accounts and imported transactions, independently of retirement planning.
+
+- [ ] Manual accounts
+- [ ] CSV/OFX transaction import with duplicate detection
+- [ ] Transaction categories and monthly budget
+
+The [import and spending research](research/retireeplan-research.md#import-and-budget) is
+reference material; its account snapshot matching is not transaction duplicate detection,
+and it does not establish a monthly budget implementation.
+
+**Done when:** one month of imported transactions can be categorized and compared with a monthly budget without duplicate transactions.
+
+## Phase 2: Engine MVP and rental property
 
 Outcome: an accurate year-by-year projection.
 
@@ -59,9 +77,13 @@ Outcome: an accurate year-by-year projection.
 - [ ] Estate tax and spousal rollover
 - [ ] Basic input screens and projection table
 
+See the research on [Canadian rules](research/retireeplan-research.md#canadian-rules),
+[cash flow](research/retireeplan-research.md#cash-flow-and-strategies) and
+[rental property](research/retireeplan-research.md#property-and-simulation).
+
 **Done when:** tax, balances and rental cash flow match the reference cases within a tolerance you set in phase 0.
 
-## Phase 2: Planning UI and scenarios
+## Phase 3: Planning UI and scenarios
 
 Outcome: compare retirement choices without editing data by hand.
 
@@ -74,15 +96,16 @@ Outcome: compare retirement choices without editing data by hand.
 - [ ] Lifetime tax, benefits, fees, estate and percent funded
 - [ ] Today’s or future dollars toggle
 
+See the research on [property and simulation](research/retireeplan-research.md#property-and-simulation).
+
 **Done when:** two retirement ages compare side by side with charts and lifetime totals.
 
-## Phase 3: Tracking and portfolio
+## Phase 4: Tracking and portfolio
 
 Outcome: keep the plan fed with real data.
 
-- [ ] CSV/OFX import with duplicate detection, plus manual accounts
 - [ ] Net worth history and plan vs actual
-- [ ] Transaction categories, tags, monthly budget and bills
+- [ ] Transaction tags and bills
 - [ ] Holdings, prices, allocation and fee analyzer (pick a price data source)
 - [ ] Debt payoff plan and emergency fund
 - [ ] RESP planner
@@ -92,7 +115,7 @@ Outcome: keep the plan fed with real data.
 
 **Done when:** one month of real data reconciles to your statements. A backup/restore milestone will be defined separately rather than inferred from this phase.
 
-## Phase 4: Strategy optimizer
+## Phase 5: Strategy optimizer
 
 Outcome: rank retirement strategies by after-tax outcome.
 
@@ -103,9 +126,11 @@ Outcome: rank retirement strategies by after-tax outcome.
 - [ ] Rental keep vs sell timing
 - [ ] Target allocation checkup
 
+See the [retirement strategy research](research/retireeplan-research.md#cash-flow-and-strategies).
+
 **Done when:** strategies are ranked by after-tax estate, lifetime spending and success rate, and any result can be saved as a scenario.
 
-## Phase 5: Bank connectors (optional)
+## Phase 6: Bank connectors (optional)
 
 Outcome: cut manual imports if they become a chore.
 
@@ -115,7 +140,7 @@ Outcome: cut manual imports if they become a chore.
 
 **Done when:** one institution syncs reliably, with CSV/OFX still working as the fallback.
 
-## Phase 6: Corporation module
+## Phase 7: Corporation module
 
 Outcome: model a corporation alongside the household.
 
