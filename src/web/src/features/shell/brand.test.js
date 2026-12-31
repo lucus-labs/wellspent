@@ -36,15 +36,31 @@ function contrast(a, b) {
 }
 
 const colours = (text) => [...new Set(text.match(/#[0-9a-fA-F]{6}/g) ?? [])].map((c) => c.toLowerCase())
-const group = (svg, id) => svg.match(new RegExp(`<g id="${id}"[^>]*>[\\s\\S]*?</g>`))[0]
-const opening = (g) => g.match(/^<g[^>]*>/)[0]
+// Returns the whole <g id="..."> element, including any nested groups.
+function group(svg, id) {
+  const start = svg.indexOf(`<g id="${id}"`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  let depth = 0
+  for (const m of svg.slice(start).matchAll(/<g\b|<\/g>/g)) {
+    depth += m[0] === '</g>' ? -1 : 1
+    if (depth === 0) return svg.slice(start, start + m.index + m[0].length)
+  }
+  throw new Error(`<g id="${id}"> is not closed`)
+}
 
 function pngInfo(path) {
   const d = readFileSync(path)
   expect(d.subarray(1, 4).toString()).toBe('PNG')
   const types = []
   for (let i = 8; i < d.length; i += 12 + d.readUInt32BE(i)) types.push(d.toString('latin1', i + 4, i + 8))
-  return { width: d.readUInt32BE(16), height: d.readUInt32BE(20), colourType: d[25], types }
+  let palette = []
+  for (let i = 8; i < d.length; i += 12 + d.readUInt32BE(i)) {
+    if (d.toString('latin1', i + 4, i + 8) === 'PLTE') {
+      const n = d.readUInt32BE(i) / 3
+      palette = Array.from({ length: n }, (_, k) => '#' + [0, 1, 2].map((j) => d[i + 8 + k * 3 + j].toString(16).padStart(2, '0')).join(''))
+    }
+  }
+  return { width: d.readUInt32BE(16), height: d.readUInt32BE(20), colourType: d[25], types, palette }
 }
 
 describe('brand files', () => {
@@ -86,7 +102,7 @@ describe('brand files', () => {
     const ink = token('brand-ink')
     const paper = token('brand-paper')
     const check = (svg, background) => {
-      for (const c of colours(opening(group(svg, 'word')))) expect(contrast(c, background)).toBeGreaterThanOrEqual(4.5)
+      for (const c of colours(group(svg, 'word'))) expect(contrast(c, background)).toBeGreaterThanOrEqual(4.5)
       for (const c of colours(group(svg, 'symbol'))) expect(contrast(c, background)).toBeGreaterThanOrEqual(3)
     }
     check(logoOnDark, ink)
@@ -95,6 +111,13 @@ describe('brand files', () => {
     const [light, dark] = favicon.split(/@media\s*\(prefers-color-scheme:\s*dark\)/)
     for (const c of colours(light)) expect(contrast(c, '#ffffff')).toBeGreaterThanOrEqual(3)
     for (const c of colours(dark)) expect(contrast(c, '#202124')).toBeGreaterThanOrEqual(3)
+  })
+
+  it.each(Object.entries(pngPaths))('N1: the leaf in %s is at least 3:1 on its paper tile', (_name, [, path]) => {
+    const { palette } = pngInfo(path)
+    const sorted = [...palette].sort((a, b) => luminance(b) - luminance(a))
+    expect(contrast(sorted[0], sorted.at(-1))).toBeGreaterThanOrEqual(3)
+    expect(contrast(sorted[0], token('brand-paper'))).toBeLessThan(1.1)
   })
 
   it('N2: every SVG is at most 3 KB and every PNG at most 15 KB', () => {
@@ -109,6 +132,8 @@ describe('brand files', () => {
       expect(svg).not.toMatch(/\son\w+\s*=/i)
       expect(svg).not.toMatch(/<foreignObject/i)
       expect(svg).not.toMatch(/href\s*=/i)
+      expect(svg).not.toMatch(/xlink:/i)
+      expect(svg).not.toMatch(/\ssrc\s*=/i)
       expect(svg).not.toMatch(/@import/i)
       expect(svg).not.toMatch(/url\(/i)
       // The only address allowed is the standard SVG namespace declaration.
