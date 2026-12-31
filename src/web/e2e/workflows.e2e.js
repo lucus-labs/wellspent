@@ -22,6 +22,9 @@ test('@release profile validation, recovery and removal', async ({ member }) => 
   await form.locator('button[type="submit"]').click()
   await expect(form.getByRole('alert')).toBeVisible()
   await expect(form.locator('#first-adult-name')).toHaveValue('Alex Example')
+  await expect(form.locator('#first-adult-day')).toHaveValue('4')
+  await expect(form.locator('#first-adult-month')).toHaveValue('06')
+  await expect(form.locator('#first-adult-year')).toHaveValue('1985')
   await member.unroute('**/api/household-profile', fail)
   await form.locator('button[type="submit"]').click()
   await expect(member.getByText('Alex Example', { exact: true }).first()).toBeVisible()
@@ -63,6 +66,8 @@ test('@release pay validation, recovery and deletion', async ({ member }) => {
   await card.locator('button[type="submit"]').click()
   await expect(card.getByRole('alert')).toBeVisible()
   await expect(salary).toHaveValue('72000')
+  await expect(card.locator('#pay-owner-schedule')).toHaveValue('monthly')
+  await expect(card.locator('#pay-owner-month-day-0')).toHaveValue('15')
   await member.unroute('**/api/pay/**/owner', fail)
   await card.locator('button[type="submit"]').click()
   await expect(card.getByText('$72,000.00', { exact: true }).first()).toBeVisible()
@@ -88,6 +93,8 @@ test('@release spending validation, recovery and deletion', async ({ member }) =
   await card.locator('button[type="submit"]').click()
   await expect(card.locator('[aria-invalid="true"]')).toBeVisible()
   await amount.fill('123.45')
+  const description = card.locator('input[id$="-description"]')
+  await description.fill('Synthetic housing')
   const fail = (route) => route.request().method() === 'PUT'
     ? route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
     : route.continue()
@@ -95,6 +102,7 @@ test('@release spending validation, recovery and deletion', async ({ member }) =
   await card.locator('button[type="submit"]').click()
   await expect(card.getByRole('alert')).toBeVisible()
   await expect(amount).toHaveValue('123.45')
+  await expect(description).toHaveValue('Synthetic housing')
   await member.unroute('**/api/spending/**/totals/**', fail)
   await card.locator('button[type="submit"]').click()
   await expect(card.getByText('$123.45', { exact: true })).toBeVisible()
@@ -109,6 +117,79 @@ test('@release spending validation, recovery and deletion', async ({ member }) =
   await member.reload()
   await navigate(member, 'Spending')
   await expect(card.getByText('Nothing entered', { exact: true })).toBeVisible()
+})
+
+test('@release spending result and unavailable states', async ({ member }) => {
+  await navigate(member, 'Spending')
+  const yearPicker = member.locator('#spending-year')
+  const monthPicker = member.locator('#spending-month')
+  await expect(yearPicker).toBeVisible()
+  const currentYear = Number(await yearPicker.inputValue())
+  const currentMonth = Number(await monthPicker.inputValue())
+  const year = currentMonth === 1 ? currentYear - 1 : currentYear
+  const month = String(currentMonth === 1 ? 12 : currentMonth - 1).padStart(2, '0')
+
+  await navigate(member, 'Pay')
+  const payYear = member.locator('#pay-year')
+  await expect(payYear).toBeVisible()
+  if (await payYear.inputValue() !== String(year)) {
+    await Promise.all([
+      member.waitForResponse((response) => response.url().endsWith(`/api/pay/${year}`)),
+      payYear.selectOption(String(year)),
+    ])
+  }
+  const pay = member.locator('#pay-owner')
+  await openEditor(pay, /Enter .*pay/, /^Change /)
+  await pay.getByRole('radio', { name: /No salary this year option/ }).check()
+  await pay.locator('button[type="submit"]').click()
+  await expect(pay.getByText('No salary this year', { exact: true }).first()).toBeVisible()
+
+  await navigate(member, 'Spending')
+  await expect(yearPicker).toBeVisible()
+  if (await yearPicker.inputValue() !== String(year)) {
+    await Promise.all([
+      member.waitForResponse((response) => response.url().includes(`/api/spending/${year}-`)),
+      yearPicker.selectOption(String(year)),
+    ])
+  }
+  if (await monthPicker.inputValue() !== month) {
+    await Promise.all([
+      member.waitForResponse((response) => response.url().endsWith(`/api/spending/${year}-${month}`)),
+      monthPicker.selectOption(month),
+    ])
+  }
+  const result = member.locator('[data-left]')
+  await expect(result).toContainText('A category has nothing entered.')
+  for (const name of ['Housing', 'Food', 'Transportation', 'Household costs', 'Clothing', 'Health', 'Personal care', 'Recreation', 'Other']) {
+    const card = member.getByRole('group', { name, exact: true })
+    await openEditor(card, new RegExp(`^Enter ${name}`), new RegExp(`^Change ${name}`))
+    await card.locator('input[inputmode="decimal"]').fill(name === 'Housing' ? '123.45' : '0')
+    await card.locator('button[type="submit"]').click()
+    await expect(card.getByText(name === 'Housing' ? '$123.45' : '$0.00', { exact: true })).toBeVisible()
+  }
+  await expect(result).toHaveText('You spent $123.45 more than your pay before anything comes off')
+
+  await navigate(member, 'Pay')
+  const payFailure = async (route) => {
+    const response = await route.fetch()
+    const page = await response.json()
+    await route.fulfill({ response, json: { ...page, pay_error: true, arrived_total: null, adults: null, left: null } })
+  }
+  await member.route('**/api/spending/open', payFailure)
+  await navigate(member, 'Spending')
+  await expect(result).toHaveText("Pay and spending can't be loaded.")
+  await expect(member.getByText("Pay can't be loaded.", { exact: true })).toBeVisible()
+  await member.unroute('**/api/spending/open', payFailure)
+
+  await navigate(member, 'Pay')
+  const spendingFailure = (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+  await member.route('**/api/spending/open', spendingFailure)
+  await navigate(member, 'Spending')
+  await expect(result).toHaveText("Pay and spending can't be loaded.")
+  await expect(member.getByText("We couldn't load spending.", { exact: true })).toBeVisible()
+  await member.unroute('**/api/spending/open', spendingFailure)
+  await member.getByRole('button', { name: 'Try again' }).click()
+  await expect(member.getByRole('heading', { name: 'Pay that arrived', exact: false })).toBeVisible()
 })
 
 test('@release administrator reset and first sign-in', async ({ trial, admin }) => {

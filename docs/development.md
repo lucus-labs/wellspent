@@ -75,7 +75,7 @@ Choose one command in place of `e2e:smoke`:
 | Command | Coverage |
 |---|---|
 | `e2e:smoke` | Health, sign-in and main navigation. |
-| `e2e:release` | Smoke plus profile, pay, spending and administrator workflows, recovery, responsive layout and keyboard journeys. |
+| `e2e:release` | Smoke plus profile, pay, spending and administrator workflows, including What's left and failure recovery, responsive layout and keyboard journeys. |
 | `e2e:accessibility` | Automated WCAG-tagged checks at three sizes in light and dark themes, plus a keyboard journey. |
 | `e2e:all` | Every group, with shared tests run once. |
 
