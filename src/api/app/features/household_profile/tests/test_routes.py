@@ -331,11 +331,24 @@ def waiting_statement(database_url: str, holder: int) -> str:
             "SELECT query FROM pg_stat_activity WHERE %s = ANY(pg_blocking_pids(pid))",
             holder,
         )
-        if rows:
-            statement: str = rows[0]["query"]
+        # PostgreSQL can show the transaction's BEGIN before the statement it waits on.
+        statements = [row["query"] for row in rows if row["query"] != "BEGIN"]
+        if statements:
+            statement: str = statements[0]
             return statement
         assert monotonic() < deadline, "The second save never waited for the first"
         sleep(0.01)
+
+
+def test_waiting_statement_skips_the_begin_shown_before_the_real_statement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shown = iter([[{"query": "BEGIN"}], [{"query": "BEGIN"}], [{"query": "UPDATE x"}]])
+    monkeypatch.setattr(
+        "app.features.household_profile.tests.test_routes.query",
+        lambda *_: next(shown),
+    )
+    assert waiting_statement("unused", 1) == "UPDATE x"
 
 
 def test_f19_n3_second_save_waits_then_replaces_both_details(
