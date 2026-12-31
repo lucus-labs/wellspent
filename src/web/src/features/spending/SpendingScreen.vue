@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import SpendingPay from './SpendingPay.vue'
+import SpendingLeft from './SpendingLeft.vue'
 import SpendingCategory from './SpendingCategory.vue'
 import { monthFor, monthName, monthsIn, yearsUpTo } from './spending.js'
 import { useSpending } from './useSpending.js'
@@ -115,6 +116,7 @@ onMounted(load)
       <AlertDescription>We couldn't load spending.</AlertDescription>
       <Button class="mt-2 justify-self-start aria-disabled:opacity-50" variant="outline" type="button" :aria-disabled="Boolean(running) || undefined" @click="tryAgain">Try again</Button>
     </Alert>
+    <SpendingLeft v-if="loadFailed && !page" :page="null" />
     <template v-if="page">
       <div class="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_294px]">
         <div class="grid min-w-0 gap-4 md:grid-cols-2">
@@ -131,8 +133,9 @@ onMounted(load)
             @remove="remove(category)"
           />
         </div>
-        <aside class="min-w-0 border border-border bg-card p-5" aria-label="Pay context for the selected month">
+        <aside class="flex min-w-0 flex-col gap-6 border border-border bg-card p-5" aria-label="Pay and spending context for the selected month">
           <SpendingPay :page="page" :month-name="month" />
+          <SpendingLeft :page="page" />
         </aside>
       </div>
     </template>

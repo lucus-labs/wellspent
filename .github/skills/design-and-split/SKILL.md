@@ -48,6 +48,9 @@ Have QA check the draft once. Fix the gaps it finds, and have it check only thos
 - **Split when the size card passes a limit** (below). A second screen state, route or rule
   usually means a second story, but the card decides.
 - A feature has as many stories as it needs. The first is a walking skeleton.
+- **The first story that needs a piece to meet its examples owns it.** Never give a piece
+  to a later story when an earlier one can't pass its examples without it. If story 5 needs
+  the "nothing can be worked out" reasons, story 5 adds them, not story 6.
 - Don't split by layer. "Add the table" and "add the API" aren't stories. If one really
   can't be useful alone, start it "This only prepares for story 2:" and say what it makes
   possible. A design can have one of those at most.

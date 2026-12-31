@@ -155,8 +155,13 @@ def qa_problem(
     if problem := _screenshots_problem(policy, paths, shown):
         return problem
     results = [result for found in report.values() for result in found]
-    if not results or not all(re.match(r"passed\. \S", item) for item in results):
+    person = [r for r in results if re.match(r"still for a person\. \S", r)]
+    if not any(re.match(r"passed\. \S", r) for r in results) or any(
+        r not in person and not re.match(r"passed\. \S", r) for r in results
+    ):
         return "its QA report doesn't show that everything it checked passed"
+    if person:
+        return "its QA report leaves something for a person to check"
     return None
 
 

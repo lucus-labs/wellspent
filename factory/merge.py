@@ -21,6 +21,7 @@ from factory.gate import (
     approval,
     check,
     files_at,
+    locked_story_folders,
     main_sha,
     quote_paths,
     safe,
@@ -29,6 +30,7 @@ from factory.github import GitHub, GitHubError
 from factory.merge_evidence import NOTHING_PLANNED, ci_problem, qa_problem, ux_problem
 from factory.merge_files import FileCheck, file_problems
 from factory.policy import (
+    FEATURE_ROOTS,
     MergeRules,
     Policy,
     SettingsError,
@@ -164,9 +166,10 @@ def _file_waits(
     report: Report,
     merge_base: str,
     commit: str,
+    own: tuple[str, ...] = (),
 ) -> list[str]:
     before, after = files_at(github, merge_base), files_at(github, commit)
-    files = FileCheck(policy, rules, before, after, github.text_of)
+    files = FileCheck(policy, rules, before, after, github.text_of, own)
     problems = file_problems(files, [change for _, change in report.files])
     return [f"{reason}: {quote_paths(paths, 5)}" for reason, paths in problems.items()]
 
@@ -196,6 +199,40 @@ def auto_merge_problem(
     except (Unclear, NotApproved) as error:
         return f"it has no feature that allows merging ({error})"
     return None
+
+
+def own_feature_folders(
+    github: GitHub, policy: Policy, pull: dict[str, Any]
+) -> tuple[str, ...]:
+    """Return the feature folders the story listed when it was locked.
+
+    Only these get the lighter file rules. A folder counts only if its feature name
+    is also named in the story's design or feature, so a story can't claim another
+    feature's folder. Shared files and other features keep every rule.
+    """
+    try:
+        design = min(numbers_after("design:", pull["body"]))
+        feature = feature_of(github.get(f"/issues/{design}"))
+        texts = [github.get(f"/issues/{n}")["body"] or "" for n in (design, feature)]
+        story = min(numbers_after("closes", pull["body"]))
+    except (ValueError, TypeError, Unclear, GitHubError):
+        return ()
+    named = {
+        name
+        for text in texts
+        for root in FEATURE_ROOTS
+        for name in re.findall(re.escape(root) + r"([A-Za-z_][\w-]*)\b(?!\.)", text)
+    }
+    folders, problem = locked_story_folders(github, policy, story)
+    if problem:
+        return ()
+    return tuple(
+        folder.strip("/")
+        for folder in folders
+        for root in FEATURE_ROOTS
+        if folder.startswith(root)
+        and folder[len(root) :].strip("/").split("/")[0] in named
+    )
 
 
 def decide(
@@ -241,7 +278,13 @@ def decide(
         return decision()
 
     paths = [change.path for _, change in report.files]
-    waits += _file_waits(github, policy, rules, report, merge_base, commit)
+    switched = None
+    own: tuple[str, ...] = ()
+    if outcome is Outcome.STORY:
+        switched = auto_merge_problem(github, policy, pull)
+        if switched is None:
+            own = own_feature_folders(github, policy, pull)
+    waits += _file_waits(github, policy, rules, report, merge_base, commit, own)
     if outcome is Outcome.OPEN:
         builds = NOTHING_PLANNED
         waits += planned_work_problems(github, policy, pull, commits, paths)
@@ -249,7 +292,7 @@ def decide(
         # The gate already checked that it closes exactly one story.
         builds = f"story #{min(numbers_after('closes', pull['body']))}"
         turned_off = None if rules.stories else "stories"
-        waits.append(auto_merge_problem(github, policy, pull))
+        waits.append(switched)
     waits += [
         ux_problem(pull["body"]),
         qa_problem(github, policy, number, commit, builds=builds, paths=paths),

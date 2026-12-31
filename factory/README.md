@@ -252,6 +252,12 @@ For Tier 0 and 1, and for stories, any of these makes it wait:
 - New or changed web code that inserts HTML, uses `fetch` or the shared request helpers,
   imports from `src/web/src/modules/`, uses another site's address, or reads what the
   browser saves.
+- **One exception, for a story under a feature with both owner labels:** inside the
+  feature folders the story listed when it was locked (`src/api/app/features/<f>/` and
+  `src/web/src/features/<f>/`), the money and deleting words and the existing-test-file
+  rule don't apply. Its tests can change anywhere, but still can't skip, mock or share
+  setup. Reference examples and CI guard the calculations, not a reader. Shared files,
+  other features and work outside a feature keep every rule here.
 - Web code and tests over 2,000 lines or 100,000 characters.
 - A Tier 0 or 1 pull request that mentions an open epic, feature, design or story, or
   changes files that an open design covers.
@@ -268,6 +274,7 @@ one line:
 Builds: nothing planned
 Small screens: passed. The menu fits at 360 pixels wide.
 Keyboard: passed. Every link can be reached with Tab.
+Sign in: still for a person. Nobody has signed in with the owner's provider.
 Reviewer: passed
 Security reviewer: not needed. Only text changed.
 Screenshots:
@@ -276,7 +283,10 @@ Screenshots:
 
 - **Builds** is `nothing planned`, or `story #14` for a story.
 - At least one other line says what was checked and what was seen. Each of those lines
-  starts its result with `passed.`
+  starts its result with `passed.` or, for something only a person can check,
+  `still for a person.` and what is left. That is not a failure, and QA doesn't have to
+  post again, but the merge report waits for the owner to check it. At least one line
+  must still say `passed.`
 - **Security reviewer** is `passed`, or `not needed.` with a reason.
 - **Screenshots** comes last. It needs an image if a `.vue` or `.css` file changed. For
   other web code, it can say `nothing visible changed`.

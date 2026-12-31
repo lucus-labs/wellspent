@@ -322,6 +322,9 @@ def test_n3_failed_save_is_logged_without_the_details(
 # Two saves at once
 
 
+TRANSACTION_CONTROL = {"BEGIN", "COMMIT", "ROLLBACK"}
+
+
 def waiting_statement(database_url: str, holder: int) -> str:
     """Wait for a save to be blocked by the holder, and return what it's running."""
     deadline = monotonic() + 30
@@ -331,11 +334,26 @@ def waiting_statement(database_url: str, holder: int) -> str:
             "SELECT query FROM pg_stat_activity WHERE %s = ANY(pg_blocking_pids(pid))",
             holder,
         )
-        if rows:
-            statement: str = rows[0]["query"]
+        # PostgreSQL can show the transaction's BEGIN before the statement it waits on.
+        statements = [
+            row["query"] for row in rows if row["query"] not in TRANSACTION_CONTROL
+        ]
+        if statements:
+            statement: str = statements[0]
             return statement
         assert monotonic() < deadline, "The second save never waited for the first"
         sleep(0.01)
+
+
+def test_waiting_statement_skips_the_begin_shown_before_the_real_statement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shown = iter([[{"query": "BEGIN"}], [{"query": "BEGIN"}], [{"query": "UPDATE x"}]])
+    monkeypatch.setattr(
+        "app.features.household_profile.tests.test_routes.query",
+        lambda *_: next(shown),
+    )
+    assert waiting_statement("unused", 1) == "UPDATE x"
 
 
 def test_f19_n3_second_save_waits_then_replaces_both_details(
