@@ -33,3 +33,32 @@ def left_for(
     if len(typed) != len(totals):
         return None
     return work_out(Decimal(pay["arrived_total"]), typed)
+
+
+def not_shown_for(
+    pay: dict[str, Any],
+    totals: list[Decimal | None],
+    no_rules: bool = False,
+) -> list[dict[str, str | None]]:
+    """The reasons what's left isn't shown at all, in the order the page lists them.
+
+    A year with no pay rules, or a pay gap when nobody has an estimate, is the first
+    reason. No spending entered is another, and both can apply. Other cases are not here
+    yet: they say only that it can't be worked out. Reasons name a role, never a name or
+    an amount.
+    """
+    if pay["pay_error"]:
+        return []
+    reasons: list[dict[str, str | None]] = []
+    adults = pay["adults"]
+    if no_rules:
+        reasons.append({"reason": "no_rules", "role": None})
+    elif not any(adult["state"] == "estimated" for adult in adults):
+        reasons.extend(
+            {"reason": adult["state"], "role": adult["role"]}
+            for adult in adults
+            if adult["state"] in UNKNOWN_PAY
+        )
+    if all(total is None for total in totals):
+        reasons.append({"reason": "no_spending", "role": None})
+    return reasons

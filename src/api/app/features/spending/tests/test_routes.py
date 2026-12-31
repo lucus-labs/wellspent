@@ -75,8 +75,12 @@ def check_shape(response):
         "pay_error",
         "arrived_total",
         "left",
+        "not_shown",
         "categories",
     }
+    for reason in page["not_shown"]:
+        assert set(reason) == {"reason", "role"}
+        assert page["left"] is None
     assert isinstance(page["month_over"], bool)
     if page["left"] is not None:
         assert set(page["left"]) == {"amount", "over"}
@@ -912,7 +916,9 @@ def test_e3_the_no_rules_state_reads_as_not_entered(monkeypatch):
         result=SimpleNamespace(state="no_rules", estimate=None),
     )
     monkeypatch.setattr(
-        pay_month, "read_year", lambda *_, **__: SimpleNamespace(adults=[adult])
+        pay_month,
+        "read_year",
+        lambda *_, **__: SimpleNamespace(adults=[adult], rules=True),
     )
     page = pay_month.pay_for_month(uuid4(), date(2026, 11, 1), date(2026, 12, 1))
     assert page["pay_error"] is False and page["arrived_total"] == "0.00"
@@ -1122,7 +1128,9 @@ def test_e5_every_unknown_pay_state_is_a_gap(unknown, monkeypatch):
         result=SimpleNamespace(state=unknown, estimate=None),
     )
     monkeypatch.setattr(
-        pay_month, "read_year", lambda *_, **__: SimpleNamespace(adults=[adult])
+        pay_month,
+        "read_year",
+        lambda *_, **__: SimpleNamespace(adults=[adult], rules=True),
     )
     pay = pay_month.pay_for_month(uuid4(), date(2026, 11, 1), date(2026, 12, 1))
     assert left_for(True, pay, [Decimal("1.00")]) is None
@@ -1151,3 +1159,110 @@ def test_n1_left_is_exact_decimal_cents():
     pay = {"pay_error": False, "adults": [], "arrived_total": "0.31"}
     assert left_for(True, pay, totals) == {"amount": "0.00", "over": False}
     assert left_for(True, pay, []) is None
+
+
+# Why what's left isn't shown (story 6)
+def reasons(page):
+    return [(item["reason"], item["role"]) for item in page["not_shown"]]
+
+
+def test_e1_no_spending_entered_is_the_reason(admin, clock):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+    opened(admin)
+    page = month_page(admin, "2026-11")
+    assert page["left"] is None
+    assert reasons(page) == [("no_spending", None)]
+    # Typing one total takes the reason away.
+    page = fill(admin, ["1.00"])
+    assert page["not_shown"] == [] and page["left"] is not None
+
+
+def test_e2_a_year_with_no_pay_rules_says_so_and_a_total_can_still_be_saved(
+    admin, clock
+):
+    clock(at((2026, 12, 1)))
+    opened(admin)
+    page = month_page(admin, "2025-06")
+    assert reasons(page) == [("no_rules", None), ("no_spending", None)]
+    food = category(page, "Food")["id"]
+    saved = save(admin, food, "12.00", month=f"{SPENDING}/2025-06")
+    assert saved.status_code == 200, saved.text
+    page = saved.json()
+    assert page["left"] is None and reasons(page) == [("no_rules", None)]
+
+
+def test_e3_pay_not_entered_names_the_adult_when_nobody_else_has_a_salary(admin, clock):
+    clock(at((2026, 12, 1)))
+    opened(admin)
+    page = fill(admin, ["1.00"])
+    assert page["left"] is None
+    assert reasons(page) == [("not_entered", "owner")]
+
+
+def test_e3_pay_that_cannot_be_estimated_because_of_age_is_a_reason(
+    admin, clock, monkeypatch
+):
+    clock(at((2026, 12, 1)))
+    adult = SimpleNamespace(
+        role="owner",
+        name="Alex",
+        result=SimpleNamespace(state="out_of_range", estimate=None),
+    )
+    monkeypatch.setattr(
+        pay_month,
+        "read_year",
+        lambda *_, **__: SimpleNamespace(adults=[adult], rules=True),
+    )
+    page = month_page(admin, "2026-11")
+    assert reasons(page) == [("out_of_range", "owner"), ("no_spending", None)]
+
+
+def test_e3_an_adult_with_an_estimate_means_a_gap_is_not_a_reason_here(admin, clock):
+    clock(at((2026, 12, 1)))
+    adult = added_adult(admin)
+    put_pay(admin, 2026, "owner", TWICE)
+    opened(admin)
+    page = fill(admin, ["1.00"])
+    assert page["adults"][1]["state"] == "not_entered" and page["left"] is None
+    assert page["not_shown"] == []
+    assert adult
+
+
+def test_e4_two_reasons_are_both_listed(admin, clock):
+    clock(at((2026, 12, 1)))
+    added_adult(admin)
+    opened(admin)
+    page = month_page(admin, "2026-11")
+    assert reasons(page) == [
+        ("not_entered", "owner"),
+        ("not_entered", "other_adult"),
+        ("no_spending", None),
+    ]
+
+
+def test_reasons_never_hold_a_name_or_an_amount(admin, clock):
+    clock(at((2026, 12, 1)))
+    added_adult(admin)
+    opened(admin)
+    save(
+        admin,
+        category(month_page(admin, "2026-11"), "Food")["id"],
+        "1.00",
+        month=LEFT_MONTH,
+    )
+    page = month_page(admin, "2026-11")
+    assert page["not_shown"], page
+    text = str(page["not_shown"])
+    assert "1.00" not in text and "Alex" not in text
+
+
+def test_no_reasons_when_pay_cannot_be_read(admin, clock, monkeypatch):
+    clock(at((2026, 12, 1)))
+
+    def broken(*_, **__):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(pay_month, "read_year", broken)
+    page = month_page(admin, "2026-11")
+    assert page["pay_error"] is True and page["not_shown"] == []

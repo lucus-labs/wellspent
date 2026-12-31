@@ -65,12 +65,22 @@ const readableLeft = (page) => (page.left === null
   || (page.month_over && !page.pay_error && isPayMoney(page.left?.amount) && typeof page.left.over === 'boolean'
     && !(page.left.over && page.left.amount === '0.00')))
 
+const ROLE_REASONS = ['not_entered', 'out_of_range']
+const ROLE_FREE_REASONS = ['no_rules', 'no_spending']
+
+// Reasons what's left isn't shown. They name a role, never a name; there are none beside an amount or a pay error.
+const readableNotShown = (page) => Array.isArray(page.not_shown)
+  && (page.not_shown.length === 0 || (page.left === null && !page.pay_error))
+  && page.not_shown.every((item) => (ROLE_FREE_REASONS.includes(item?.reason) && item.role === null)
+    || (ROLE_REASONS.includes(item?.reason) && ['owner', 'other_adult'].includes(item.role)
+      && page.adults.some((adult) => adult.role === item.role)))
+
 // Either the pay for each adult, or a sign that it couldn't be read. Never both.
 function readablePay(page) {
   if (typeof page.month_over !== 'boolean' || typeof page.pay_error !== 'boolean' || !readableLeft(page)) return false
-  if (page.pay_error) return page.adults === null && page.arrived_total === null
+  if (page.pay_error) return page.adults === null && page.arrived_total === null && readableNotShown(page)
   return isPayMoney(page.arrived_total) && Array.isArray(page.adults) && page.adults.length >= 1 && page.adults.length <= 2
-    && page.adults.every((adult, at) => adult?.role === (at ? 'other_adult' : 'owner')
+    && readableNotShown(page) && page.adults.every((adult, at) => adult?.role === (at ? 'other_adult' : 'owner')
       && (adult.name === null || typeof adult.name === 'string') && STATES.includes(adult.state)
       && Array.isArray(adult.pays) && adult.pays.every(isPay))
 }

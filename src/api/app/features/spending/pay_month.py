@@ -34,7 +34,12 @@ def pay_for_month(household: UUID, month: date, today: date) -> dict[str, Any]:
     except Exception as error:  # noqa: BLE001 - any failure is a pay error
         # Only the kind of failure is logged, never anything from the household.
         logger.error("Pay could not be read (%s)", type(error).__name__)
-        return {"adults": None, "pay_error": True, "arrived_total": None}
+        return {
+            "adults": None,
+            "pay_error": True,
+            "arrived_total": None,
+            "no_rules": False,
+        }
     total = Decimal("0.00")
     adults = []
     for adult in year.adults:
@@ -63,4 +68,6 @@ def pay_for_month(household: UUID, month: date, today: date) -> dict[str, Any]:
         "adults": adults,
         "pay_error": False,
         "arrived_total": format(total, ".2f"),
+        # Only for the reasons; routes.py takes it out before the page is sent.
+        "no_rules": year.rules is None,
     }
