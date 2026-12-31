@@ -142,8 +142,19 @@ def without_classes(text: str) -> str:
     return PARTS.sub(plain, text)
 
 
-def added_tests_problem(before: str, after: str) -> str | None:
-    """Return why a test file gained more than imports, and tests at its end."""
+def added_tests_problem(before: str, after: str, anywhere: bool = False) -> str | None:
+    """Return why a test file gained more than imports, and tests at its end.
+
+    With `anywhere`, tests can change anywhere in the file, but new tests still can't skip,
+    mock or share setup.
+    """
+    if anywhere:
+        _, added, _ = changed_lines(before, after)
+        return (
+            "new tests that skip, mock or share setup"
+            if TEST_SETUP.search("\n".join(added))
+            else None
+        )
     more = "a test file with more than new tests at its end"
     new = after.split("\n")
     old = before.rstrip("\n").split("\n")
@@ -240,6 +251,8 @@ class FileCheck:
     after: Files
     # Returns a file's text from its content hash.
     read: Callable[[str], str]
+    # The feature folders of a story that its feature allows to merge by itself.
+    own: tuple[str, ...] = ()
 
     def reasons(self, change: Change) -> list[str]:
         """Return why this file's change waits for the owner, if it does."""
@@ -271,18 +284,21 @@ class FileCheck:
         texts = (old or "", new)
         if any(len(t) > MAX_CHARACTERS or t.count("\n") > MAX_LINES for t in texts):
             return ["too large to compare"]
-        reasons = self._text_reasons(path, old, new)
+        own = any(is_under(path, folder) for folder in self.own)
+        reasons = self._text_reasons(path, old, new, own)
         if styling_only and (
             old is None or without_classes(old) != without_classes(new)
         ):
             reasons.insert(0, "shared, and more than its styling changed")
         return reasons
 
-    def _text_reasons(self, path: str, old: str | None, new: str) -> list[str]:
+    def _text_reasons(
+        self, path: str, old: str | None, new: str, own: bool = False
+    ) -> list[str]:
         if style_references_changed(path, old or "", new):
             return ["changing what a style refers to"]
         if self.policy.is_test(path):
-            problem = None if old is None else added_tests_problem(old, new)
+            problem = None if old is None else added_tests_problem(old, new, own)
             return [problem] if problem else []
         versions = (old or "", new)
         if path.endswith(".vue"):
@@ -297,9 +313,14 @@ class FileCheck:
         words = self.rules.words
         touched = removed + added + passed
         amounts = {"an amount"} if any(map(MONEY.search, touched)) else set()
+        # Reference examples and CI guard a story's own feature, not a reader.
         found = {
-            "changing words about money": words_in(touched, words["money"]) | amounts,
-            "changing words about deleting": words_in(touched, words["deleting"]),
+            "changing words about money": set()
+            if own
+            else words_in(touched, words["money"]) | amounts,
+            "changing words about deleting": set()
+            if own
+            else words_in(touched, words["deleting"]),
             "adding something required": words_in(added, ["required"]),
             "using a test file": {
                 "test or spec" for line in added if TEST_FILE.search(line)

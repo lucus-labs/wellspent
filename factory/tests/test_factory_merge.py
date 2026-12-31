@@ -713,7 +713,10 @@ def test_one_unreadable_pull_request_doesnt_hide_the_others(
 
 
 def file_reasons(
-    old: dict[str, str], new: dict[str, str], mode: str = "100644"
+    old: dict[str, str],
+    new: dict[str, str],
+    mode: str = "100644",
+    own: tuple[str, ...] = (),
 ) -> list[str]:
     texts = {blob(text): text for text in [*old.values(), *new.values()]}
     before = {path: ("100644", blob(text)) for path, text in old.items()}
@@ -725,7 +728,7 @@ def file_reasons(
         for path in sorted(old.keys() | new.keys())
         if before.get(path) != after.get(path)
     ]
-    check = FileCheck(POLICY, RULES, before, after, texts.__getitem__)
+    check = FileCheck(POLICY, RULES, before, after, texts.__getitem__, own)
     return list(file_problems(check, changes))
 
 
@@ -1141,3 +1144,83 @@ def test_the_whole_file_must_arrive(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(GitHub, "request", lambda *_: answer)
     with pytest.raises(GitHubError, match="all of file"):
         client.text_of("1")
+
+
+# A story's own feature folders, in the shape of #163 (spending).
+SPENDING_API = "src/api/app/features/spending/routes.py"
+SPENDING_TEST = "src/api/app/features/spending/tests/test_routes.py"
+SPENDING_WEB = "src/web/src/features/spending/Spending.vue"
+OWN = ("src/api/app/features/spending", "src/web/src/features/spending")
+
+
+def test_words_about_money_and_deleting_wait_outside_a_story() -> None:
+    old = {SPENDING_API: "def total():\n    return 0\n"}
+    new = {SPENDING_API: "def total(amount):\n    return delete(amount)\n"}
+    reasons = " ".join(file_reasons(old, new))
+    assert "money" in reasons and "deleting" in reasons
+
+
+def test_a_story_may_change_words_about_money_in_its_own_feature() -> None:
+    old = {SPENDING_API: "def total():\n    return 0\n"}
+    new = {SPENDING_API: "def total(amount):\n    return delete(amount)\n"}
+    assert file_reasons(old, new, own=OWN) == []
+
+
+def test_a_story_may_edit_its_own_features_existing_tests() -> None:
+    old = {
+        SPENDING_TEST: "def test_a():\n    assert 1\n\n\ndef test_b():\n    assert 2\n"
+    }
+    new = {
+        SPENDING_TEST: "def test_a():\n    assert 1 == 1\n\n\ndef test_b():\n    assert 2\n"
+    }
+    assert file_reasons(old, new)
+    assert file_reasons(old, new, own=OWN) == []
+
+
+def test_own_tests_still_can_not_skip_or_share_setup() -> None:
+    old = {SPENDING_TEST: "def test_a():\n    assert 1\n"}
+    new = {SPENDING_TEST: "@pytest.mark.skip\ndef test_a():\n    assert 1\n"}
+    assert file_reasons(old, new, own=OWN) == [
+        "new tests that skip, mock or share setup"
+    ]
+
+
+def test_shared_files_and_other_features_keep_every_rule() -> None:
+    for path in ("src/web/src/components/ui/Row.vue", "src/api/app/features/pay/r.py"):
+        old, new = {path: "a = 1\n"}, {path: "money = 2\n"}
+        assert file_reasons(old, new, own=OWN)
+
+
+def test_only_a_locked_story_folders_inside_features_are_its_own(github: Fake) -> None:
+    story_feature(github, AUTO)
+    github.issues[13]["body"] += (
+        "\nIt adds src/web/src/features/spending/ and its API.\n"
+    )
+    github.issues[14]["body"] = (
+        "### Folders\n\nsrc/api/app/features/spending\n"
+        "src/web/src/features/spending/\nsrc/web/src/components\n"
+        "src/api/app/features\nsrc/web/src/features/index.js\n"
+        "src/api/app/features/__init__.py\n"
+    )
+    assert merge.own_feature_folders(github, POLICY, github.pull) == OWN
+    github.issues[14]["locked"] = False
+    assert merge.own_feature_folders(github, POLICY, github.pull) == ()
+
+
+def test_a_story_can_not_claim_another_features_folder(github: Fake) -> None:
+    story_feature(github, AUTO)
+    github.issues[13]["body"] += "\nIt adds src/web/src/features/spending/.\n"
+    github.issues[14]["body"] = (
+        "### Folders\n\nsrc/web/src/features/spending\n"
+        "src/web/src/features/pay/\nsrc/api/app/features/spendingx\n"
+    )
+    own = merge.own_feature_folders(github, POLICY, github.pull)
+    assert own == ("src/web/src/features/spending",)
+    path = "src/web/src/features/pay/Pay.vue"
+    assert file_reasons({path: "a = 1\n"}, {path: "money = 2\n"}, own=own)
+
+
+def test_a_lookalike_folder_does_not_own_another_feature() -> None:
+    path = "src/web/src/features/spendingx/a.js"
+    old, new = {path: "a = 1\n"}, {path: "money = 2\n"}
+    assert file_reasons(old, new, own=OWN)
