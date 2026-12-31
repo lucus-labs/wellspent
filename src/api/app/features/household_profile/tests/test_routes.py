@@ -322,6 +322,9 @@ def test_n3_failed_save_is_logged_without_the_details(
 # Two saves at once
 
 
+TRANSACTION_CONTROL = {"BEGIN", "COMMIT", "ROLLBACK"}
+
+
 def waiting_statement(database_url: str, holder: int) -> str:
     """Wait for a save to be blocked by the holder, and return what it's running."""
     deadline = monotonic() + 30
@@ -332,7 +335,9 @@ def waiting_statement(database_url: str, holder: int) -> str:
             holder,
         )
         # PostgreSQL can show the transaction's BEGIN before the statement it waits on.
-        statements = [row["query"] for row in rows if row["query"] != "BEGIN"]
+        statements = [
+            row["query"] for row in rows if row["query"] not in TRANSACTION_CONTROL
+        ]
         if statements:
             statement: str = statements[0]
             return statement
