@@ -72,4 +72,5 @@ What to do about a `Look:` line depends on its reason:
 
 Run `python3 $issues stopped <number>` (the story or issue you're working on, and its pull request if it has one) before
 each step. It prints `#<number> is not stopped.`, or fails with `Stopped: …`. Then stop work
-and post a [stop report](../../guide/stop-report.md). Don't try to get around a stop.
+and post a [stop report](../../guide/stop-report.md). Don't try to get around a stop. Then follow the [wake after a
+resume](../../guide/flow.md#pull-the-cord) steps to notice the owner's `/factory-resume`.
