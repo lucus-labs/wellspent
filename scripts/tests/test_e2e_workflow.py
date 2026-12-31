@@ -1,5 +1,6 @@
 """Check the browser test workflow's selection and isolation contract."""
 
+import re
 from pathlib import Path
 
 import yaml  # type: ignore[import-untyped]
@@ -22,6 +23,12 @@ def test_browser_workflow_defaults_to_smoke_and_allows_explicit_groups() -> None
     assert job["env"]["E2E_GROUP"] == "${{ inputs.group || 'smoke' }}"
     steps = job["steps"]
     assert steps[0]["with"]["persist-credentials"] is False
+    actions = [step["uses"] for step in steps if "uses" in step]
+    assert len(actions) == 2
+    assert all(
+        re.fullmatch(r"actions/(checkout|setup-node)@[0-9a-f]{40}", action)
+        for action in actions
+    )
     run = next(
         step["run"]
         for step in steps
