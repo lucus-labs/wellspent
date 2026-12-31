@@ -5,7 +5,7 @@ import SpendingScreen from './SpendingScreen.vue'
 const NAMES = ['Housing', 'Food', 'Transportation', 'Household costs', 'Clothing', 'Health', 'Personal care', 'Recreation', 'Other']
 const idOf = (name) => `00000000-0000-4000-8000-${String(NAMES.indexOf(name) + 1).padStart(12, '0')}`
 const payOf = (adults = [{ role: 'owner', name: 'Alex', state: 'not_entered', pays: [] }], total = '0.00') => ({
-  month_over: false, pay_error: false, adults, arrived_total: total,
+  month_over: false, pay_error: false, adults, arrived_total: total, left: null,
 })
 const empty = () => ({
   month: '2027-07',
@@ -60,8 +60,8 @@ const focused = (selector) => expect(document.activeElement).toBe(wrapper.get(se
 it('E1: opens this month with the nine categories, all saying Nothing entered, and says what to leave out', async () => {
   await show()
   expect(requests).toMatchObject([{ request: open, headers: { 'X-CSRF-Token': 'csrf-token' } }])
-  expect(wrapper.findAll('h3:not(#spending-pay-title)').map((heading) => heading.text())).toEqual(NAMES)
-  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
+  expect(wrapper.findAll('h3:not(#spending-pay-title):not(#spending-left-title)').map((heading) => heading.text())).toEqual(NAMES)
+  expect(wrapper.findAll('h3:not(#spending-pay-title):not(#spending-left-title)')).toHaveLength(9)
   expect(wrapper.text().match(/Nothing entered/g)).toHaveLength(9)
   expect(wrapper.text()).toContain('July 2027')
   expect(wrapper.text()).toContain('Everyone in your household who signs in can see and change these totals.')
@@ -177,7 +177,7 @@ it('E5: when spending cannot be loaded, says so and shows no amounts or Nothing 
   expect(wrapper.findAll('h3')).toHaveLength(0)
   answers[open] = () => json(empty())
   await press('Try again')
-  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
+  expect(wrapper.findAll('h3:not(#spending-pay-title):not(#spending-left-title)')).toHaveLength(9)
   expect(wrapper.text()).not.toContain("We couldn't load spending.")
 })
 
@@ -279,7 +279,7 @@ it('E2: choosing an earlier month shows its own totals, and a save goes to that 
   await flushPromises()
   expect(wrapper.text()).toContain('June 2027')
   expect(wrapper.get(FOOD).text()).toContain('Nothing entered')
-  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
+  expect(wrapper.findAll('h3:not(#spending-pay-title):not(#spending-left-title)')).toHaveLength(9)
   expect(wrapper.text().match(/Nothing entered/g)).toHaveLength(9)
   await press('Enter Food, June 2027')
   await wrapper.get(`${FOOD}-amount`).setValue('2,100.00')
@@ -570,7 +570,7 @@ it('S4 E1: lists each adult with each pay marked arrived, and counts $7,500.00 b
   expect(text).toContain('November 15: $3,200.00, arrived')
   expect(text).toContain('Pay that arrived: $7,500.00, before anything comes off.')
   expect(text).not.toContain("isn't over")
-  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
+  expect(wrapper.findAll('h3:not(#spending-pay-title):not(#spending-left-title)')).toHaveLength(9)
 })
 
 it('S4 E2: a pay that has not arrived is listed as not arrived, and the page says the month is not over', async () => {
@@ -635,7 +635,7 @@ it('S4 E5: pay that cannot be loaded says so in an alert and shows no adult as h
   expect(paySection().get('[role="alert"]').text()).toBe("Pay can't be loaded.")
   expect(paySection().text()).not.toContain("isn't entered")
   expect(paySection().text()).not.toContain('$')
-  expect(wrapper.findAll('h3:not(#spending-pay-title)')).toHaveLength(9)
+  expect(wrapper.findAll('h3:not(#spending-pay-title):not(#spending-left-title)')).toHaveLength(9)
 })
 
 it('S4: an answer with pay missing or mixed up counts as not loaded', async () => {
@@ -714,4 +714,85 @@ it('S3/S4: a save keeps its new total on screen when the answer says pay could n
   expect(wrapper.get(FOOD).text()).toContain('$321.00')
   expect(wrapper.text()).not.toContain("This total wasn't saved")
   expect(paySection().text()).toContain("Pay can't be loaded.")
+})
+
+// What's left (story 5)
+const ALEX = { role: 'owner', name: 'Alex', state: 'estimated', pays: [] }
+const finished = (left, { total = '7500.00', adults = [ALEX], over = true, full = true } = {}) => {
+  const answer = { ...empty(), ...payOf(adults, total), month_over: over, left }
+  if (full) answer.categories.forEach((category) => { category.total = { amount: '1.00', description: null } })
+  return answer
+}
+const leftText = () => wrapper.get('[data-left]').text()
+
+it('left E1: says what is left in a status area', async () => {
+  answers[open] = () => json(finished({ amount: '3310.00', over: false }))
+  await show()
+  expect(leftText()).toBe("What's left: $3,310.00")
+  expect(wrapper.get('[data-left]').attributes('role')).toBe('status')
+})
+
+it('left E2: an overspend says how much more, never $0 or a minus sign; exactly zero is left', async () => {
+  answers[open] = () => json(finished({ amount: '350.00', over: true }))
+  await show()
+  expect(leftText()).toBe('You spent $350.00 more than your pay before anything comes off')
+  expect(leftText()).not.toContain('-')
+  wrapper.unmount()
+  answers[open] = () => json(finished({ amount: '0.00', over: false }))
+  await show()
+  expect(leftText()).toBe("What's left: $0.00")
+})
+
+it('left E3: everyone with no salary still shows the overspend', async () => {
+  const sam = { ...ALEX, role: 'other_adult', name: 'Sam', state: 'no_salary' }
+  answers[open] = () => json(finished({ amount: '400.00', over: true }, { total: '0.00', adults: [{ ...ALEX, state: 'no_salary' }, sam] }))
+  await show()
+  expect(leftText()).toBe('You spent $400.00 more than your pay before anything comes off')
+})
+
+it('left E4: always says what is not counted and that pay is a full-year estimate', async () => {
+  await show()
+  expect(wrapper.text()).toContain("Only pay from a salary counts as income for now, so what's left can be too low.")
+  expect(wrapper.text()).toContain('Pay is an estimate for a full year, so what\'s left can be too high if other amounts come off or if a job started or ended partway through the year.')
+})
+
+it.each([
+  ['the month is not over', { over: false }, "This month isn't over"],
+  ["an adult's pay is missing", { adults: [{ ...ALEX, state: 'not_entered' }] }, "An adult's pay is missing"],
+  ['a category has nothing entered', { full: false }, 'A category has nothing entered'],
+])('left E5: no amount and a reason when %s', async (_, options, reason) => {
+  answers[open] = () => json(finished(null, { over: true, ...options }))
+  await show()
+  expect(leftText()).toContain("We can't work out what's left yet.")
+  expect(leftText()).toContain(reason)
+  expect(leftText()).not.toContain('$')
+})
+
+it('left E5: pay that cannot be loaded says so, with no amount and no adult without pay', async () => {
+  answers[open] = () => json({ ...empty(), month_over: true, pay_error: true, adults: null, arrived_total: null, left: null })
+  await show()
+  expect(leftText()).toBe("Pay and spending can't be loaded.")
+  expect(wrapper.text()).not.toContain('no salary')
+  expect(wrapper.text()).not.toContain("pay isn't entered")
+})
+
+it('left E5: spending that cannot be loaded shows no amount', async () => {
+  answers[open] = () => json({ detail: 'x' }, 500)
+  await show()
+  expect(wrapper.find('[data-left]').exists()).toBe(false)
+  expect(wrapper.text()).toContain("We couldn't load spending.")
+})
+
+it('left N2: a long amount wraps instead of scrolling sideways', async () => {
+  answers[open] = () => json(finished({ amount: '999999999.00', over: true }))
+  await show()
+  expect(wrapper.get('[data-left]').classes()).toContain('[overflow-wrap:anywhere]')
+  expect(leftText()).toContain('$999,999,999.00')
+})
+
+it('left: an answer with a negative or contradictory amount is refused', async () => {
+  answers[open] = () => json(finished({ amount: '-5.00', over: true }))
+  await show()
+  expect(wrapper.find('[data-left]').exists()).toBe(false)
+  expect(wrapper.text()).toContain("We couldn't load spending.")
 })

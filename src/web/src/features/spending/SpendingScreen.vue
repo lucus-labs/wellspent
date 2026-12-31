@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import SpendingPay from './SpendingPay.vue'
+import SpendingLeft from './SpendingLeft.vue'
 import SpendingCategory from './SpendingCategory.vue'
 import { monthFor, monthName, monthsIn, yearsUpTo } from './spending.js'
 import { useSpending } from './useSpending.js'
@@ -108,6 +109,7 @@ onMounted(load)
     </Alert>
     <template v-if="page">
       <SpendingPay :page="page" :month-name="month" />
+      <SpendingLeft :page="page" />
       <SpendingCategory
         v-for="category in page.categories"
         :key="category.id"

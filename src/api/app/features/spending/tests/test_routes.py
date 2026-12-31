@@ -74,9 +74,14 @@ def check_shape(response):
         "adults",
         "pay_error",
         "arrived_total",
+        "left",
         "categories",
     }
     assert isinstance(page["month_over"], bool)
+    if page["left"] is not None:
+        assert set(page["left"]) == {"amount", "over"}
+        assert len(page["left"]["amount"].split(".")[1]) == 2
+        assert not page["left"]["amount"].startswith("-")
     if page["pay_error"]:
         assert page["adults"] is None and page["arrived_total"] is None
     else:
@@ -1013,3 +1018,101 @@ def test_n1_pay_needs_a_current_account_and_sign_in(
     assert response.status_code == (503 if state == "off" else 401)
     assert "2150" not in response.text and "Alex" not in response.text
     assert "arrived_total" not in response.text
+
+
+# What's left (story 5)
+LEFT_MONTH = f"{SPENDING}/2026-11"
+
+
+def fill(client, amounts, skip=()):
+    """Type a total in every category (except those skipped), the first ones from amounts."""
+    page = month_page(client, "2026-11")
+    names = [item["name"] for item in page["categories"]]
+    for name, amount in zip(names, amounts + ["0.00"] * len(names), strict=False):
+        if name not in skip:
+            saved = save(client, category(page, name)["id"], amount, month=LEFT_MONTH)
+            assert saved.status_code == 200, saved.text
+    return month_page(client, "2026-11")
+
+
+def test_e1_left_is_arrived_pay_minus_every_total(admin, clock):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+    opened(admin)
+    page = fill(admin, ["4,000.00", "190.00"])
+    assert page["left"] == {"amount": "3310.00", "over": False}
+
+
+def test_e2_overspending_is_an_amount_with_over_set_and_exactly_zero_is_not_over(
+    admin, clock
+):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+    opened(admin)
+    assert fill(admin, ["7,850.00"])["left"] == {"amount": "350.00", "over": True}
+    assert fill(admin, ["7,500.00"])["left"] == {"amount": "0.00", "over": False}
+
+
+def test_e3_everyone_with_no_salary_is_zero_pay_not_a_gap(admin, clock):
+    clock(at((2026, 12, 1)))
+    adult = added_adult(admin)
+    put_pay(admin, 2026, "owner", NO_SALARY)
+    put_pay(admin, 2026, f"other-adult/{adult}", NO_SALARY)
+    opened(admin)
+    page = fill(admin, ["400.00"])
+    assert page["arrived_total"] == "0.00"
+    assert page["left"] == {"amount": "400.00", "over": True}
+
+
+def test_e5_no_amount_while_the_month_is_not_over(admin, clock):
+    clock(at((2026, 12, 29)))
+    alex_and_sam(admin)
+    opened(admin)
+    page = fill(admin, ["1.00"])
+    page = check_shape(admin.get(f"{SPENDING}/2026-12"))
+    assert page["month_over"] is False and page["left"] is None
+
+
+def test_e5_no_amount_when_an_adults_pay_is_missing(admin, clock):
+    clock(at((2026, 12, 1)))
+    adult = added_adult(admin)
+    put_pay(admin, 2026, "owner", TWICE)
+    opened(admin)
+    page = fill(admin, ["1.00"])
+    assert page["adults"][1]["state"] == "not_entered" and page["left"] is None
+    put_pay(admin, 2026, f"other-adult/{adult}", NO_SALARY)
+    assert month_page(admin, "2026-11")["left"] is not None
+
+
+def test_e5_no_amount_when_a_category_has_nothing_entered(admin, clock):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+    opened(admin)
+    page = fill(admin, ["1.00"], skip=("Other",))
+    assert category(page, "Other")["total"] is None and page["left"] is None
+
+
+def test_e5_no_amount_when_pay_cannot_be_read(admin, clock, monkeypatch):
+    clock(at((2026, 12, 1)))
+    alex_and_sam(admin)
+    opened(admin)
+    fill(admin, ["1.00"])
+
+    def broken(*_, **__):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(pay_month, "read_year", broken)
+    page = month_page(admin, "2026-11")
+    assert page["pay_error"] is True and page["left"] is None
+
+
+def test_n1_left_is_exact_decimal_cents():
+    from decimal import Decimal
+
+    from app.features.spending.left import left_for, work_out
+
+    totals = [Decimal("0.10"), Decimal("0.20"), Decimal("0.01")]
+    assert work_out(Decimal("0.31"), totals) == {"amount": "0.00", "over": False}
+    pay = {"pay_error": False, "adults": [], "arrived_total": "0.31"}
+    assert left_for(True, pay, totals) == {"amount": "0.00", "over": False}
+    assert left_for(True, pay, []) is None
