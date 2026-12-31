@@ -172,8 +172,9 @@ Then the owner chooses **Merge when ready** again.
 ## See what could merge by itself
 
 The factory merge report says which open pull requests could merge without the owner, and
-why each of the others waits. It only reports: it merges nothing and changes nothing on
-GitHub. Nothing merges by itself yet, so the owner still merges every pull request.
+why each of the others waits. In `report` mode, which is how it ships, it only reports:
+it merges nothing and changes nothing on GitHub, so the owner still merges every pull
+request. For each one it says "would merge" or "would wait", with the reasons.
 
 The rules are in `merge` in the policy. If a setting is missing, unknown or written twice,
 nothing can merge.
@@ -182,7 +183,7 @@ nothing can merge.
 |---|---|
 | Tier 0 or 1, with no design | It could merge, if it meets everything below |
 | Tier 3, approved with `/factory-approve` | It could merge once `tier_3` is on |
-| A story of an approved feature | It could merge once `stories` is on, which isn't possible yet |
+| A story of an approved feature that also has `factory:auto-merge` | It could merge. Both labels must be the owner's, and the feature can't have been edited since |
 | Anything else | The owner merges it |
 
 Every pull request needs all of these:
@@ -194,6 +195,10 @@ Every pull request needs all of these:
   and its base has always been `main`.
 
 A Tier 3 pull request also can't close any issue when it merges.
+
+Feature API files (`src/api/app/features/**`) are on `merge.allowed`, so they can merge
+under an approved feature. Sign-in, existing saved data, deployment and the factory itself
+never can.
 
 Everything waits while the line is paused (see [Pull the cord](#pull-the-cord)), and
 until CI passes on the newest commit of `main`. It also waits if a revert is among the
@@ -425,10 +430,41 @@ stops working.
 - **Actions policy "Allow the factory gate to start".** It allows `pull_request_target`
   and `workflow_run` to start `factory-gate.yml`, and nothing else. Without it the gate
   never runs, so **Factory result** is never reported.
+- **The merger App, the environment `factory-merge` and the label `factory:auto-merge`,**
+  described in [Merge by itself](#merge-by-itself). They matter only once `mode` is
+  `merge`.
 - **Labels `factory:stop` and `factory:paused`, and issue #1** as the pause issue. A
   label that doesn't exist can't be added, so the cord doesn't work without them.
 - The rules on `main` and the merge queue settings, described in the first item of
   [Known gaps](#known-gaps).
+
+## Merge by itself
+
+Only `mode` in `merge` of the policy turns this on. It ships as `"report"`. Turning it on
+is its own Tier 3 pull request, after at least five pull requests have gone through the
+report and the owner agrees it judged them right.
+
+- **The label `factory:auto-merge`** goes on a feature, added only by the owner. A story
+  can merge by itself only if its feature has both this label and
+  `factory:feature-approved`, each added by the owner (GitHub can show the repository's
+  organization as the one who did it, and that counts), and the feature hasn't been
+  edited since. Remove the label to switch it off.
+- **In `merge` mode,** the `queue` job of **Factory merge report** runs after the report.
+  It reads the mode first, and is skipped in `report` mode, so the key is never used.
+  Right before queueing it looks again at the stop state (the pull request, its story and
+  feature, and #1), whether `main` is red or has a revert, and whether the head moved. It
+  then calls GraphQL `enqueuePullRequest` with `expectedHeadOid` set to the commit it
+  judged, so GitHub refuses if the branch moved. The queue then tests it with the latest
+  `main`. It never calls `enablePullRequestAutoMerge` and never merges directly. A Tier 3
+  pull request is never queued by it.
+- **The merger App** is a second GitHub App, apart from the gate's. Permissions: Contents
+  read and write, Pull requests read and write, Metadata read, Issues read. No webhook.
+  Install it only on this repository. It asks for a token with only contents write, pull
+  requests write and issues read.
+- **The environment `factory-merge`** holds the variable `FACTORY_MERGE_APP_ID` and the
+  secret `FACTORY_MERGE_APP_PRIVATE_KEY`. Its deployment branches are limited to `main`.
+  Create it, with that rule, before turning `merge` on. A job that names an environment
+  that doesn't exist makes one with no rules.
 
 ## Pull the cord
 

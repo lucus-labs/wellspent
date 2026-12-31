@@ -159,7 +159,8 @@ def settings(**changes: Any) -> dict[str, Any]:
         settings(mode="Report"),
         settings(tier_3="false"),
         settings(tier_3=None),
-        settings(stories=True),
+        settings(stories="yes"),
+        settings(mode="auto"),
         settings(stories=0),
         settings(allowed=[]),
         settings(wait=[""]),
@@ -188,7 +189,7 @@ def test_a_setting_written_twice_stops_only_the_merge_rules(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     text = POLICY_FILE.read_text("utf-8")
-    twice = text.replace('"stories": false,', '"stories": false, "stories": false,')
+    twice = text.replace('"stories": true,', '"stories": true, "stories": true,')
     file = tmp_path / "policy.json"
     file.write_text(twice, encoding="utf-8")
     monkeypatch.setattr("factory.policy.POLICY_FILE", file)
@@ -540,19 +541,109 @@ def test_a_factory_change_that_closes_any_issue_waits(
     assert "would close 1 issue" in waits(github)
 
 
-def test_a_story_waits_for_its_switch(
-    github: Fake, monkeypatch: pytest.MonkeyPatch
-) -> None:
+AUTO = "factory:auto-merge"
+
+
+def story_feature(github: Fake, *labels: str) -> None:
+    """Make the pull request a story of design #13, for feature #12."""
+    github.add_issue(12, "factory:feature-approved", *labels)
+    github.add_issue(13, body="### Feature\n\n#12\n\n### Folders\n\ndocs\n")
+    github.add_issue(14, locked=True)
+    github.pull["body"] = f"Design: #13\nCloses #14\n\n{UX}"
+
+
+def story_decision(
+    github: Fake,
+    monkeypatch: pytest.MonkeyPatch,
+    *labels: str,
+    rules: MergeRules = RULES,
+) -> merge.Decision:
+    # The gate has its own tests. Take its pass on a plain pull request first.
     report = merge.check(github, POLICY, 7, HEAD, 0)
     report.checked_as = Outcome.STORY
     monkeypatch.setattr(merge, "check", lambda *_: report)
-    github.pull["body"] = f"Design: #13\nCloses #14\n\n{UX}"
-    assert "Builds: story #14" in waits(github)
-
+    story_feature(github, *labels)
     github.add_comment(7, QA.replace("nothing planned", "story #14"))
-    decision = decide(github, POLICY, RULES, 7, wait=0)
+    return decide(github, POLICY, rules, 7, wait=0)
+
+
+def test_a_story_waits_for_its_switch(
+    github: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    off = MergeRules(settings(stories=False))
+    decision = story_decision(github, monkeypatch, AUTO, rules=off)
     assert (decision.waits, decision.merges) == ((), False)
     assert "`stories`" in str(decision)
+
+
+def test_a_story_of_a_feature_with_both_labels_would_merge(
+    github: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert story_decision(github, monkeypatch, AUTO).merges
+
+
+@pytest.mark.parametrize("who", ["lucusc", "lucus-labs", "LUCUS-LABS"])
+def test_the_owner_or_the_organization_can_add_the_label(
+    github: Fake, who: str
+) -> None:
+    story_feature(github)
+    github.events[12].append(
+        github.event("labeled", "2026-12-27T04:50:00Z", "factory:auto-merge", who)
+    )
+    github.issues[12]["labels"].append({"name": "factory:auto-merge"})
+    assert merge.auto_merge_problem(github, POLICY, github.pull) is None
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (lambda g: g.issues[12]["labels"].pop(), "doesn't have"),
+        (
+            lambda g: g.events[12][-1].update(actor=user("stranger")),
+            "someone other than",
+        ),
+        (lambda g: g.edited.update({12: "2026-12-27T05:00:00Z"}), "edited after"),
+        (lambda g: g.issues[12].update(user=user("stranger")), "wasn't filed"),
+        (lambda g: g.issues[12].update(state="closed"), "is closed"),
+        (lambda g: g.pull.update(body="Closes #14"), "doesn't name one design"),
+    ],
+)
+def test_a_story_needs_the_owners_label_on_an_unedited_feature(
+    github: Fake, change: Callable[[Fake], object], reason: str
+) -> None:
+    story_feature(github)
+    github.events[12].append(
+        github.event("labeled", "2026-12-27T04:50:00Z", "factory:auto-merge")
+    )
+    github.issues[12]["labels"].append({"name": "factory:auto-merge"})
+    change(github)
+    problem = merge.auto_merge_problem(github, POLICY, github.pull)
+    assert problem
+    assert reason in problem
+
+
+def test_an_edit_before_the_label_doesnt_void_it(github: Fake) -> None:
+    story_feature(github)
+    github.events[12].append(
+        github.event("labeled", "2026-12-27T04:50:00Z", "factory:auto-merge")
+    )
+    github.issues[12]["labels"].append({"name": "factory:auto-merge"})
+    github.edited[12] = "2026-12-27T04:00:00Z"
+    github.events[12][0]["created_at"] = "2026-12-27T04:30:00Z"
+    assert merge.auto_merge_problem(github, POLICY, github.pull) is None
+
+
+def test_a_feature_without_the_switch_makes_its_story_wait(
+    github: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    decision = story_decision(github, monkeypatch)
+    assert not decision.merges
+    assert "factory:auto-merge" in " ".join(decision.waits)
+
+
+def test_the_feature_api_can_merge_by_itself() -> None:
+    path = "src/api/app/features/plan/routes.py"
+    assert file_reasons({path: "a = 1\n"}, {path: "a = 2\n"}) == []
 
 
 # Everything at once
@@ -704,14 +795,13 @@ def test_real_changes_that_waited(
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
-        ("src/api/app/features/plan/routes.py", "not on the list"),
         ("src/web/src/features/index.js", "always the owner's"),
         (f"{PLAN}index.js", "always the owner's"),
         (f"{PLAN}data.json", "not on the list"),
         ("src/web/src/components/ui/card/index.js", "not on the list"),
         ("src/web/src/components/ui/card/Card.VUE", "not on the list"),
         ("src/web/src/modules/auth/SignInView.vue", "Sign-in"),
-        ("src/api/app/features/plan/README.md", "not on the list"),
+        ("src/api/app/modules/plan/routes.py", "guarded"),
         ("brandnew/README.md", "not on the list"),
         ("src/engine/README.md", "Calculations"),
         ("deploy/README.md", "Deployment"),

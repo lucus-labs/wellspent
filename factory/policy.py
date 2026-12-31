@@ -11,6 +11,7 @@ from typing import Any
 
 POLICY_FILE = Path(__file__).with_name("policy.json")
 NEVER = 99
+MERGE_MODES = ("report", "merge")
 
 FEATURE_ROOTS = ("src/api/app/features/", "src/web/src/features/")
 
@@ -57,12 +58,12 @@ class MergeRules:
         expected = {"mode", "tier_3", "stories", "words", *self.LISTS}
         if wrong := sorted(expected ^ data.keys()):
             raise SettingsError(f"Missing or unknown: {', '.join(map(str, wrong))}.")
-        if data["mode"] != "report":
-            raise SettingsError("`mode` can only be `report`.")
+        if data["mode"] not in MERGE_MODES:
+            raise SettingsError("`mode` can only be `report` or `merge`.")
         if not isinstance(data["tier_3"], bool):
             raise SettingsError("`tier_3` must be true or false.")
-        if data["stories"] is not False:
-            raise SettingsError("`stories` can only be false.")
+        if not isinstance(data["stories"], bool):
+            raise SettingsError("`stories` must be true or false.")
         words = data["words"]
         if not isinstance(words, dict) or words.keys() != set(self.WORDS):
             raise SettingsError(f"`words` needs exactly {' and '.join(self.WORDS)}.")
@@ -74,7 +75,9 @@ class MergeRules:
             ):
                 raise SettingsError(f"`{name}` must be a list of text.")
 
+        self.mode: str = data["mode"]
         self.tier_3: bool = data["tier_3"]
+        self.stories: bool = data["stories"]
         self.allowed = _compile(data["allowed"])
         self.styling_only = _compile(data["styling_only"])
         self.wait = _compile(data["wait"], re.IGNORECASE)

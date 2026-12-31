@@ -17,6 +17,8 @@ from factory.github import GitHub, GitHubError
 RESULT_NAME = "Factory result"
 KEY_VARIABLE = "FACTORY_APP_PRIVATE_KEY"
 ID_VARIABLE = "FACTORY_APP_ID"
+MERGE_KEY_VARIABLE = "FACTORY_MERGE_APP_PRIVATE_KEY"
+MERGE_ID_VARIABLE = "FACTORY_MERGE_APP_ID"
 MAX_SUMMARY = 60_000
 
 
@@ -63,23 +65,47 @@ def app_token(app_id: str, private_key: str, now: int) -> str:
     return f"{message}.{_encode(_sign(message.encode(), private_key))}"
 
 
-def sign_in(repo: str, api_url: str) -> GitHub:
-    """Return a client that can only write checks, and only in this repository."""
-    app_id = os.environ.get(ID_VARIABLE, "").strip()
-    private_key = os.environ.pop(KEY_VARIABLE, "")
+def _installation_client(
+    id_name: str,
+    key_name: str,
+    repo: str,
+    api_url: str,
+    permissions: dict[str, str],
+) -> GitHub:
+    """Return a client for one App's installation, limited to these permissions."""
+    app_id = os.environ.get(id_name, "").strip()
+    private_key = os.environ.pop(key_name, "")
     if not private_key.strip() or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", app_id):
-        raise GitHubError(f"{ID_VARIABLE} or {KEY_VARIABLE} is missing or invalid.")
+        raise GitHubError(f"{id_name} or {key_name} is missing or invalid.")
 
     app = GitHub(app_token(app_id, private_key, int(time.time())), repo, api_url)
     installation = int(app.get("/installation")["id"])
     answer = app.request(
         "POST",
         f"/app/installations/{installation}/access_tokens",
-        {"repositories": [repo.split("/")[1]], "permissions": {"checks": "write"}},
+        {"repositories": [repo.split("/")[1]], "permissions": permissions},
     )
     if not isinstance(answer, dict) or not answer.get("token"):
         raise GitHubError("GitHub didn't give the App a token.")
     return GitHub(answer["token"], repo, api_url)
+
+
+def sign_in(repo: str, api_url: str) -> GitHub:
+    """Return a client that can only write checks, and only in this repository."""
+    return _installation_client(
+        ID_VARIABLE, KEY_VARIABLE, repo, api_url, {"checks": "write"}
+    )
+
+
+def merger_sign_in(repo: str, api_url: str) -> GitHub:
+    """Return the merger App's client. Only the merge job asks, and only in `merge` mode."""
+    return _installation_client(
+        MERGE_ID_VARIABLE,
+        MERGE_KEY_VARIABLE,
+        repo,
+        api_url,
+        {"contents": "write", "pull_requests": "write", "issues": "read"},
+    )
 
 
 class Result:
