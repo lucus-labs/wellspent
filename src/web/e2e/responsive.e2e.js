@@ -39,6 +39,21 @@ test('@release loaded screens reflow at supported sizes in both themes', async (
   }
 })
 
+test('@release spending result is near the top before category entries on phones', async ({ member }) => {
+  await navigate(member, 'Spending')
+  const heading = member.getByRole('heading', { name: "What's left", exact: true })
+  const firstCategory = member.getByRole('group', { name: 'Housing', exact: true })
+  for (const viewport of [viewports.phone, viewports['small-phone']]) {
+    await member.setViewportSize(viewport)
+    await member.evaluate(() => window.scrollTo(0, 0))
+    await expect(heading).toBeVisible()
+    const resultBox = await heading.boundingBox()
+    const categoryBox = await firstCategory.boundingBox()
+    expect(resultBox.y).toBeLessThan(viewport.height + 80)
+    expect(resultBox.y).toBeLessThan(categoryBox.y)
+  }
+})
+
 test('@release spending validation is focused and visible at each size', async ({ member }) => {
   await navigate(member, 'Spending')
   const card = member.getByRole('group', { name: 'Housing', exact: true })

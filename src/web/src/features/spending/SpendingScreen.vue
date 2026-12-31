@@ -118,6 +118,9 @@ onMounted(load)
     </Alert>
     <SpendingLeft v-if="loadFailed && !page" :page="null" />
     <template v-if="page">
+      <aside class="min-w-0 border border-border bg-card p-5" aria-label="Spending result for the selected month">
+        <SpendingLeft :page="page" />
+      </aside>
       <div class="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_294px]">
         <div class="grid min-w-0 gap-4 md:grid-cols-2">
           <SpendingCategory
@@ -133,9 +136,8 @@ onMounted(load)
             @remove="remove(category)"
           />
         </div>
-        <aside class="flex min-w-0 flex-col gap-6 border border-border bg-card p-5" aria-label="Pay and spending context for the selected month">
+        <aside class="min-w-0 border border-border bg-card p-5" aria-label="Pay context for the selected month">
           <SpendingPay :page="page" :month-name="month" />
-          <SpendingLeft :page="page" />
         </aside>
       </div>
     </template>
