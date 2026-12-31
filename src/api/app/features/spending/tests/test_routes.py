@@ -1220,13 +1220,62 @@ def test_e3_pay_that_cannot_be_estimated_because_of_age_is_a_reason(
 
 def test_e3_an_adult_with_an_estimate_means_a_gap_is_not_a_reason_here(admin, clock):
     clock(at((2026, 12, 1)))
-    adult = added_adult(admin)
+    added_adult(admin)
     put_pay(admin, 2026, "owner", TWICE)
     opened(admin)
     page = fill(admin, ["1.00"])
-    assert page["adults"][1]["state"] == "not_entered" and page["left"] is None
+    assert [a["state"] for a in page["adults"]] == ["estimated", "not_entered"]
+    assert page["left"] is None
     assert page["not_shown"] == []
-    assert adult
+
+
+def test_e3_a_gap_with_a_no_salary_adult_beside_it_still_names_the_gap(admin, clock):
+    clock(at((2026, 12, 1)))
+    adult = added_adult(admin)
+    put_pay(admin, 2026, f"other-adult/{adult}", NO_SALARY)
+    opened(admin)
+    page = fill(admin, ["1.00"])
+    assert [a["state"] for a in page["adults"]] == ["not_entered", "no_salary"]
+    assert page["left"] is None
+    assert reasons(page) == [("not_entered", "owner")]
+
+
+def test_e3_a_no_salary_adult_beside_an_estimate_gives_no_reason(admin, clock):
+    clock(at((2026, 12, 1)))
+    adult = added_adult(admin)
+    put_pay(admin, 2026, "owner", TWICE)
+    put_pay(admin, 2026, f"other-adult/{adult}", NO_SALARY)
+    opened(admin)
+    page = fill(admin, ["1.00"])
+    assert page["left"] is not None
+    assert page["not_shown"] == []
+
+
+def test_e2_a_year_with_no_rules_and_two_adults_gives_one_no_rules_line(admin, clock):
+    clock(at((2026, 12, 1)))
+    added_adult(admin)
+    opened(admin)
+    page = month_page(admin, "2025-06")
+    assert reasons(page) == [("no_rules", None), ("no_spending", None)]
+
+
+def test_e1_a_total_of_exactly_zero_counts_as_entered(admin, clock):
+    clock(at((2026, 12, 1)))
+    opened(admin)
+    page = fill(admin, [])
+    assert all(c["total"] is not None for c in page["categories"])
+    assert reasons(page) == [("not_entered", "owner")]
+
+
+def test_not_shown_for_with_no_totals_lists_no_spending():
+    from decimal import Decimal
+
+    from app.features.spending.left import not_shown_for
+
+    pay = {"pay_error": False, "adults": [], "arrived_total": "0.00"}
+    assert not_shown_for(pay, []) == [{"reason": "no_spending", "role": None}]
+    assert not_shown_for(pay, [Decimal("0.00")]) == []
+    assert not_shown_for(pay, [None, Decimal("0.00")]) == []
 
 
 def test_e4_two_reasons_are_both_listed(admin, clock):

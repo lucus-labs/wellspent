@@ -809,6 +809,13 @@ const shown = (notShown, options = {}) => {
 }
 const items = () => wrapper.get('[data-left]').findAll('li').map((item) => item.text())
 
+it('not shown: with no reasons given (month not over, a category empty) it only says it cannot be worked out yet, with no list', async () => {
+  answers[open] = () => json(finished(null, { over: false, full: false, adults: [ALEX], notShown: [] }))
+  await show()
+  expect(leftText()).toBe("We can't work out what's left yet.")
+  expect(wrapper.get('[data-left]').findAll('li')).toHaveLength(0)
+})
+
 it('not shown E1: no spending entered says so and shows no amount', async () => {
   await shown([{ reason: 'no_spending', role: null }], { adults: [ALEX] })
   expect(wrapper.get('[data-left] p').text()).toBe("What's left isn't shown.")
