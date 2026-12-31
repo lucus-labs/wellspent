@@ -129,6 +129,22 @@ it.each([
   expect(wrapper.get(FOOD).text()).toContain('Nothing entered')
 })
 
+it('keeps focus on the invalid field and brings its message into view', async () => {
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  try {
+    answers[putFood] = refusal('amount_invalid')
+    await show()
+    await press('Enter Food, July 2027')
+    await wrapper.get(`${FOOD}-amount`).setValue('-5')
+    await press('Save Food, July 2027')
+    focused(`${FOOD}-amount`)
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(scroll.mock.instances).toContain(wrapper.get(`${FOOD}-amount-error`).element)
+  } finally {
+    scroll.mockRestore()
+  }
+})
+
 it('E3: Cancel discards what was typed, and typed text stays while saving fails', async () => {
   answers[putFood] = refusal('amount_invalid')
   await show()

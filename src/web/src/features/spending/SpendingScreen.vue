@@ -49,8 +49,12 @@ function focusAfter(category) {
     const target = place === 'field-error'
       ? part?.querySelector('[aria-invalid="true"]')
       : part?.querySelector(`[data-focus="${place}"]`)
-    if (target?.isConnected) target.focus()
-    else (part?.querySelector('[data-focus="heading"]') ?? heading.value).focus()
+    if (target?.isConnected) {
+      target.focus()
+      if (place === 'field-error') {
+        target.closest('[data-slot="field"]')?.querySelector('[data-slot="field-error"]')?.scrollIntoView({ block: 'nearest' })
+      }
+    } else (part?.querySelector('[data-focus="heading"]') ?? heading.value).focus()
   }
 }
 
