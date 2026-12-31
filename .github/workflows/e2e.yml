@@ -1,0 +1,56 @@
+name: Browser tests
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Browser test group
+        type: choice
+        options: [smoke, release, accessibility, all]
+        default: smoke
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Browser end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      E2E_TRIAL: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      E2E_GROUP: ${{ inputs.group || 'smoke' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Install browser test dependencies
+        run: |
+          npm ci --prefix src/web
+          npm exec --prefix src/web -- playwright install --with-deps chromium
+
+      - name: Start isolated trial
+        id: trial
+        run: node .github/skills/designs-and-stories/trial.mjs start "$E2E_TRIAL"
+
+      - name: Run selected browser tests
+        run: |
+          case "$E2E_GROUP" in
+            smoke|release|accessibility|all) npm --prefix src/web run "e2e:$E2E_GROUP" ;;
+            *) echo "Unsupported browser test group" >&2; exit 1 ;;
+          esac
+
+      - name: Remove isolated trial
+        if: always() && steps.trial.outcome != 'skipped' && steps.trial.outcome != ''
+        run: node .github/skills/designs-and-stories/trial.mjs remove "$E2E_TRIAL"

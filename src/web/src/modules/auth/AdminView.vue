@@ -62,12 +62,9 @@ async function submitReset() {
 </script>
 
 <template>
-  <section class="mt-10 flex flex-col gap-6" aria-labelledby="admin-title">
+  <section class="flex flex-col gap-6" aria-labelledby="admin-title">
     <div class="flex items-end justify-between gap-4">
-      <div>
-        <p class="text-xs font-bold tracking-widest text-muted-foreground uppercase">Account access</p>
-        <h2 id="admin-title" class="mt-2 text-2xl font-semibold">Administration</h2>
-      </div>
+      <h2 id="admin-title" class="text-xl font-semibold">Accounts and sign-in methods</h2>
       <Button variant="outline" type="button" :disabled="busy" @click="emit('refresh')">Refresh</Button>
     </div>
     <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>

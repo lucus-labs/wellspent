@@ -64,6 +64,18 @@ const navigation = computed(() => [
   ...(session.value?.user.is_admin ? [{ id: 'admin', label: 'Administration' }] : []),
 ])
 const featureScreen = computed(() => screens.find((screen) => screen.id === view.value))
+const pageTitle = computed(() => (
+  view.value === 'admin' ? 'Administration'
+    : view.value === 'account' ? 'Your account'
+      : featureScreen.value?.label ?? 'Your account'
+))
+const pageDescription = computed(() => ({
+  account: 'Manage the ways you sign in to Wellspent.',
+  'household-profile': 'The information this household has saved about itself.',
+  pay: 'Pay details for a selected year.',
+  spending: 'Household spending for a selected month.',
+  admin: 'Manage account access and identity link requests.',
+}[view.value] ?? ''))
 
 async function selectView(id) {
   view.value = id
@@ -73,12 +85,21 @@ async function selectView(id) {
 
 <template>
   <AppLayout :session="session" :loading="loading" :busy="busy" @sign-out="auth.signOut">
+    <template #navigation>
+      <AppNavigation
+        v-if="session && navigation.length > 1 && !mustChangePassword && !waitingToOpen"
+        :items="navigation"
+        :current="view"
+        @select="selectView"
+      />
+    </template>
+
     <div ref="messages" class="scroll-mb-4">
-      <Alert v-if="pageError" variant="destructive" class="mt-4">
+      <Alert v-if="pageError" variant="destructive" class="mt-6">
         <AlertDescription>{{ pageError }}</AlertDescription>
         <Button v-if="!config" variant="link" type="button" @click="auth.initialize">Try again</Button>
       </Alert>
-      <Alert v-if="pageNotice" class="mt-4" role="status">
+      <Alert v-if="pageNotice" class="mt-6" role="status">
         <AlertDescription class="min-w-0 break-words">{{ pageNotice }}</AlertDescription>
       </Alert>
     </div>
@@ -100,19 +121,11 @@ async function selectView(id) {
       :autofocus="!pageError && !pageNotice"
       @oidc="auth.startOidcFlow"
     />
-    <section v-else class="flex-1 py-10 sm:py-14" aria-labelledby="account-title">
-      <div class="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-        <div class="min-w-0">
-          <p class="text-xs font-bold tracking-widest text-muted-foreground uppercase">Your account</p>
-          <h1 id="account-title" class="mt-3 text-3xl font-semibold tracking-tight break-words sm:text-5xl">Hello, {{ session.user.username }}<span class="text-primary">.</span></h1>
-        </div>
-        <AppNavigation
-          v-if="navigation.length > 1 && !mustChangePassword && !waitingToOpen"
-          :items="navigation"
-          :current="view"
-          @select="selectView"
-        />
-      </div>
+    <section v-else class="flex flex-1 flex-col gap-6 py-10 sm:py-12" aria-labelledby="page-title">
+      <header v-if="!waitingToOpen" class="flex flex-col gap-2">
+        <h1 id="page-title" class="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">{{ pageTitle }}</h1>
+        <p v-if="pageDescription" class="max-w-prose text-muted-foreground">{{ pageDescription }}</p>
+      </header>
       <p v-if="waitingToOpen" class="mt-8 text-muted-foreground" role="status">Loading…</p>
       <AccountView
         v-else-if="view === 'account'"

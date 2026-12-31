@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-31T12:02:28.216-06:00",
+  "title": "Design System: Wellspent",
+  "extensions": {
+    "colorMeta": {
+      "brand-ink": {
+        "role": "primary",
+        "displayName": "Deep blue-green ink",
+        "canonical": "#12323d",
+        "tonalRamp": [
+          "oklch(0.15 0.02 221)",
+          "oklch(0.25 0.035 221)",
+          "oklch(0.35 0.045 221)",
+          "oklch(0.45 0.05 221)",
+          "oklch(0.55 0.05 221)",
+          "oklch(0.68 0.04 221)",
+          "oklch(0.82 0.025 221)",
+          "oklch(0.95 0.01 221)"
+        ]
+      },
+      "brand-paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f4f6f1",
+        "tonalRamp": [
+          "oklch(0.15 0.005 115)",
+          "oklch(0.25 0.008 115)",
+          "oklch(0.35 0.01 115)",
+          "oklch(0.45 0.012 115)",
+          "oklch(0.58 0.014 115)",
+          "oklch(0.70 0.016 115)",
+          "oklch(0.84 0.015 115)",
+          "oklch(0.95 0.012 115)"
+        ]
+      },
+      "brand-green": {
+        "role": "accent",
+        "displayName": "Record green",
+        "canonical": "#245d58",
+        "tonalRamp": [
+          "oklch(0.15 0.025 183)",
+          "oklch(0.25 0.04 183)",
+          "oklch(0.35 0.05 183)",
+          "oklch(0.45 0.06 183)",
+          "oklch(0.55 0.065 183)",
+          "oklch(0.68 0.055 183)",
+          "oklch(0.82 0.035 183)",
+          "oklch(0.95 0.015 183)"
+        ]
+      },
+      "brand-gold": {
+        "role": "accent",
+        "displayName": "Restrained gold",
+        "canonical": "#d4ad4a",
+        "tonalRamp": [
+          "oklch(0.15 0.025 88)",
+          "oklch(0.25 0.05 88)",
+          "oklch(0.35 0.075 88)",
+          "oklch(0.45 0.095 88)",
+          "oklch(0.58 0.12 88)",
+          "oklch(0.7 0.13 88)",
+          "oklch(0.83 0.09 88)",
+          "oklch(0.95 0.035 88)"
+        ]
+      },
+      "brand-muted": {
+        "role": "neutral",
+        "displayName": "Soft mineral",
+        "canonical": "#bdd2ca",
+        "tonalRamp": [
+          "oklch(0.15 0.008 165)",
+          "oklch(0.25 0.012 165)",
+          "oklch(0.35 0.018 165)",
+          "oklch(0.45 0.025 165)",
+          "oklch(0.58 0.03 165)",
+          "oklch(0.7 0.032 165)",
+          "oklch(0.83 0.025 165)",
+          "oklch(0.95 0.012 165)"
+        ]
+      },
+      "success": {
+        "role": "success",
+        "displayName": "Success",
+        "canonical": "#245d47",
+        "tonalRamp": [
+          "oklch(0.15 0.025 158)",
+          "oklch(0.25 0.04 158)",
+          "oklch(0.35 0.055 158)",
+          "oklch(0.45 0.065 158)",
+          "oklch(0.58 0.075 158)",
+          "oklch(0.7 0.065 158)",
+          "oklch(0.83 0.045 158)",
+          "oklch(0.95 0.018 158)"
+        ]
+      },
+      "warning": {
+        "role": "warning",
+        "displayName": "Warning",
+        "canonical": "#725400",
+        "tonalRamp": [
+          "oklch(0.15 0.025 88)",
+          "oklch(0.25 0.05 88)",
+          "oklch(0.35 0.075 88)",
+          "oklch(0.45 0.095 88)",
+          "oklch(0.58 0.12 88)",
+          "oklch(0.7 0.13 88)",
+          "oklch(0.83 0.09 88)",
+          "oklch(0.95 0.035 88)"
+        ]
+      },
+      "destructive": {
+        "role": "error",
+        "displayName": "Destructive",
+        "canonical": "#b42318",
+        "tonalRamp": [
+          "oklch(0.15 0.035 28)",
+          "oklch(0.25 0.07 28)",
+          "oklch(0.35 0.105 28)",
+          "oklch(0.45 0.14 28)",
+          "oklch(0.58 0.17 28)",
+          "oklch(0.7 0.14 28)",
+          "oklch(0.83 0.08 28)",
+          "oklch(0.95 0.025 28)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Responsive page titles."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Compact page and welcome headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Feature and record section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default reading text and entered values."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form labels and secondary task labels."
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ],
+    "themes": {
+      "dark": {
+        "brand-green": "#9fdbd8",
+        "background": "#102329",
+        "foreground": "#edf3ef",
+        "card": "#17323a",
+        "popover": "#17323a",
+        "primary": "#71cbb8",
+        "primary-foreground": "#102521",
+        "secondary": "#233d42",
+        "secondary-foreground": "#edf3ef",
+        "muted": "#233d42",
+        "muted-foreground": "#b7c9c4",
+        "accent": "#2a484c",
+        "accent-foreground": "#edf3ef",
+        "destructive": "#ffb4a9",
+        "success": "#9bd7b0",
+        "warning": "#f0d98a",
+        "info": "#9fdbd8",
+        "border": "#345157",
+        "input": "#91aaa2",
+        "ring": "#9fe0d0"
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The default task action, using deep ink and clear foreground text.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Save</button>",
+      "css": ".ds-btn-primary { min-height: 40px; padding: 0 16px; border: 1px solid #12323d; border-radius: 4.8px; background: #12323d; color: #f4f6f1; font: 500 14px/20px ui-sans-serif, system-ui, sans-serif; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-btn-primary:hover { background: #12323d; } .ds-btn-primary:focus-visible { outline: 3px solid rgba(36, 93, 88, .5); outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:disabled { opacity: .5; pointer-events: none; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "A secondary action with a fine border and neutral surface.",
+      "html": "<button class=\"ds-btn-outline\" type=\"button\">Cancel</button>",
+      "css": ".ds-btn-outline { min-height: 40px; padding: 0 16px; border: 1px solid #d7e1dc; border-radius: 4.8px; background: #f1f5f1; color: #17323a; font: 500 14px/20px ui-sans-serif, system-ui, sans-serif; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-btn-outline:hover { background: #edf2ee; } .ds-btn-outline:focus-visible { outline: 3px solid rgba(36, 93, 88, .5); outline-offset: 2px; } .ds-btn-outline:active { transform: translateY(1px); } .ds-btn-outline:disabled { opacity: .5; pointer-events: none; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A quiet filled action using the mineral secondary surface.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Continue</button>",
+      "css": ".ds-btn-secondary { min-height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 4.8px; background: #e5efe9; color: #17323a; font: 500 14px/20px ui-sans-serif, system-ui, sans-serif; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-btn-secondary:hover { background: color-mix(in oklab, #e5efe9 80%, transparent); } .ds-btn-secondary:focus-visible { outline: 3px solid rgba(36, 93, 88, .5); outline-offset: 2px; } .ds-btn-secondary:active { transform: translateY(1px); } .ds-btn-secondary:disabled { opacity: .5; pointer-events: none; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "A low-emphasis action that gains a muted surface on hover.",
+      "html": "<button class=\"ds-btn-ghost\" type=\"button\">Sign out</button>",
+      "css": ".ds-btn-ghost { min-height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 4.8px; background: transparent; color: #17323a; font: 500 14px/20px ui-sans-serif, system-ui, sans-serif; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-btn-ghost:hover { background: #edf2ee; } .ds-btn-ghost:focus-visible { outline: 3px solid rgba(36, 93, 88, .5); outline-offset: 2px; } .ds-btn-ghost:active { transform: translateY(1px); } .ds-btn-ghost:disabled { opacity: .5; pointer-events: none; }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "A destructive action with explicit text and restrained red treatment.",
+      "html": "<button class=\"ds-btn-destructive\" type=\"button\">Delete</button>",
+      "css": ".ds-btn-destructive { min-height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 4.8px; background: rgba(180, 35, 24, .1); color: #b42318; font: 500 14px/20px ui-sans-serif, system-ui, sans-serif; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-btn-destructive:hover { background: rgba(180, 35, 24, .2); } .ds-btn-destructive:focus-visible { outline: 3px solid rgba(180, 35, 24, .2); outline-offset: 2px; } .ds-btn-destructive:active { transform: translateY(1px); } .ds-btn-destructive:disabled { opacity: .5; pointer-events: none; }"
+    },
+    {
+      "name": "Link Button",
+      "kind": "button",
+      "refersTo": "button-link",
+      "description": "An inline action that reads as a link while remaining a button.",
+      "html": "<button class=\"ds-btn-link\" type=\"button\">Try again</button>",
+      "css": ".ds-btn-link { min-height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 4.8px; background: transparent; color: #12323d; font: 500 14px/20px ui-sans-serif, system-ui, sans-serif; text-underline-offset: 4px; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-btn-link:hover { text-decoration: underline; } .ds-btn-link:focus-visible { outline: 3px solid rgba(36, 93, 88, .5); outline-offset: 2px; } .ds-btn-link:active { transform: translateY(1px); } .ds-btn-link:disabled { opacity: .5; pointer-events: none; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A compact, full-width field with adjacent labels and inline validation.",
+      "html": "<label class=\"ds-field\" for=\"ds-name\"><span class=\"ds-label\">Name</span><input class=\"ds-input\" id=\"ds-name\" aria-describedby=\"ds-name-help\"><span class=\"ds-help\" id=\"ds-name-help\">Enter the saved name.</span></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; color: #17323a; font: 400 14px/20px ui-sans-serif, system-ui, sans-serif; } .ds-label { font-weight: 500; } .ds-input { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 4px 10px; border: 1px solid #718a80; border-radius: 6px; background: transparent; color: #17323a; font: 400 16px/24px ui-sans-serif, system-ui, sans-serif; outline: none; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-input:hover { border-color: #718a80; } .ds-input:focus-visible { border-color: #245d58; outline: 3px solid rgba(36, 93, 88, .5); outline-offset: 1px; } .ds-input[aria-invalid=\"true\"] { border-color: #b42318; } .ds-input:active { border-color: #718a80; } .ds-input:disabled { background: #718a80; opacity: .5; } .ds-help { color: #52666d; font-size: 13px; } @media (min-width: 768px) { .ds-input { font-size: 14px; line-height: 20px; } }"
+    },
+    {
+      "name": "Main Navigation",
+      "kind": "nav",
+      "refersTo": "navigation-current",
+      "description": "Horizontal task navigation with text and a persistent current-page underline.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Main\"><button class=\"ds-nav-item\" type=\"button\">Overview</button><button class=\"ds-nav-item ds-nav-current\" type=\"button\" aria-current=\"page\">Budget</button><button class=\"ds-nav-item\" type=\"button\">Plan</button></nav>",
+      "css": ".ds-nav { display: flex; min-height: 58px; flex-wrap: wrap; align-items: stretch; gap: 0 24px; border-bottom: 1px solid #d7e1dc; background: #fff; } .ds-nav-item { min-height: 48px; padding: 0 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #52666d; font: 500 14px/20px ui-sans-serif, system-ui, sans-serif; transition: color 150ms, border-color 150ms; } .ds-nav-item:hover { color: #17323a; } .ds-nav-item:focus-visible { outline: 3px solid rgba(36, 93, 88, .5); outline-offset: -3px; } .ds-nav-item:active { transform: translateY(1px); } .ds-nav-item[aria-current=\"page\"], .ds-nav-current { border-bottom-color: #245d58; color: #17323a; font-weight: 600; } .ds-nav-item:disabled { opacity: .5; pointer-events: none; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "A compact, text-labeled state; success is not communicated by color alone.",
+      "html": "<span class=\"ds-status-badge\" tabindex=\"0\">PROFILE COMPLETE</span>",
+      "css": ".ds-status-badge { display: inline-flex; min-height: 20px; align-items: center; padding: 2px 8px; border: 1px solid rgba(36, 93, 71, .3); border-radius: 15.6px; background: rgba(36, 93, 71, .1); color: #245d47; font: 500 12px/16px ui-sans-serif, system-ui, sans-serif; white-space: nowrap; transition: background-color 150ms, border-color 150ms; } .ds-status-badge:hover { background: rgba(36, 93, 71, .1); } .ds-status-badge:focus-visible { outline: 3px solid rgba(36, 93, 88, .5); outline-offset: 2px; } .ds-status-badge:active { transform: none; }"
+    },
+    {
+      "name": "Record Card",
+      "kind": "card",
+      "refersTo": "record-panel",
+      "description": "A flat, bordered record panel that keeps heading, facts, and actions together.",
+      "html": "<section class=\"ds-record\" aria-labelledby=\"ds-record-title\"><header class=\"ds-record-head\"><h2 id=\"ds-record-title\">Household plan</h2><span class=\"ds-record-state\">Planning context</span></header><dl class=\"ds-record-facts\"><div><dt>Region</dt><dd>Canada</dd></div><div><dt>Currency</dt><dd>CAD</dd></div></dl><footer class=\"ds-record-actions\"><button class=\"ds-btn-primary\" type=\"button\">Edit</button></footer></section>",
+      "css": ".ds-record { border: 1px solid #d7e1dc; background: #fff; color: #17323a; } .ds-record-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px; border-bottom: 1px solid #d7e1dc; } .ds-record-head h2 { margin: 0; font: 600 20px/28px ui-sans-serif, system-ui, sans-serif; } .ds-record-state { color: #245d58; font: 700 10px/14px ui-sans-serif, system-ui, sans-serif; letter-spacing: .15em; text-transform: uppercase; } .ds-record-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 20px; } .ds-record-facts dt { color: #52666d; font: 500 14px/20px ui-sans-serif, system-ui, sans-serif; } .ds-record-facts dd { margin: 4px 0 0; font: 500 16px/24px ui-sans-serif, system-ui, sans-serif; } .ds-record-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 20px; } .ds-record:focus-visible { outline: 3px solid rgba(36, 93, 88, .5); outline-offset: 2px; } .ds-record:hover { border-color: #d7e1dc; } .ds-record:active { transform: none; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Household Record",
+    "overview": "Wellspent is a Canada-led, self-hosted household money tool for day-to-day budgeting, financial understanding, and retirement planning. Its visual direction, Household Record, borrows the legibility of a well-kept community record: deep blue-green ink, pale mineral surfaces, restrained gold markers, compact field keys, and fine rules. This is a practical web experience, not a literal archive. The record metaphor should clarify household, period, and scope—not add ceremony or imply authority.\n\nUse a calm system sans, clear bordered panels, and restrained surface changes. Connect budgets, visualizations, and scenarios through a consistent hierarchy. Support light and dark themes as equal expressions of the same identity, with semantic tokens and accessible contrast in both. Keep actuals, targets, estimates, and projections visibly distinct. No visual treatment should imply financial advice, certainty, or unsupported precision.",
+    "keyCharacteristics": [
+      "Canada-led household planning accounts for relevant regional differences and scope.",
+      "Budgets, data views, and scenarios use clear labels, values, periods, and task actions.",
+      "Deep blue-green, mineral neutrals, thin borders, and small gold cues carry the hierarchy.",
+      "Light and dark themes share the same semantic hierarchy and brand character.",
+      "No faux stamps, file-folder motifs, seals, or decorative data glyphs."
+    ],
+    "rules": [
+      {
+        "name": "The Actual-Target-Projection Rule",
+        "body": "Keep observed activity, user-defined targets, estimates, and modelled projections visibly distinct; do not imply a guarantee or recommendation.",
+        "section": "overview"
+      },
+      {
+        "name": "The Accessible-Chart-Equivalent Rule",
+        "body": "For approved financial views, label chart measure, units, period, scope, and comparison basis; provide a concise text summary and structured data alternative, and do not rely on color or hover alone.",
+        "section": "data views"
+      },
+      {
+        "name": "The Scope-Stays-Beside-the-Record Rule",
+        "body": "Keep household, jurisdiction, period, and other material scope beside the data or task they qualify, including on narrow screens.",
+        "section": "overview"
+      },
+      {
+        "name": "The Text-Names-Status Rule",
+        "body": "A badge or alert uses readable status wording; color reinforces the state but does not encode it alone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two-Themes-One-Identity Rule",
+        "body": "Support light and dark themes with consistent semantic roles, accessible contrast, and the same information hierarchy. Respect system preference by default and user choice when offered; do not mechanically invert colors.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** keep Canada-led planning context and relevant jurisdictional scope explicit.",
+      "**Do** use semantic color roles and keep status wording visible in both themes.",
+      "**Do** keep saved facts, temporal period selectors, and task actions grouped as records.",
+      "**Do** distinguish actual, target, and projected values and give charts text summaries and structured data alternatives.",
+      "**Do** verify contrast, controls, chart series, and status meaning in light and dark themes.",
+      "**Do** use existing UI primitives and utility spacing before creating a new visual variant.",
+      "**Do** preserve keyboard focus, accessible names, error descriptions, and status announcements in state changes.",
+      "**Do** use synthetic examples only in screenshots, tests, and documentation."
+    ],
+    "donts": [
+      "**Don't** imply financial advice, guaranteed outcomes, or precision beyond the underlying calculations.",
+      "**Don't** make chart interpretation depend on color, hover, unexplained scales, or hidden assumptions.",
+      "**Don't** add unsupported claims about performance, privacy, security, or outcomes.",
+      "**Don't** use gold, badges, icons, or color alone to convey an important state.",
+      "**Don't** add shadows, faux archival props, decorative data glyphs, or system display fonts as house style.",
+      "**Don't** make compact uppercase page metadata the sole explanation of a task or promote it into a reusable decorative kicker.",
+      "**Don't** claim WCAG 2.2 AA conformance without appropriate validation."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "3bd3856896cd311f0809a29c21de501a6c57422ebb43534674cadf815134dba3"
+  }
+}

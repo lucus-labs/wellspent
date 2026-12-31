@@ -118,11 +118,9 @@ export function sent(kind) {
     .filter((request) => (kind ? request.kind === kind : request.kind !== 'load'))
 }
 
-// Each adult's part of the page: their card, or the offer to add them, then their status area.
+// Each adult's card and its status area.
 export function part(adult) {
-  const parts = wrapper.findAll('section > div').filter((item) => item.element.lastElementChild?.matches('[role="status"]'))
-  // The page's heading is in the first of these.
-  return parts[ADULTS.indexOf(adult) + 1]
+  return wrapper.get(`[data-adult-part="${adult}"]`)
 }
 
 // What people see, without the words that are only for a screen reader.
@@ -156,7 +154,7 @@ export async function press(name) {
 }
 
 export function editButton(adult) {
-  return part(adult).findAll('button').find((item) => item.text() === 'Edit')
+  return wrapper.get(`[data-adult-action="edit-${adult}"]`)
 }
 
 export async function edit(adult) {

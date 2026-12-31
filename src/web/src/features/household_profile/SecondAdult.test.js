@@ -115,7 +115,8 @@ describe('adding', () => {
     const NO_ACCOUNT = "Adding someone here doesn't give them an account to sign in with."
     const OFFER = "If you're planning with someone, you can add them here."
     await open(alex)
-    expect(part('second').text()).toContain(`${OFFER} ${NO_ACCOUNT}`)
+    expect(wrapper.get('[aria-label="Current household record"]').text()).toContain(`${OFFER} ${NO_ACCOUNT}`)
+    expect(button(OPEN_ADD).element.closest('[data-profile-actions]')).not.toBeNull()
     expect(completeness()).toEqual(['This profile is complete.'])
     await press(OPEN_ADD)
     expect(title('second')).toBe('Add another adult')
