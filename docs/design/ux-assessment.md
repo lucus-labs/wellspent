@@ -121,6 +121,11 @@ story process.
 | [Anthropic Frontend Design skill](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/frontend-design/skills/frontend-design/SKILL.md) | Grounds visual decisions in the brief and encourages rendered-result review. | Framework-agnostic; use selectively and adapt to the approved Wellspent direction. | The reviewed skill is Apache-2.0. Review upstream scripts before adapting them; the skill does not replace accessibility or product evidence. |
 | [GitHub custom instructions](https://docs.github.com/copilot/customizing-copilot/adding-custom-instructions-for-github-copilot) and [GitHub agent skills](https://docs.github.com/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills) | Supports persistent project guidance and task-specific skills. | Use formats supported by the actual development environment; keep a small, non-duplicated set. | Prefer official documentation and project-owned files; inspect executable content and licensing before adding community material. |
 
+Decision: WCAG, Vercel and GitHub guidance stay references. The Anthropic skill is not
+vendored. [Impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0) is vendored under
+`.agents/skills/impeccable/` without its hooks, agents or optional font catalog, because it
+adds review playbooks no repository skill covers. See the `frontend-standards` skill.
+
 ## Implementation and quality gates
 
 - Preserve the Vue, Tailwind, and local component architecture unless approved work demonstrates

@@ -22,6 +22,10 @@ head, not just the description. You should be given a folder with the diff, the 
 description, and the text of any story, design, feature or **[Fix]**. Read every file in
 it, and ask for anything missing.
 
+If the change touches `src/web/`, also review it against [Frontend
+standards](../skills/frontend-standards/SKILL.md) and `src/web/DESIGN.md`. Don't claim WCAG
+conformance from the code alone.
+
 Look for wrong behavior, regressions, missing tests, and documentation the change makes
 out of date. Compare the change with its story and design, and report:
 

@@ -48,6 +48,9 @@ parts of [Secure changes](../skills/secure-changes/SKILL.md) that apply. Start w
 risks the design names. Write the tests for misuse along with the code, and check your own
 diff against those parts before you open the draft.
 
+**Before you change `src/web/`,** read [Frontend standards](../skills/frontend-standards/SKILL.md)
+and check each changed screen as it says. Never run Impeccable's scripts or hooks.
+
 For a calculation, follow its [reference pack](../skills/reference-packs/SKILL.md): its
 worked examples are the test fixtures. If the official source and the examples disagree, stop
 and ask. Put calculations where the [project

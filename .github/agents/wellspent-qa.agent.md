@@ -55,6 +55,9 @@ git worktree add --detach "$folder/checkout" <commit>
    its criteria. Also walk the journey step it names, and say what you saw at it. They're in the story. If there's no story, try only the main thing the
    **[Fix]** or description says the change does, and any criterion in the **[Fix]**. If the
    app can't show something, run the script that does, or name the CI test that covers it.
+   If the change touches `src/web/`, also use [Frontend standards](../skills/frontend-standards/SKILL.md):
+   light and dark themes, desktop, tablet and 360 px phone widths, keyboard use, and the
+   loading, empty, error and success states. Never run Impeccable's scripts or hooks.
 2. **Then try the serious risks:** the ones you were given, and any sign-in or data
    loss check that the change needs. Do privacy checks only when a criterion asks for them. Never skip those to save time.
 3. **Get CI's result** for the same commit, from the newest run this lists. Wait if it's still
