@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.features.household_profile import details
 from app.features.spending.input import read_total
-from app.features.spending.left import left_for
+from app.features.spending.left import left_for, not_shown_for
 from app.features.spending.pay_month import month_over, pay_for_month
 from app.modules.database import run_query
 
@@ -118,11 +118,14 @@ def whole_month(household: UUID, month: date, today: date) -> dict[str, Any]:
     rows.sort(key=lambda row: (*order(row["name"]), str(row["id"])))
     over = month_over(month, today)
     pay = pay_for_month(household, month, today)
+    no_rules = pay.pop("no_rules")
+    amounts = [row["amount"] for row in rows]
     return {
         "month": month_text(month),
         "month_over": over,
         **pay,
-        "left": left_for(over, pay, [row["amount"] for row in rows]),
+        "left": left_for(over, pay, amounts),
+        "not_shown": not_shown_for(pay, amounts, no_rules=no_rules),
         "categories": [
             {
                 "id": row["id"],

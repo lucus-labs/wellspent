@@ -5,7 +5,7 @@ import SpendingScreen from './SpendingScreen.vue'
 const NAMES = ['Housing', 'Food', 'Transportation', 'Household costs', 'Clothing', 'Health', 'Personal care', 'Recreation', 'Other']
 const idOf = (name) => `00000000-0000-4000-8000-${String(NAMES.indexOf(name) + 1).padStart(12, '0')}`
 const payOf = (adults = [{ role: 'owner', name: 'Alex', state: 'not_entered', pays: [] }], total = '0.00') => ({
-  month_over: false, pay_error: false, adults, arrived_total: total, left: null,
+  month_over: false, pay_error: false, adults, arrived_total: total, left: null, not_shown: [],
 })
 const empty = () => ({
   month: '2027-07',
@@ -735,8 +735,8 @@ it('S3/S4: a save keeps its new total on screen when the answer says pay could n
 
 // What's left (story 5)
 const ALEX = { role: 'owner', name: 'Alex', state: 'estimated', pays: [] }
-const finished = (left, { total = '7500.00', adults = [ALEX], over = true, full = true } = {}) => {
-  const answer = { ...empty(), ...payOf(adults, total), month_over: over, left }
+const finished = (left, { total = '7500.00', adults = [ALEX], over = true, full = true, notShown = [] } = {}) => {
+  const answer = { ...empty(), ...payOf(adults, total), month_over: over, left, not_shown: notShown }
   if (full) answer.categories.forEach((category) => { category.total = { amount: '1.00', description: null } })
   return answer
 }
@@ -773,28 +773,10 @@ it('left E4: always says what is not counted and that pay is a full-year estimat
   expect(wrapper.text()).toContain('Pay is an estimate for a full year, so what\'s left can be too high if other amounts come off or if a job started or ended partway through the year.')
 })
 
-it.each([
-  ['the month is not over', { over: false }, "This month isn't over"],
-  ["an adult's pay is missing", { adults: [{ ...ALEX, state: 'not_entered' }] }, "An adult's pay is missing"],
-  ['a category has nothing entered', { full: false }, 'A category has nothing entered'],
-])('left E5: no amount and a reason when %s', async (_, options, reason) => {
-  answers[open] = () => json(finished(null, { over: true, ...options }))
-  await show()
-  expect(leftText()).toContain("We can't work out what's left yet.")
-  expect(leftText()).toContain(reason)
-  expect(leftText()).not.toContain('$')
-})
-
-it('left E5: several reasons read as separate sentences', async () => {
+it('left E5: without reasons it only says it cannot be worked out yet', async () => {
   answers[open] = () => json(finished(null, { over: false, full: false, adults: [{ ...ALEX, state: 'not_entered' }] }))
   await show()
-  expect(leftText()).toBe("We can't work out what's left yet. This month isn't over. An adult's pay is missing. A category has nothing entered.")
-})
-
-it('left E5: a missing amount the page cannot explain still gives a reason', async () => {
-  answers[open] = () => json(finished(null))
-  await show()
-  expect(leftText()).toBe("We can't work out what's left yet. Something it needs isn't saved yet.")
+  expect(leftText()).toBe("We can't work out what's left yet.")
 })
 
 it('left: an amount for a month that is not over is refused', async () => {
@@ -833,4 +815,85 @@ it('left: an answer with a negative or contradictory amount is refused', async (
   expect(leftText()).toBe("Pay and spending can't be loaded.")
   expect(wrapper.text()).toContain("We couldn't load spending.")
   expect(wrapper.text()).not.toContain('$')
+})
+
+// Why what's left isn't shown (story 6)
+const SAM = { role: 'other_adult', name: 'Sam', state: 'not_entered', pays: [] }
+const shown = (notShown, options = {}) => {
+  answers[open] = () => json(finished(null, { full: false, notShown, ...options }))
+  return show()
+}
+const items = () => wrapper.get('[data-left]').findAll('li').map((item) => item.text())
+
+it('not shown: with no reasons given (month not over, a category empty) it only says it cannot be worked out yet, with no list', async () => {
+  answers[open] = () => json(finished(null, { over: false, full: false, adults: [ALEX], notShown: [] }))
+  await show()
+  expect(leftText()).toBe("We can't work out what's left yet.")
+  expect(wrapper.get('[data-left]').findAll('li')).toHaveLength(0)
+})
+
+it('not shown E1: no spending entered says so and shows no amount', async () => {
+  await shown([{ reason: 'no_spending', role: null }], { adults: [ALEX] })
+  expect(wrapper.get('[data-left] p').text()).toBe("What's left isn't shown.")
+  expect(items()).toEqual(['No spending is entered for July 2027 yet.'])
+  expect(leftText()).not.toContain('$')
+})
+
+it('not shown E2: a year with no pay rules says so, and a total can still be typed', async () => {
+  await shown([{ reason: 'no_rules', role: null }], { adults: [{ ...ALEX, state: 'not_entered' }] })
+  expect(items()).toEqual(['2027 has no pay rules.'])
+  expect(wrapper.find(FOOD).exists()).toBe(true)
+  await press('Enter Food, July 2027')
+  expect(wrapper.get(FOOD).find('form').exists()).toBe(true)
+})
+
+it.each([
+  ['not_entered', "Alex: pay isn't entered for 2027."],
+  ['out_of_range', "Alex: pay can't be estimated because of age."],
+])('not shown E3: %s names Alex and the reason', async (reason, sentence) => {
+  await shown([{ reason, role: 'owner' }], { adults: [{ ...ALEX, state: reason }] })
+  expect(items()).toEqual([sentence])
+  expect(wrapper.get('[data-left] bdi').text()).toBe('Alex')
+})
+
+it('not shown E4: two reasons are both listed, in a status area, with nothing scrolling sideways', async () => {
+  await shown([{ reason: 'not_entered', role: 'owner' }, { reason: 'out_of_range', role: 'other_adult' }, { reason: 'no_spending', role: null }],
+    { adults: [{ ...ALEX, state: 'not_entered' }, { ...SAM, state: 'out_of_range' }] })
+  expect(items()).toEqual([
+    "Alex: pay isn't entered for 2027.",
+    "Sam: pay can't be estimated because of age.",
+    'No spending is entered for July 2027 yet.',
+  ])
+  const status = wrapper.get('[data-left]')
+  expect(status.attributes('role')).toBe('status')
+  expect(status.classes()).toContain('[overflow-wrap:anywhere]')
+  expect(status.find('ul').classes()).toContain('min-w-0')
+})
+
+it('not shown: an unnamed adult is called by their role, not by nothing', async () => {
+  await shown([{ reason: 'not_entered', role: 'owner' }], { adults: [{ ...ALEX, name: null, state: 'not_entered' }] })
+  expect(items()[0]).toMatch(/^[A-Z][^:]*: pay isn't entered for 2027\.$/)
+})
+
+it.each([
+  ['an unknown reason', [{ reason: 'nope', role: null }]],
+  ['a reason that needs a role, without one', [{ reason: 'not_entered', role: null }]],
+  ['a role on a reason that has none', [{ reason: 'no_spending', role: 'owner' }]],
+  ['a role with no adult', [{ reason: 'not_entered', role: 'other_adult' }]],
+  ['not a list', 'no_spending'],
+])('not shown: refuses %s', async (_, notShown) => {
+  await shown(notShown)
+  expect(wrapper.text()).toContain("We couldn't load spending.")
+})
+
+it('not shown: refuses reasons beside an amount', async () => {
+  answers[open] = () => json(finished({ amount: '5.00', over: false }, { notShown: [{ reason: 'no_spending', role: null }] }))
+  await show()
+  expect(wrapper.text()).toContain("We couldn't load spending.")
+})
+
+it('not shown: a name that looks like markup is text, not markup', async () => {
+  await shown([{ reason: 'not_entered', role: 'owner' }], { adults: [{ ...ALEX, name: '<b>Al</b>', state: 'not_entered' }] })
+  expect(wrapper.get('[data-left]').find('b').exists()).toBe(false)
+  expect(items()[0]).toContain('<b>Al</b>')
 })
