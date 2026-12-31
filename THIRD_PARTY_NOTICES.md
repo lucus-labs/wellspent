@@ -373,3 +373,49 @@ Unmodified copy. The full license text is in
 directory. Upstream provides no NOTICE file for this skill and does not state a
 copyright line: the one in its license file is the unfilled Apache template
 (`Copyright [yyyy] [name of copyright owner]`).
+
+## pbakaus/impeccable
+
+- Source: https://github.com/pbakaus/impeccable
+- Revision: `2160106898cabc7f9ba307d0dc02f1facd055cd2` (tag `skill-v4.13.21`)
+- License: Apache License 2.0
+- Paths:
+  - `.agents/skills/impeccable/`
+
+Unmodified copy, except that the optional `scripts/data/` font catalog is left out. See
+[`PROVENANCE.md`](.agents/skills/impeccable/PROVENANCE.md). The full license text is in
+[`LICENSE.txt`](.agents/skills/impeccable/LICENSE.txt) in that directory. Upstream's
+`NOTICE.md` credits the first item below; the second is a bundle upstream ships without
+a notice:
+
+- `reference/ios.md` and `reference/android.md` are distilled from
+  [ehmo/platform-design-skills](https://github.com/ehmo/platform-design-skills), under the
+  MIT License.
+- `scripts/modern-screenshot.umd.js` is a bundled build of
+  [qq15725/modern-screenshot](https://github.com/qq15725/modern-screenshot), under the MIT
+  License, Copyright (c) 2021-present wxm. The bundle has no license header; the notice
+  comes from the upstream repository's `LICENSE`.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2021-present wxm
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

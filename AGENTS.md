@@ -61,7 +61,9 @@ or permission. This repository is public, so never ask for or write real financi
 Before changing `src/web/`, read [`src/web/DESIGN.md`](src/web/DESIGN.md) and
 [`.github/instructions/frontend.instructions.md`](.github/instructions/frontend.instructions.md).
 Use the matching project skill in [`.github/skills/`](.github/skills/) for page design,
-shared UI components, UX review, accessibility review, or UI refactoring.
+shared UI components, UX review, accessibility review, or UI refactoring. Read
+[`frontend-standards`](.github/skills/frontend-standards/SKILL.md) for what to check and how to
+use the vendored Impeccable skill. Agents and CI never run its scripts or hooks.
 
 ## Rules that always apply
 
