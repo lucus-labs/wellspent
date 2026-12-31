@@ -26,8 +26,10 @@ describe('index.html head', () => {
     const metas = [...doc.head.querySelectorAll('meta[name="theme-color"]')]
     expect(metas).toHaveLength(2)
     const byMedia = Object.fromEntries(metas.map((m) => [m.getAttribute('media'), m.getAttribute('content')]))
-    const light = css.match(/--background:\s*(#[0-9a-fA-F]{6})/)[1]
-    const dark = css.match(/prefers-color-scheme: dark[\s\S]*?--background:\s*(#[0-9a-fA-F]{6})/)[1]
+    const light = css.match(/--background:\s*(#[0-9a-fA-F]{6})/)?.[1]
+    const dark = css.match(/prefers-color-scheme: dark[\s\S]*?--background:\s*(#[0-9a-fA-F]{6})/)?.[1]
+    expect(light).toBeTruthy()
+    expect(dark).toBeTruthy()
     expect(byMedia['(prefers-color-scheme: light)']).toBe(light)
     expect(byMedia['(prefers-color-scheme: dark)']).toBe(dark)
   })
@@ -51,6 +53,9 @@ describe('manifest', () => {
     expect(manifest.start_url).toBe('./')
     expect(manifest.display).toBe('standalone')
     expect(manifest.icons.map((i) => i.sizes).sort()).toEqual(['192x192', '512x512'])
+    expect(manifest.icons.every((i) => i.type === 'image/png')).toBe(true)
+    expect(manifest.background_color).toBe(css.match(/--background:\s*(#[0-9a-fA-F]{6})/)?.[1])
+    expect(manifest.theme_color).toBe(manifest.background_color)
     for (const i of manifest.icons) expect(existsSync(resolve(root, 'public', i.src))).toBe(true)
   })
 })
