@@ -268,6 +268,7 @@ one line:
 Builds: nothing planned
 Small screens: passed. The menu fits at 360 pixels wide.
 Keyboard: passed. Every link can be reached with Tab.
+Sign in: still for a person. Nobody has signed in with the owner's provider.
 Reviewer: passed
 Security reviewer: not needed. Only text changed.
 Screenshots:
@@ -276,7 +277,10 @@ Screenshots:
 
 - **Builds** is `nothing planned`, or `story #14` for a story.
 - At least one other line says what was checked and what was seen. Each of those lines
-  starts its result with `passed.`
+  starts its result with `passed.` or, for something only a person can check,
+  `still for a person.` and what is left. That is not a failure, and QA doesn't have to
+  post again, but the merge report waits for the owner to check it. At least one line
+  must still say `passed.`
 - **Security reviewer** is `passed`, or `not needed.` with a reason.
 - **Screenshots** comes last. It needs an image if a `.vue` or `.css` file changed. For
   other web code, it can say `nothing visible changed`.

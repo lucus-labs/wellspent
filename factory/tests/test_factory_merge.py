@@ -426,6 +426,19 @@ def test_the_newest_qa_report_counts(github: Fake) -> None:
     assert "QA didn't pass it" in waits(github)
 
 
+def test_a_still_for_a_person_line_waits_but_isnt_a_failure(github: Fake) -> None:
+    github.comments.clear()
+    person = "Sign in: still for a person. Nobody has signed in with the provider."
+    github.add_comment(7, QA.replace("Reviewer:", f"{person}\nReviewer:"))
+    reasons = waits(github)
+    assert "leaves something for a person" in reasons
+    assert "everything it checked passed" not in reasons
+    github.comments.clear()
+    only = QA.replace("Small screens: passed. It fits at 360 pixels.", person)
+    github.add_comment(7, only)
+    assert "everything it checked passed" in waits(github)
+
+
 def test_a_qa_report_can_be_punctuated(github: Fake) -> None:
     github.comments.clear()
     report = QA.replace("Reviewer: passed", "Reviewer: passed.")
