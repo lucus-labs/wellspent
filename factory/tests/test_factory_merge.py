@@ -1180,6 +1180,9 @@ def test_shared_files_and_other_features_keep_every_rule() -> None:
 
 def test_only_a_locked_story_folders_inside_features_are_its_own(github: Fake) -> None:
     story_feature(github, AUTO)
+    github.issues[13]["body"] += (
+        "\nIt adds src/web/src/features/spending/ and its API.\n"
+    )
     github.issues[14]["body"] = (
         "### Folders\n\nsrc/api/app/features/spending\n"
         "src/web/src/features/spending/\nsrc/web/src/components\n"
@@ -1189,6 +1192,19 @@ def test_only_a_locked_story_folders_inside_features_are_its_own(github: Fake) -
     assert merge.own_feature_folders(github, POLICY, github.pull) == OWN
     github.issues[14]["locked"] = False
     assert merge.own_feature_folders(github, POLICY, github.pull) == ()
+
+
+def test_a_story_can_not_claim_another_features_folder(github: Fake) -> None:
+    story_feature(github, AUTO)
+    github.issues[13]["body"] += "\nIt adds src/web/src/features/spending/.\n"
+    github.issues[14]["body"] = (
+        "### Folders\n\nsrc/web/src/features/spending\n"
+        "src/web/src/features/pay/\nsrc/api/app/features/spendingx\n"
+    )
+    own = merge.own_feature_folders(github, POLICY, github.pull)
+    assert own == ("src/web/src/features/spending",)
+    path = "src/web/src/features/pay/Pay.vue"
+    assert file_reasons({path: "a = 1\n"}, {path: "money = 2\n"}, own=own)
 
 
 def test_a_lookalike_folder_does_not_own_another_feature() -> None:

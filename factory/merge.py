@@ -206,9 +206,23 @@ def own_feature_folders(
 ) -> tuple[str, ...]:
     """Return the feature folders the story listed when it was locked.
 
-    Only these get the lighter file rules. Shared files and other features don't.
+    Only these get the lighter file rules. A folder counts only if its feature name
+    is also named in the story's design or feature, so a story can't claim another
+    feature's folder. Shared files and other features keep every rule.
     """
-    story = min(numbers_after("closes", pull["body"]))
+    try:
+        design = min(numbers_after("design:", pull["body"]))
+        feature = feature_of(github.get(f"/issues/{design}"))
+        texts = [github.get(f"/issues/{n}")["body"] or "" for n in (design, feature)]
+        story = min(numbers_after("closes", pull["body"]))
+    except (ValueError, TypeError, Unclear, GitHubError):
+        return ()
+    named = {
+        name
+        for text in texts
+        for root in FEATURE_ROOTS
+        for name in re.findall(re.escape(root) + r"([A-Za-z_][\w-]*)\b(?!\.)", text)
+    }
     folders, problem = locked_story_folders(github, policy, story)
     if problem:
         return ()
@@ -217,8 +231,7 @@ def own_feature_folders(
         for folder in folders
         for root in FEATURE_ROOTS
         if folder.startswith(root)
-        and (name := folder[len(root) :].strip("/").split("/")[0])
-        and "." not in name
+        and folder[len(root) :].strip("/").split("/")[0] in named
     )
 
 
