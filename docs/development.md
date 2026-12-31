@@ -47,6 +47,46 @@ The build:
   right year and place
 - checks the Docker Compose file
 
+## Browser tests
+
+Browser tests run against a separate, local HTTPS trial containing only made-up accounts and
+data. They exercise the browser, proxy, API and database together; they must never target an
+installed copy. Docker and Compose, Node 26 and `openssl` are required.
+
+From the repository root, install the development dependencies and Chromium, then choose a
+**new, unique** trial name using lowercase letters, digits and dashes (at most 31 characters):
+
+```sh
+npm ci --prefix src/web
+npm exec --prefix src/web -- playwright install chromium
+node .github/skills/designs-and-stories/trial.mjs start my-e2e-trial
+E2E_TRIAL=my-e2e-trial npm --prefix src/web run e2e:smoke
+node .github/skills/designs-and-stories/trial.mjs remove my-e2e-trial
+```
+
+Always remove your trial when finished, including after a test failure. Removing it also
+deletes its synthetic database. Starting an existing trial name updates that trial and keeps
+its data, so use a fresh name for each run. The trial helper checks its own markers and Docker
+labels before removing resources. The tests share one synthetic household and run with one
+worker; do not override the worker count.
+
+Choose one command in place of `e2e:smoke`:
+
+| Command | Coverage |
+|---|---|
+| `e2e:smoke` | Health, sign-in and main navigation. |
+| `e2e:release` | Smoke plus profile, pay, spending and administrator workflows, recovery, responsive layout and keyboard journeys. |
+| `e2e:accessibility` | Automated WCAG-tagged checks at three sizes in light and dark themes, plus a keyboard journey. |
+| `e2e:all` | Every group, with shared tests run once. |
+
+CI runs smoke for pull requests, merge queues and pushes to `main`. The **Browser tests**
+workflow can also be started manually with any group; select `release`, `accessibility` or
+`all` for deeper checks. The release group does not include the full automated accessibility
+scan; use `all` to run both. These checks do not replace screen-reader, actual browser zoom,
+visual or representative-user testing. The mobile administrator-table focus test is marked
+`fixme` until [#171](https://github.com/lucus-labs/wellspent/issues/171) is fixed; a skipped
+test is not a pass.
+
 ## Run it from a clone
 
 This builds the app from your copy of the code, including any changes you made, and runs it on
