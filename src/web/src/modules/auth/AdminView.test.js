@@ -19,6 +19,21 @@ function mountAdmin() {
   })
 }
 
+it('measures a table that appears after the page mounts', async () => {
+  const observed = []
+  vi.stubGlobal('ResizeObserver', class { observe(el) { observed.push(el) } disconnect() {} })
+  const wrapper = mountAdmin()
+  await flushPromises()
+  await wrapper.setProps({ users: [] })
+  expect(observed.length).toBeGreaterThan(0)
+  const before = observed.length
+  await wrapper.setProps({ users })
+  await flushPromises()
+  expect(observed.length).toBeGreaterThan(before)
+  vi.unstubAllGlobals()
+  wrapper.unmount()
+})
+
 it('scrolls a focused control into view inside the accounts table', async () => {
   const wrapper = mountAdmin()
   const scroller = wrapper.find('[data-slot="table-container"]').element
@@ -27,6 +42,18 @@ it('scrolls a focused control into view inside the accounts table', async () => 
   button.element.getBoundingClientRect = () => rect(371, 453)
   await button.trigger('focusin')
   expect(scroller.scrollLeft).toBeGreaterThanOrEqual(453 - 374)
+  wrapper.unmount()
+})
+
+it('scrolls back when focus lands left of the visible area', async () => {
+  const wrapper = mountAdmin()
+  const scroller = wrapper.find('[data-slot="table-container"]').element
+  scroller.scrollLeft = 200
+  scroller.getBoundingClientRect = () => rect(16, 374)
+  const button = wrapper.findAll('button').find((b) => b.text() === 'Edit matching email')
+  button.element.getBoundingClientRect = () => rect(-60, 80)
+  await button.trigger('focusin')
+  expect(scroller.scrollLeft).toBe(200 - (16 + 60 + 8))
   wrapper.unmount()
 })
 
@@ -40,5 +67,10 @@ it('shows a sideways-scroll cue only when the table overflows', async () => {
   await new Promise((r) => requestAnimationFrame(r))
   await flushPromises()
   expect(wrapper.find('[data-testid="accounts-scroll-hint"]').exists()).toBe(true)
+  Object.defineProperty(scroller, 'scrollWidth', { value: 358, configurable: true })
+  await wrapper.setProps({ users })
+  await new Promise((r) => requestAnimationFrame(r))
+  await flushPromises()
+  expect(wrapper.find('[data-testid="accounts-scroll-hint"]').exists()).toBe(false)
   wrapper.unmount()
 })

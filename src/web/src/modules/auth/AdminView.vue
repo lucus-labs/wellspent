@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -55,12 +55,15 @@ function revealFocused(event) {
   else if (target.left < box.left) scroller.scrollLeft -= box.left - target.left + 8
 }
 
-onMounted(() => {
+watch(tableArea, (area) => {
+  resizeObserver?.disconnect()
   measureTable()
-  if (typeof ResizeObserver === 'undefined') return
-  resizeObserver = new ResizeObserver(measureTable)
-  if (tableArea.value) resizeObserver.observe(tableArea.value)
-})
+  if (!area || typeof ResizeObserver === 'undefined') return
+  resizeObserver ??= new ResizeObserver(measureTable)
+  resizeObserver.observe(area)
+  const table = area.querySelector('table')
+  if (table) resizeObserver.observe(table)
+}, { flush: 'post' })
 onBeforeUnmount(() => resizeObserver?.disconnect())
 watch(() => props.users, () => requestAnimationFrame(measureTable), { flush: 'post' })
 
@@ -141,34 +144,32 @@ async function submitReset() {
         <p class="text-sm text-muted-foreground">{{ users.length }} {{ users.length === 1 ? 'account' : 'accounts' }}</p>
       </div>
       <div v-if="users.length" ref="tableArea" data-testid="accounts-table-area" @focusin="revealFocused">
-        <p v-if="scrollsSideways" data-testid="accounts-scroll-hint" class="mb-1 text-xs text-muted-foreground">This table is wider than the screen. Scroll sideways to see every action. <span aria-hidden="true">→</span></p>
-        <div :class="scrollsSideways ? 'rounded-md border-r-4 border-r-primary/40' : ''">
-      <Table class="bg-card">
-        <TableHeader><TableRow><TableHead>Account</TableHead><TableHead>Access</TableHead><TableHead>Status</TableHead><TableHead><span class="sr-only">Actions</span></TableHead></TableRow></TableHeader>
-        <TableBody>
-          <TableRow v-for="user in users" :key="user.id">
-            <TableCell>
-              <span class="block font-medium">{{ user.username }}</span>
-              <span class="block text-xs text-muted-foreground">{{ user.email }}</span>
-              <span v-for="identity in user.identities" :key="`${identity.issuer} ${identity.subject}`" class="block break-all text-xs text-muted-foreground">
-                Linked: {{ identity.subject }} ({{ identity.issuer }})
-                <Button variant="link" size="sm" type="button" :disabled="busy" :aria-label="`Unlink identity ${identity.subject} from ${user.username}`" @click="emit('unlinkIdentity', { userId: user.id, username: user.username, identity })">Unlink</Button>
-              </span>
-            </TableCell>
-            <TableCell>{{ user.is_admin ? 'Administrator' : 'Member' }}</TableCell>
-            <TableCell><Badge :variant="user.active ? 'default' : 'secondary'">{{ user.active ? 'Active' : 'Disabled' }}</Badge></TableCell>
-            <TableCell>
-              <div class="flex flex-wrap justify-end gap-1">
-                <Button variant="link" size="sm" type="button" :disabled="busy" @click="emit('editEmail', user)">Edit matching email</Button>
-                <Button v-if="user.active && config.local" variant="link" size="sm" type="button" :disabled="busy" @click="emit('openReset', user)">Reset password</Button>
-                <Button v-if="user.active" variant="destructive" size="sm" type="button" :disabled="busy || user.id === session.user.id" @click="emit('disableUser', { userId: user.id, username: user.username })">Disable</Button>
-                <span v-if="user.id === session.user.id" class="self-center text-xs text-muted-foreground">You</span>
-              </div>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-        </div>
+        <p v-if="scrollsSideways" data-testid="accounts-scroll-hint" class="mb-1 text-xs text-muted-foreground">This table is wider than the space it has. Scroll sideways to see every action. <span aria-hidden="true">→</span></p>
+        <Table class="bg-card">
+          <TableHeader><TableRow><TableHead>Account</TableHead><TableHead>Access</TableHead><TableHead>Status</TableHead><TableHead><span class="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+          <TableBody>
+            <TableRow v-for="user in users" :key="user.id">
+              <TableCell>
+                <span class="block font-medium">{{ user.username }}</span>
+                <span class="block text-xs text-muted-foreground">{{ user.email }}</span>
+                <span v-for="identity in user.identities" :key="`${identity.issuer} ${identity.subject}`" class="block break-all text-xs text-muted-foreground">
+                  Linked: {{ identity.subject }} ({{ identity.issuer }})
+                  <Button variant="link" size="sm" type="button" :disabled="busy" :aria-label="`Unlink identity ${identity.subject} from ${user.username}`" @click="emit('unlinkIdentity', { userId: user.id, username: user.username, identity })">Unlink</Button>
+                </span>
+              </TableCell>
+              <TableCell>{{ user.is_admin ? 'Administrator' : 'Member' }}</TableCell>
+              <TableCell><Badge :variant="user.active ? 'default' : 'secondary'">{{ user.active ? 'Active' : 'Disabled' }}</Badge></TableCell>
+              <TableCell>
+                <div class="flex flex-wrap justify-end gap-1">
+                  <Button variant="link" size="sm" type="button" :disabled="busy" @click="emit('editEmail', user)">Edit matching email</Button>
+                  <Button v-if="user.active && config.local" variant="link" size="sm" type="button" :disabled="busy" @click="emit('openReset', user)">Reset password</Button>
+                  <Button v-if="user.active" variant="destructive" size="sm" type="button" :disabled="busy || user.id === session.user.id" @click="emit('disableUser', { userId: user.id, username: user.username })">Disable</Button>
+                  <span v-if="user.id === session.user.id" class="self-center text-xs text-muted-foreground">You</span>
+                </div>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
       </div>
       <Empty v-else class="border"><EmptyDescription>No accounts are available.</EmptyDescription></Empty>
       <Card v-if="resetUser && config.local">
