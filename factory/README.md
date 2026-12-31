@@ -252,6 +252,12 @@ For Tier 0 and 1, and for stories, any of these makes it wait:
 - New or changed web code that inserts HTML, uses `fetch` or the shared request helpers,
   imports from `src/web/src/modules/`, uses another site's address, or reads what the
   browser saves.
+- **One exception, for a story under a feature with both owner labels:** inside the
+  feature folders the story listed when it was locked (`src/api/app/features/<f>/` and
+  `src/web/src/features/<f>/`), the money and deleting words and the existing-test-file
+  rule don't apply. Its tests can change anywhere, but still can't skip, mock or share
+  setup. Reference examples and CI guard the calculations, not a reader. Shared files,
+  other features and work outside a feature keep every rule here.
 - Web code and tests over 2,000 lines or 100,000 characters.
 - A Tier 0 or 1 pull request that mentions an open epic, feature, design or story, or
   changes files that an open design covers.
