@@ -174,7 +174,8 @@ it('E5: when spending cannot be loaded, says so and shows no amounts or Nothing 
   expect(wrapper.text()).toContain("We couldn't load spending.")
   expect(wrapper.text()).not.toContain('Nothing entered')
   expect(wrapper.text()).not.toContain('$')
-  expect(wrapper.findAll('h3')).toHaveLength(0)
+  expect(wrapper.findAll('h3:not(#spending-left-title)')).toHaveLength(0)
+  expect(leftText()).toBe("Pay and spending can't be loaded.")
   answers[open] = () => json(empty())
   await press('Try again')
   expect(wrapper.findAll('h3:not(#spending-pay-title):not(#spending-left-title)')).toHaveLength(9)
@@ -768,6 +769,25 @@ it.each([
   expect(leftText()).not.toContain('$')
 })
 
+it('left E5: several reasons read as separate sentences', async () => {
+  answers[open] = () => json(finished(null, { over: false, full: false, adults: [{ ...ALEX, state: 'not_entered' }] }))
+  await show()
+  expect(leftText()).toBe("We can't work out what's left yet. This month isn't over. An adult's pay is missing. A category has nothing entered.")
+})
+
+it('left E5: a missing amount the page cannot explain still gives a reason', async () => {
+  answers[open] = () => json(finished(null))
+  await show()
+  expect(leftText()).toBe("We can't work out what's left yet. Something it needs isn't saved yet.")
+})
+
+it('left: an amount for a month that is not over is refused', async () => {
+  answers[open] = () => json(finished({ amount: '5.00', over: false }, { over: false }))
+  await show()
+  expect(wrapper.text()).toContain("We couldn't load spending.")
+  expect(wrapper.text()).not.toContain('$5.00')
+})
+
 it('left E5: pay that cannot be loaded says so, with no amount and no adult without pay', async () => {
   answers[open] = () => json({ ...empty(), month_over: true, pay_error: true, adults: null, arrived_total: null, left: null })
   await show()
@@ -779,8 +799,9 @@ it('left E5: pay that cannot be loaded says so, with no amount and no adult with
 it('left E5: spending that cannot be loaded shows no amount', async () => {
   answers[open] = () => json({ detail: 'x' }, 500)
   await show()
-  expect(wrapper.find('[data-left]').exists()).toBe(false)
+  expect(leftText()).toBe("Pay and spending can't be loaded.")
   expect(wrapper.text()).toContain("We couldn't load spending.")
+  expect(wrapper.text()).not.toContain('$')
 })
 
 it('left N2: a long amount wraps instead of scrolling sideways', async () => {
@@ -793,6 +814,7 @@ it('left N2: a long amount wraps instead of scrolling sideways', async () => {
 it('left: an answer with a negative or contradictory amount is refused', async () => {
   answers[open] = () => json(finished({ amount: '-5.00', over: true }))
   await show()
-  expect(wrapper.find('[data-left]').exists()).toBe(false)
+  expect(leftText()).toBe("Pay and spending can't be loaded.")
   expect(wrapper.text()).toContain("We couldn't load spending.")
+  expect(wrapper.text()).not.toContain('$')
 })

@@ -107,6 +107,7 @@ onMounted(load)
       <AlertDescription>We couldn't load spending.</AlertDescription>
       <Button class="mt-2 justify-self-start aria-disabled:opacity-50" variant="outline" type="button" :aria-disabled="Boolean(running) || undefined" @click="tryAgain">Try again</Button>
     </Alert>
+    <SpendingLeft v-if="loadFailed && !page" :page="null" />
     <template v-if="page">
       <SpendingPay :page="page" :month-name="month" />
       <SpendingLeft :page="page" />

@@ -62,7 +62,7 @@ const isPay = (pay) => /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(pay?.payday) && typeo
 
 // Either an amount that is never negative, or nothing. Nothing is the only answer when pay failed.
 const readableLeft = (page) => (page.left === null
-  || (!page.pay_error && isPayMoney(page.left?.amount) && typeof page.left.over === 'boolean'
+  || (page.month_over && !page.pay_error && isPayMoney(page.left?.amount) && typeof page.left.over === 'boolean'
     && !(page.left.over && page.left.amount === '0.00')))
 
 // Either the pay for each adult, or a sign that it couldn't be read. Never both.

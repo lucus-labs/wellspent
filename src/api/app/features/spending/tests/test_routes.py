@@ -1106,6 +1106,41 @@ def test_e5_no_amount_when_pay_cannot_be_read(admin, clock, monkeypatch):
     assert page["pay_error"] is True and page["left"] is None
 
 
+def _adults(*states):
+    return [{"role": "owner", "name": None, "state": s, "pays": []} for s in states]
+
+
+@pytest.mark.parametrize("unknown", ["not_entered", "out_of_range", "no_rules"])
+def test_e5_every_unknown_pay_state_is_a_gap(unknown, monkeypatch):
+    from decimal import Decimal
+
+    from app.features.spending.left import left_for
+
+    adult = SimpleNamespace(
+        role="owner",
+        name=None,
+        result=SimpleNamespace(state=unknown, estimate=None),
+    )
+    monkeypatch.setattr(
+        pay_month, "read_year", lambda *_, **__: SimpleNamespace(adults=[adult])
+    )
+    pay = pay_month.pay_for_month(uuid4(), date(2026, 11, 1), date(2026, 12, 1))
+    assert left_for(True, pay, [Decimal("1.00")]) is None
+
+
+def test_e5_a_no_salary_adult_next_to_a_not_entered_adult_is_still_a_gap():
+    from decimal import Decimal
+
+    from app.features.spending.left import left_for
+
+    pay = {
+        "pay_error": False,
+        "adults": _adults("no_salary", "not_entered"),
+        "arrived_total": "0.00",
+    }
+    assert left_for(True, pay, [Decimal("1.00")]) is None
+
+
 def test_n1_left_is_exact_decimal_cents():
     from decimal import Decimal
 
