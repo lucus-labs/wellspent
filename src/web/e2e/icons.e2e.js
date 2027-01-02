@@ -53,7 +53,7 @@ test('@release every screen follows the icon rules in light and dark', async ({ 
       await expect(page.locator('main')).not.toContainText('Loading…')
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme })
-        await checkIcons(page, screen, colorScheme)
+        await test.step(`${screen} in ${colorScheme}`, () => checkIcons(page, screen, colorScheme))
       }
     }
   } finally {
