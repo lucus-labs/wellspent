@@ -448,8 +448,8 @@ def check_design(
     own_parent = is_feature(policy, design) and "pull_request" not in design
     try:
         if own_parent:
-            feature = number
-            folders = []
+            feature: int | None = number
+            folders: list[str] = []
             check_approval(github, policy, design, "feature", report)
             report.notes.append(
                 f"Feature #{number} has no design, so its stories sit under it."
