@@ -1,12 +1,13 @@
 ---
 name: design-and-split
-description: How the tech lead traces an approved feature through the code, writes a short design, splits it into small stories and checks each is ready to build. Use when designing a feature or filing its stories.
+description: How the tech lead traces an approved feature through the code, writes one plan comment, splits it into small stories and checks each is ready to build. Use when planning a feature or filing its stories.
 ---
 
 # Design and split
 
 Formats and commands are in [designs-and-stories](../designs-and-stories/SKILL.md). The
-approved feature (label added by the owner) is your authority. The design needs no approval.
+approved feature (label added by the owner) is your authority. A new feature has no [Design]
+issue. You post one plan comment on it. Nothing needs approval.
 
 ## Trace it
 
@@ -32,11 +33,13 @@ Check every path against the tiers in [`policy.json`](../../../factory/policy.js
 you aren't sure. A design can't list Tier 3 paths. List a new test file like any path.
 Name the files you opened in your reply.
 
-## Write the design
+## Write the plan
 
-Decisions only, and judge its size by complexity, never by length: data, routes, screens, risks. Add only what a
+One comment on the feature, about 1,000 words. Decisions only, and judge its size by
+complexity, never by length: the approach, the data in the [glossary](../../../docs/glossary.md)'s
+terms, the stories as a checklist, and open questions. Use the glossary's terms and never invent a concept. Add only what a
 story uses. Test cases, per-story folder lists and how each example is checked belong in the
-stories. Never change what the feature says. If it is wrong, stop and tell the owner.
+stories. Never change what the feature says, and never edit its body. If it is wrong, stop and tell the owner.
 
 Have QA check the draft once. Fix the gaps it finds, and have it check only those fixes.
 
@@ -54,8 +57,7 @@ Have QA check the draft once. Fix the gaps it finds, and have it check only thos
 - Don't split by layer. "Add the table" and "add the API" aren't stories. If one really
   can't be useful alone, start it "This only prepares for story 2:" and say what it makes
   possible. A design can have one of those at most.
-- Each story's **Folders** lists everything it changes, including docs. The design's own
-  **Folders** lists only the guarded ones.
+- Each story's **Folders** lists everything it changes, including docs.
 
 ## The size card
 
@@ -120,5 +122,5 @@ A story isn't filed until it has all of these. `check story` refuses it otherwis
 - [ ] Which parts of [Secure changes](../secure-changes/SKILL.md) apply, and does an example
       test each risk?
 - [ ] Which docs does each story make out of date?
-- [ ] If an example [needs a person](../../guide/flow.md#examples-and-people), does the design say
+- [ ] If an example [needs a person](../../guide/flow.md#examples-and-people), does the plan say
       which one and in which story?

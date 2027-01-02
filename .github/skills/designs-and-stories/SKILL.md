@@ -1,6 +1,6 @@
 ---
 name: designs-and-stories
-description: The formats of Wellspent's epics, features, designs and stories, and the commands that check and file them. Use when writing or filing any of these issues, or changing one.
+description: The formats of Wellspent's epics, features, plan comments, designs and stories, and the commands that check and file them. Use when writing or filing any of these issues, or changing one.
 ---
 
 # Designs and stories
@@ -8,7 +8,7 @@ description: The formats of Wellspent's epics, features, designs and stories, an
 Read [AGENTS.md](../../../AGENTS.md#how-work-flows) first. It says which path a request
 takes and who does each step. Other skills cover the steps:
 
-- [design-and-split](../design-and-split/SKILL.md): trace the code, write a short design,
+- [design-and-split](../design-and-split/SKILL.md): trace the code, write the plan,
   split it into stories, check a story is ready.
 - [approvals-and-waiting](../approvals-and-waiting/SKILL.md): check an approval, and list
   approved work that's waiting.
@@ -48,7 +48,16 @@ Possible features. It only sets direction.
 - **Sources** links anything the factory may use, such as a CRA page or a calculator. It
   can say `None:` and why. The factory may research more.
 
-**Design.** Decisions only. It never changes what. Judge its size by what it decides, never
+**Plan comment (new features).** A new feature has no [Design] issue. The tech lead posts one
+comment on the feature, about 1,000 words: the approach; the data, in the
+[glossary](../../../docs/glossary.md)'s terms; the stories as a checklist, in order; and open
+questions. Then it files each story with `#<feature>, story <n>` under `### Design`. A
+story's parent is the feature. `issues.py` checks the feature's approval and the story's own
+examples and size card, not a design. Never edit the approved feature's body. The plan and
+the product owner's understanding check are comments.
+
+**Design (older work).** A design filed before this change keeps working, and its stories
+are checked against it. Don't file a new one. Decisions only. It never changes what. Judge its size by what it decides, never
 by its length.
 
 - **Stories** lists each one in order: its outcome ("After this merges, you can..."), its
@@ -355,12 +364,11 @@ python3 $issues waiting
 preview, `#0` is the new issue. If filing stops partway, fix what it says and run the same
 command again.
 
-1. **Have QA check a design** before you file it. A feature that already has an open
-   design can't have a second one.
-2. **File every story** once the design is filed, in order. Only building is limited to one
+1. **Have QA check the plan** before you post it. Post it as a comment on the feature.
+2. **File every story** once the plan is posted, in order. Only building is limited to one
    story ahead, so the second can be
    [built early](../../guide/flow.md#build-the-next-story-early). Under **Waits for**, list the issue
-   numbers of the stories the design says it waits for, including a story of another design. Add `--ask` if it has a question for
+   numbers of the stories it waits for, including a story of another design. Add `--ask` if it has a question for
    the owner, who takes `factory:needs-owner` off once it's answered.
 3. **Run `sync`** after a story merges, a question is answered or the feature's approval
    changes. Use `--remove-only` to only take `factory:ready` off.

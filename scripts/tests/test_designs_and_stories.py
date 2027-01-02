@@ -1345,14 +1345,14 @@ def test_a_feature_needs_one_design_and_only_one(
 ) -> None:
     design = github.issues.pop(13)
     github.sub_issues[12] = []
-    assert waiting(github, capsys) == "Start: #12, design it.\n"
+    assert waiting(github, capsys) == "Start: #12, plan it in one comment on the feature, then file its stories.\n"
 
     # One that names the feature counts, even before it's linked.
     github.issues[13] = design
     says = "Look: #13. Design #13 names feature #12, but isn't a sub-issue of it."
     assert waiting(github, capsys).startswith(says)
     design["user"] = user("stranger")
-    assert waiting(github, capsys) == "Start: #12, design it.\n"
+    assert waiting(github, capsys) == "Start: #12, plan it in one comment on the feature, then file its stories.\n"
 
     design["user"] = user(OWNER)
     github.add_draft(20, "design", DESIGN.replace("] ", "] Then ", 1))
@@ -1551,7 +1551,7 @@ def test_one_problem_doesnt_hide_other_work(
     github.edited[12] = LATER
     github.add_draft(21, "feature", FEATURE.replace("] ", "] Then ", 1), FEATURE_YES)
     lines = waiting(github, capsys).splitlines()
-    assert lines[0] == "Start: #21, design it."
+    assert lines[0] == "Start: #21, plan it in one comment on the feature, then file its stories."
     assert lines[1].startswith("Look: #12. Feature #12 was edited after")
 
 
@@ -1624,3 +1624,56 @@ def test_a_story_may_wait_for_a_story_of_another_design() -> None:
         "can only name other" in p
         for p in issues.order_problems(body, design, [], frozenset({99}))
     )
+
+
+# A feature with no design
+
+
+def under_feature(github: Fake) -> Fake:
+    """Make story 1 a story of feature #12 and take the design away."""
+    github.issues.pop(13)
+    github.sub_issues = {11: [github.issues[12]], 12: []}
+    return github
+
+
+def feature_story(draft: str = STORY) -> str:
+    return draft.replace("#13, story", "#12, story")
+
+
+def test_a_story_can_be_filed_straight_under_its_approved_feature() -> None:
+    github = under_feature(approved(DESIGN))
+    session(github).file_draft("story", feature_story())
+    assert github.sub_issues[12] == [github.issues[13]]
+    assert github.labels(13) == {"factory:guarded"}
+
+
+def test_stories_under_a_feature_wait_for_each_other_and_are_not_repeated() -> None:
+    github = under_feature(approved(DESIGN))
+    session(github).file_draft("story", feature_story())
+    second = feature_story(SECOND).replace("#14", "#13")
+    session(github).file_draft("story", second)
+    assert [item["number"] for item in github.blocked_by[14]] == [13]
+    with pytest.raises(issues.Stop, match="Story 1 is already filed as #13"):
+        session(github).file_draft("story", feature_story().replace("] See", "] Again"))
+    with pytest.raises(issues.Stop, match="can only name other stories"):
+        session(github).file_draft("story", second.replace("#13", "#99"))
+
+
+def test_a_story_under_a_feature_needs_the_approval_to_stand() -> None:
+    github = under_feature(approved(DESIGN))
+    github.edited[12] = LATER
+    with pytest.raises(issues.Stop, match="edited after it was approved"):
+        session(github).file_draft("story", feature_story())
+    assert github.changes == []
+
+
+def test_the_picker_starts_the_first_story_of_a_feature_with_no_design(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = under_feature(approved(opened(DESIGN)))
+    github.add_story(13, draft=feature_story(opened(STORY)))
+    github.sub_issues[12] = [github.issues[13]]
+    github.sub_issues[13] = []
+    assert waiting(github, capsys) == "Start: #12, start #13, its first story.\n"
+    close(github.issues[13])
+    assert "Every story is finished" in waiting(github, capsys)

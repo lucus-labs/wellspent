@@ -24,24 +24,29 @@ the smaller path.
 | Question | Path |
 |---|---|
 | Does it change `factory/`, or the workflow of the gate or the merge report? | Its own pull request, and the owner approves the exact commit |
-| Does it let someone do something new, add a screen, new saved information or a calculation, or change what an approved feature does? | **[Feature]**, then **[Design]**, then **[Story]** |
+| Does it let someone do something new, add a screen, new saved information or a calculation, or change what an approved feature does? | **[Feature]**, then a plan comment on it, then **[Story]** |
 | Anything else, such as a bug, wording, a dependency, deployment or agent instructions? | One pull request, and the owner decides when they merge it. It needs an issue, titled **[Fix]**, only if it waits for an agent. That includes [a bug found while checking something else](#a-bug-that-was-already-there). |
 
 On the last path, guarded files need no design. The description is what the owner decides
 from, so it says what changes, why, the risks and how it was checked.
 
-## The four levels
+## The levels
 
-Each is a GitHub issue, and a sub-issue of the one above it.
+Each is a GitHub issue, and a sub-issue of the one above it. A new feature has no
+[Design] issue: the tech lead's plan is a comment on the feature, and its stories sit
+directly under it. A design that was filed earlier keeps working.
 
 | Title starts with | Says | Written by | Approved by the owner with |
 |---|---|---|---|
 | **[Epic]** | What a large area is for, and what it might include | The owner, or the product owner agent on request | Nothing. It only sets direction. |
 | **[Feature]** | A short brief: the outcome, what people enter and see, user journeys, acceptance criteria, constraints, unknowns, what's left out, sources | The owner, from the feature form | `factory:feature-approved` |
-| **[Design]** | Decisions only: data, routes, screens, risks, the stories in order | Tech lead agent | Nothing. The approved feature covers it. |
+| **Plan comment** | The approach, the data in the [glossary](../../docs/glossary.md)'s terms, the stories as a checklist, open questions | Tech lead agent | Nothing. The approved feature covers it. |
 | **[Story]** | One thing someone can do or see, built in one pull request | Tech lead agent | Nothing. The approved feature covers it. |
 
-- **A feature never says how.** A design never changes what. If the feature is wrong, the
+- **A feature never says how.** A plan never changes what. Use the glossary's terms, and
+  follow MoneyMatter's behaviour ([behaviour
+  reference](../../docs/research/moneymatter-research.md)). Never invent a product concept. A
+  new term, or a departure from the reference, is the owner's decision. If the feature is wrong, the
   owner changes the feature first.
 - **A story is one thing, end to end,** and names the journey step it delivers. Size is
   judged by complexity, never by length or word count. The tech lead fills in a short size
@@ -61,7 +66,6 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 - **Start other work from an issue only if the owner's account filed it.** Anyone else's
   issue is only a report, so ask the owner first. The daily picker also needs the owner's
   `factory:ready`.
-- **A feature has only one open design at a time.**
 
 ## Who does each step
 
@@ -70,12 +74,12 @@ Each is a GitHub issue, and a sub-issue of the one above it.
 | 1. Write the brief | Owner | They want something new | The feature is filed |
 | 2. Approve the feature | Owner | They're happy with the brief | It has `factory:feature-approved` |
 | 3. Check understanding | Product owner agent | The feature is approved | It has posted its [understanding check](#understanding-check) |
-| 4. Design it | Tech lead agent, then QA agent | The same run | QA finds no gaps, and the design is filed under the feature |
-| 5. File stories | Tech lead agent | The design is filed | Every story is filed, in order, each waiting for the one before |
+| 4. Plan it | Tech lead agent, then QA agent | The same run | QA finds no gaps, and the plan is posted on the feature |
+| 5. File stories | Tech lead agent | The plan is posted | Every story is filed, in order, each waiting for the one before |
 | 6. Build | Implementer agent | Every story it waits for has merged, or it's [built early](#build-the-next-story-early) | It has opened a draft pull request that does what the story says |
-| 7. Check | QA and reviewer agents, and the security reviewer if the change needs one | The draft is open | The [checks](#check-a-draft) are done, QA has reported on the newest commit, and the draft is marked ready |
+| 7. Check | The reviewer, QA for a story that changes screens, and the security reviewer if the change needs one | The draft is open | The [checks](#check-a-draft) are done, QA has reported on the newest commit, and the draft is marked ready |
 | 8. Merge | Owner | It's marked ready, GitHub's checks pass and they've tried it | The [merge queue](#merge-with-the-queue) has merged it and the story has closed |
-| 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every feature example is met, or that the owner accepted it unchecked, then closes the design and the feature. The owner closes the epic. |
+| 9. Finish | Wellspent implementation Project | The last story has merged | It confirms every feature example is met, or that the owner accepted it unchecked, then closes the feature (and any older design). The owner closes the epic. |
 
 Work with no feature has only steps 6 to 8. The Project that needs it starts it, unless its
 **[Fix]** uses only open folders and has `factory:ready`, so the daily picker takes it.
@@ -86,11 +90,12 @@ story](#start-approved-work) and any story built early, itself. Nothing else sta
 
 ### Understanding check
 
-After the feature is approved, the product owner agent posts one comment on it: what it will
-build, in its own words; a rough text sketch of the screen; the list of slices; the sources
-it will use. It walks each user journey and marks every unknown "assumed: X, because ..." or
-"needs the owner". It isn't an approval. Work goes on unless the owner stops it. A "needs the
-owner" question holds only the stories it affects.
+After the feature is approved, the product owner agent posts one short comment on it: the
+outcome in one sentence; the mapping onto the glossary and MoneyMatter's behaviour; the
+questions it can't answer from those. A departure from MoneyMatter is an open decision. It
+adds no scope the owner didn't ask for. It isn't an approval. Work goes on unless the owner
+stops it. A question holds only the stories it affects. Only the owner edits the feature's
+body.
 
 Always escalate, never guess: what people enter or see beyond the journeys; the tax year or
 scope; what's saved, and privacy; effects that can't be undone; sources that disagree or are
@@ -100,8 +105,11 @@ missing; a constraint that can't be met.
 
 Whoever starts the implementer also runs step 7. Loops are bounded:
 
-1. **One full round.** Start QA and the reviewer together, on the same commit. Give QA only
-   the examples and up to three main risks. The reviewer makes one pass. QA stops at its
+1. **One full round.** Start the reviewer, and QA only if the story changes screens, on the
+   same commit. Skip QA for docs, icon and style-only changes; CI plus the reviewer is enough
+   for the rest. Give QA only the examples and up to three main risks. The reviewer makes
+   one pass. A story that changes a money number is checked against its [reference
+   pack](../skills/reference-packs/SKILL.md). QA stops at its
    [time limit](../agents/wellspent-qa.agent.md#time-limits), which you can extend once. CI
    does the full check, so reuse its result instead of running the whole suite again.
 2. **Fix what they found.** Whoever fixes a problem finds its cause. Only the one who found
@@ -161,14 +169,14 @@ wait.
 
 On a schedule, the Wellspent implementation Project runs the skill's
 [`waiting`](../skills/approvals-and-waiting/SKILL.md#list-approved-work-thats-waiting)
-command. It lists approved features that need a design, and designs that need stories filed
-or their first one started. Only this Project starts those steps, and never while the daily
+command. It lists approved features that need a plan and stories, and older designs that need
+stories filed or their first one started. Only this Project starts those steps, and never while the daily
 picker is running.
 
 1. **Check that nobody has started it.** If any session in the app is already working on that
    issue, leave it. If one stopped partway, continue that one.
-2. **For a feature,** start steps 3 and 4.
-3. **For a design,** start step 5 for the stories it lists. If it says to start one, do that
+2. **For a feature,** start steps 3 and 4. If its first story is filed, start it.
+3. **For an older design,** start step 5 for the stories it lists. If it says to start one, do that
    straight away, even if it uses only open folders. Assign it [as you would a story built
    early](#build-the-next-story-early), before you run `sync`. If work that's ready or
    underway uses its folders, and it isn't a [small overlap](#small-overlaps), leave it
@@ -203,12 +211,20 @@ design, on a branch from that one. The cost is some rework if the first story ch
 - If the first story or its pull request is closed without merging, stop, and take the
   assignment off.
 
+## Story budget and cost
+
+Every agent stays on a 1x model (work started with `copilot --agent` uses the agent's
+`model:`). A story has a budget of about 45 minutes and about 150 requests. Past that, stop
+and report back instead of going on, so the owner can decide. Coordinators hand building and
+QA to sessions. They don't clone into `/tmp` and do it themselves. Test behaviour, not
+internals ([test standards](../skills/test-standards/SKILL.md)).
+
 ## Keep work moving
 
 Each Project watches GitHub for its own issues and pull requests, and starts the next step
 itself. One exception: after the owner approves a feature, the Wellspent implementation
 Project [starts the next step](#start-approved-work), whoever filed it. The understanding
-check and the design start together, and neither waits for the other.
+check and the plan start together, and neither waits for the other.
 
 - **After an approval,** check it before acting on it: the issue must be open, the owner must
   have filed it and added the label, and its title and text can't have changed since. The
@@ -269,10 +285,10 @@ Project must resume within about 10 minutes of that.
 3. Privacy, access, accessibility and keeping existing data are examples too, where they
    apply.
 4. A few need a person, such as signing in with the owner's own provider. Agents check all
-   they can with tools first. The design names the part that's left and the story it's
+   they can with tools first. The plan names the part that's left and the story it's
    checked in. That story's pull request asks the owner to check it, then say that it works
    or that they accept it unchecked. Merging isn't an answer, so the Project gets one before
-   they merge, and records it in a comment on the design.
+   they merge, and records it in a comment on the feature.
 5. Nobody has to listen to a screen reader. An example about one passes if the browser's
    accessibility tree has the right names, roles, groups and error links, and results appear
    in an alert or status area. The report says what was checked, and never that someone
@@ -282,11 +298,11 @@ Project must resume within about 10 minutes of that.
 
 | What happened | What to do |
 |---|---|
-| The requirement was wrong | Stop. The owner changes the feature and approves it again. Then the tech lead updates the design and stories. |
-| The owner decides against a feature | Close it as not planned, along with its design, unfinished stories and open pull requests. |
-| The approach was wrong, but the requirement is right | Stop. The tech lead updates the design and the unfinished stories. No approval is needed. |
+| The requirement was wrong | Stop. The owner changes the feature and approves it again. Then the tech lead updates the plan and stories. |
+| The owner decides against a feature | Close it as not planned, along with any design, unfinished stories and open pull requests. |
+| The approach was wrong, but the requirement is right | Stop. The tech lead posts a new plan comment and updates the unfinished stories. No approval is needed. |
 | A story has two results, or more than the size card allows | The tech lead splits it. |
-| A story needs a guarded folder the design doesn't list | Stop. The tech lead updates the design's Folders. |
+| A story needs a guarded folder it doesn't list | Stop. The tech lead updates the story's Folders. |
 | Work with no design needs a guarded file | Carry on, and explain it in the pull request. If the work turns out to be a feature, stop and send it to the owner. |
 
 Renaming a feature is treated like editing its text. It cancels its approval, so only do it

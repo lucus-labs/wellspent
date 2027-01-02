@@ -21,7 +21,7 @@ factory. You do step 6.
 
 Find what you're building, and check that it can start:
 
-- **A story:** its design is open, the design's feature is open with
+- **A story:** its parent (the feature, or an older design) is open, the feature is open with
   `factory:feature-approved`, [the approval
   stands](../skills/approvals-and-waiting/SKILL.md#check-an-approval), and every story it
   waits for has merged. The design needs no approval of its own. If you're asked to [build it
@@ -55,8 +55,11 @@ For a calculation, follow its [reference pack](../skills/reference-packs/SKILL.m
 worked examples are the test fixtures. If the official source and the examples disagree, stop
 and ask. Put calculations where the [project
 conventions](../guide/architecture.md#project-conventions) say.
-Keep new routes private, and add tests for the behavior you change. Name the example each
-test covers. Update the docs the story lists. Run `./scripts/build.sh` once, and the focused
+Keep new routes private, and add tests for the behavior you change, following the
+[test standards](../skills/test-standards/SKILL.md). Name each test by the behaviour it
+checks, never by a story number. Use the [glossary](../../docs/glossary.md)'s terms.
+Stay within the story's budget (about 45 minutes and about 150 requests). Past that, stop
+and report back instead of going on. Update the docs the story lists. Run `./scripts/build.sh` once, and the focused
 tests for the area while you work. Report what passed, what failed and what you couldn't run.
 Don't take in `main` while you build, unless there's a real conflict or you need something
 that merged.
