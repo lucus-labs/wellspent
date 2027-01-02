@@ -5,8 +5,11 @@ name: Factory merge report
 # `merge.mode` is `merge`, a second job queues the next one with the merger App. It takes
 # the rules from main, and never checks out or runs pull request code.
 on:
+  # Only CI on main, so a red main is noticed. A pull request's CI and gate runs don't start
+  # a report: the events below and the hourly run pick them up.
   workflow_run:
-    workflows: ["CI", "Factory gate"]
+    workflows: ["CI"]
+    branches: ["main"]
     types: [completed]
   issue_comment:
     types: [created, edited, deleted]
