@@ -1,34 +1,206 @@
 # Development guide
 
-This page explains how to build, test and change wellspent, and how to
-[run your own version](#run-it-from-a-clone). For anything else:
+Start here to get a fresh clone running on your own computer, with HTTPS and sign-in.
+Use made-up accounts and financial data only.
 
-- To install a published release, with nothing to build, follow the
-  [installation guide](install.md).
-- To try it on your own computer, without a domain name or proxy, follow
-  [Try it on your own computer](../deploy/README.md#try-it-on-your-own-computer).
-- To set up a reverse proxy, see the
-  [Reverse proxy contract](../deploy/README.md#reverse-proxy-contract).
+- [First run](#first-run-local-development): clone, configure, start and sign in.
+- [Everyday development](#everyday-development): rebuild, restart, logs and cleanup.
+- [Troubleshooting](#local-development-troubleshooting): startup and sign-in problems.
+- [Build and test](#build): check your changes with Python and Node installed locally.
+- [Run a clone on a server](#run-it-from-a-clone): a separate deployment, not local setup.
+- To install a published release instead, follow the [installation guide](install.md).
 
 Before you change anything, see [How work flows](../AGENTS.md#how-work-flows). It explains
 the steps for each kind of change, and what the project's owner has to approve.
 
-## Tools
+## First run: local development
 
-You need:
+All commands below run from the repository's main folder, in a macOS or Linux shell.
+This setup uses its own Compose project, `wellspent-local`, and its own database. It
+doesn't replace a server installation or use the root `.env` file.
 
-- Python 3.14, available as `python3`
-- Node 26 LTS, which includes `npm`
-- Docker with Compose
-- `git`, `make` and `openssl`
+### 1. Install the tools and get the code
 
-With an older Python, the build stops while installing packages. If that happens, install
-Python 3.14 and delete the `.venv` folder before you try again.
+Install Git, OpenSSL and Docker with Compose. On macOS, install and start Docker Desktop.
+You don't need Python, Node or a separately installed PostgreSQL for this first run:
+Docker builds and runs them.
 
-With a different version of Node, the build shows a warning. The automated checks on
-GitHub use Node 26, so they may give a different result.
+Check the tools before continuing:
+
+```sh
+git --version
+openssl version
+docker info >/dev/null
+docker compose version
+```
+
+If `docker info` fails, start Docker and wait for it to be ready. Then clone:
+
+```sh
+git clone https://github.com/lucus-labs/wellspent.git
+cd wellspent
+```
+
+If you already have the clone, just open a terminal in its main folder.
+
+### 2. Create local settings and secrets once
+
+Don't copy the server's `.env`, use its database, or change the shared Compose files.
+The local HTTPS overlay supplies the sign-in and proxy settings.
+
+Run this block **once**. It creates private files in Git-ignored `deploy/secrets/`, saves
+the database password for future starts, and creates a localhost certificate valid for
+30 days. It does not print passwords:
+
+```sh
+(
+  set -eu
+  umask 077
+  mkdir -p deploy/secrets
+  if [ -e deploy/secrets/local-dev.env ]; then
+    echo "Local settings already exist. Continue with step 3." >&2
+    exit 1
+  fi
+  password=$(openssl rand -hex 24)
+  cat > deploy/secrets/local-dev.env <<'EOF'
+APP_PORT=8001
+LOCAL_HTTPS_PORT=8443
+LOCAL_PROXY_SUBNET=172.31.91.0/24
+LOCAL_PROXY_POOL=172.31.91.0/25
+LOCAL_PROXY_IP=172.31.91.254
+LOCAL_TLS_CERT_FILE=./secrets/local-dev-tls.crt
+LOCAL_TLS_KEY_FILE=./secrets/local-dev-tls.key
+LOCAL_CSRF_FILE=./secrets/local-dev-auth-csrf
+EOF
+  printf 'POSTGRES_PASSWORD=%s\n' "$password" >> deploy/secrets/local-dev.env
+  openssl rand -base64 48 > deploy/secrets/local-dev-auth-csrf
+  openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
+    -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' \
+    -keyout deploy/secrets/local-dev-tls.key \
+    -out deploy/secrets/local-dev-tls.crt
+)
+```
+
+Keep these files between sessions. **Don't generate a new database password after the
+database has been created:** changing the setting doesn't change PostgreSQL's saved password.
+Don't commit or share the files.
+
+The browser uses port `8443`; the app also binds port `8001` to loopback. If either is
+already taken, change `LOCAL_HTTPS_PORT` or `APP_PORT` in `deploy/secrets/local-dev.env`
+before starting. If the subnet is taken, choose a free `/24` and change all three
+`LOCAL_PROXY_*` settings together, keeping `.254` outside the `.0/25` dynamic pool.
+
+### 3. Define the local command
+
+Paste this function into your terminal. **Repeat this step in each new terminal**, from
+the repository's main folder. Every `localdev` command below uses the same project,
+settings and HTTPS overlay:
+
+```sh
+localdev() {
+  docker compose -p wellspent-local \
+    --env-file deploy/secrets/local-dev.env \
+    -f deploy/docker-compose.yml \
+    -f deploy/docker-compose.local-https.yml "$@"
+}
+```
+
+Don't export server settings in this terminal: exported variables override the settings
+file. Don't replace `localdev` with a bare `docker compose` command, which could target
+another installation.
+
+### 4. Build and start
+
+```sh
+localdev config --quiet
+localdev up --build -d --wait
+localdev ps
+curl --insecure --fail https://localhost:8443/ready
+```
+
+The first build downloads images and packages. Startup also applies database migrations.
+Continue when `db` and `app` are healthy, `local-https` is running, and the readiness
+response is `{"status":"ready","database":"ok"}`. Use your chosen HTTPS port if you changed it.
+`--insecure` is only for checking this self-signed local certificate.
+
+### 5. Create your administrator and sign in
+
+Run this **once**, after the app is healthy:
+
+```sh
+localdev exec app python -m app.modules.auth.bootstrap local
+```
+
+Enter a made-up username and a unique password when prompted. The password must have
+15 to 256 characters and not be easy to guess. Password input is hidden.
+
+Open **<https://localhost:8443/>**. Accept the warning for your self-signed localhost
+certificate, or trust `deploy/secrets/local-dev-tls.crt`, then sign in with the account
+you just created. Use this HTTPS address, not `http://localhost:8001`: sign-in requires
+secure cookies.
+
+You now have a running local copy. Your account and made-up data survive container rebuilds
+and restarts.
+
+## Everyday development
+
+Open the repository in your editor. In a new terminal, first repeat
+[step 3](#3-define-the-local-command) to define `localdev`.
+
+| Task | Command |
+| --- | --- |
+| Start again, keeping data | `localdev up -d --wait` |
+| See status | `localdev ps` |
+| Follow startup messages | `localdev logs --tail 100 -f app local-https` |
+| Rebuild after changing code | `localdev up --build -d --wait` |
+| Restart after renewing the certificate | `localdev restart local-https` |
+| Stop, keeping containers and data | `localdev stop` |
+| Remove containers and networks, keeping data | `localdev down` |
+
+This Docker setup has **no hot reload**. It runs the code baked into the image; rebuild
+after changing Python or web code. Use `up -d --wait` after changing local settings:
+`restart` alone doesn't reload the environment file.
+
+To renew an expired certificate, repeat only the `openssl req` command in step 2 with
+`umask 077`, then restart `local-https`. Don't regenerate the database password or CSRF secret.
+
+**Delete local data only if you intend to start over:**
+
+```sh
+localdev down --volumes
+```
+
+That deletes this project's database, including its administrator and all entered data.
+It keeps the files in `deploy/secrets/`. Start again with the existing settings and repeat
+step 5 to create an administrator. Never run this against a server installation.
+
+## Local development troubleshooting
+
+Start with `localdev ps` and `localdev logs --tail 100 app`. Don't share your secret files
+or unredacted logs containing credentials.
+
+| Symptom or message | What to do |
+| --- | --- |
+| `app` keeps restarting | Read its logs. A healthy `db` alone doesn't mean the app started. Fix the specific error, then run `localdev up -d --wait`. |
+| `DATABASE_URL and a 32-byte AUTH_CSRF_SECRET are required` | Sign-in is enabled without its secret. Use the local settings **and both Compose files**, as the `localdev` function does; check that `deploy/secrets/local-dev-auth-csrf` exists. |
+| `Authentication requires a private database password` | The default development password cannot be used with sign-in. Use the generated local settings and a separate local database, not the server's `.env`. |
+| `Authentication requires an HTTPS PUBLIC_BASE_URL` | The local HTTPS overlay is missing or overridden. Repeat step 3 and remove conflicting exported settings from your terminal. |
+| Database password authentication fails | Restore the password used when this database was created. Don't generate another one. Only if the local data is disposable, remove it with `localdev down --volumes` and start again. |
+| Port already allocated, or a network pool overlaps | Adjust the ports or all three subnet settings as described in step 2. Don't stop unrelated installations or delete their networks. |
+| Browser certificate warning | Expected for this local self-signed certificate. Accept it only for this localhost address, or trust the local certificate. Renew it if expired. |
+| `Administrator bootstrap has already been completed` | Sign in with the account you created earlier. Bootstrap runs once per database, not once per start. |
+| Changes don't appear | Run `localdev up --build -d --wait`, then reload the browser. |
+| `localdev: command not found` | Repeat step 3 in this terminal, from the repository's main folder. |
 
 ## Build
+
+To run checks outside Docker, also install Python 3.14 (available as `python3`), Node 26
+(including `npm`) and `make`. Check `python3 --version` and `node --version` first. If you
+use nvm, `nvm install` followed by `nvm use` selects the version in `.nvmrc`.
+
+With an older Python, package installation fails. Install Python 3.14 and recreate
+`.venv` if it was created with the wrong interpreter. Other Node versions may give different
+results from GitHub's checks, which use Node 26.
 
 Run this in the repository's main folder:
 
@@ -47,52 +219,12 @@ The build:
   right year and place
 - checks the Docker Compose file
 
-## Browser tests
-
-Browser tests run against a separate, local HTTPS trial containing only made-up accounts and
-data. They exercise the browser, proxy, API and database together; they must never target an
-installed copy. Docker and Compose, Node 26 and `openssl` are required.
-
-From the repository root, install the development dependencies and Chromium, then choose a
-**new, unique** trial name using lowercase letters, digits and dashes (at most 31 characters):
-
-```sh
-npm ci --prefix src/web
-npm exec --prefix src/web -- playwright install chromium
-node .github/skills/designs-and-stories/trial.mjs start my-e2e-trial
-E2E_TRIAL=my-e2e-trial npm --prefix src/web run e2e:smoke
-node .github/skills/designs-and-stories/trial.mjs remove my-e2e-trial
-```
-
-Always remove your trial when finished, including after a test failure. Removing it also
-deletes its synthetic database. Starting an existing trial name updates that trial and keeps
-its data, so use a fresh name for each run. The trial helper checks its own markers and Docker
-labels before removing resources. The tests share one synthetic household and run with one
-worker; do not override the worker count.
-
-Choose one command in place of `e2e:smoke`:
-
-| Command | Coverage |
-|---|---|
-| `e2e:smoke` | Health, sign-in and main navigation. |
-| `e2e:release` | Smoke plus profile, pay, spending and administrator workflows, including What's left and failure recovery, responsive layout and keyboard journeys. |
-| `e2e:accessibility` | Automated WCAG-tagged checks at three sizes in light and dark themes, plus a keyboard journey. |
-| `e2e:all` | Every group, with shared tests run once. |
-
-CI runs smoke for pull requests, merge queues and pushes to `main`. The **Browser tests**
-workflow can also be started manually with any group; select `release`, `accessibility` or
-`all` for deeper checks. The release group does not include the full automated accessibility
-scan; use `all` to run both. These checks do not replace screen-reader, actual browser zoom,
-visual or representative-user testing. The mobile administrator-table focus test is marked
-`fixme` until [#171](https://github.com/lucus-labs/wellspent/issues/171) is fixed; a skipped
-test is not a pass. The completed-month spending calculation test also skips if Pay and
-Spending do not both offer any completed month; the failure and retry test still runs.
-
 ## Run it from a clone
 
 This builds the app from your copy of the code, including any changes you made, and runs it on
-your own server. To only try it on your own computer, use
-[Try it on your own computer](../deploy/README.md#try-it-on-your-own-computer) instead.
+your own server. **This is not the local development setup above.** It uses the server's
+`.env` and reverse proxy; don't mix its commands with `localdev`. For local development,
+use [First run](#first-run-local-development) instead.
 
 First, check whether this computer already has a copy. A clone and a published release use the same
 project name, `deploy`, so starting one replaces the other:
