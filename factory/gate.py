@@ -18,10 +18,12 @@ from typing import Any, NamedTuple
 
 from factory import cord
 from factory.app import Result, sign_in, sign_out
-from factory.approved_text import Unclear, feature_of, folders_of
+from factory.approved_text import Unclear, folders_of
 from factory.github import GitHub, GitHubError
 from factory.policy import NEVER, Change, Policy, is_under, same_login
 from factory.stories import (
+    feature_above,
+    is_feature,
     numbers_after,
     open_designs,
     planned_work_closed,
@@ -441,10 +443,21 @@ def check_design(
 
     number = numbers.pop()
     design = github.get(f"/issues/{number}")
+    # A new feature has no design, so the line names the feature, and its stories are
+    # its sub-issues. Its folders are the story's own, read after the lock.
+    own_parent = is_feature(policy, design) and "pull_request" not in design
     try:
-        check_design_issue(github, policy, design, report)
-        feature = feature_of(design)
-        folders = folders_of(design)
+        if own_parent:
+            feature: int | None = number
+            folders: list[str] = []
+            check_approval(github, policy, design, "feature", report)
+            report.notes.append(
+                f"Feature #{number} has no design, so its stories sit under it."
+            )
+        else:
+            check_design_issue(github, policy, design, report)
+            feature = feature_above(policy, design)
+            folders = folders_of(design)
         if feature is None:
             raise NotApproved(
                 f"Design #{number} doesn't name a feature. A design is authorized by "
@@ -452,7 +465,8 @@ def check_design(
                 "feature has no design: remove the `Design:` line and the owner "
                 "decides by merging."
             )
-        check_feature(github, policy, feature, design, None, report)
+        if not own_parent:
+            check_feature(github, policy, feature, design, None, report)
     except NotApproved as error:
         report.problems.append(str(error))
         return
@@ -572,9 +586,11 @@ def cord_problems(
     if len(designs) == 1:
         design = github.get(f"/issues/{min(designs)}")
         try:
-            feature = feature_of(design)
+            feature = feature_above(policy, design)
         except Unclear:
             pass
+        if feature == design["number"]:
+            design = None
     stories = numbers_after("closes", pull["body"])
     problems += cord.stopped_above(github, policy, pull, stories, design, feature)
     problems += cord.tier_problem(policy, report.tier, bool(designs))
