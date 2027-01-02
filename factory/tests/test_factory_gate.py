@@ -1209,3 +1209,54 @@ def test_a_story_that_changes_factory_files_stops() -> None:
     github.add_pull(30, [changed("factory/gate.py")], body="Design: #49")
     github.add_issue(49, title=DESIGN)
     assert_fails(github, "Automatic stop")
+
+
+def feature_story(body: str = "Design: #40\r\n\r\nCloses #50\r\n") -> FakeGitHub:
+    """A guarded pull request for story #50, filed directly under feature #40."""
+    github = pull_with(changed(AUTH), changed("docs/plan.md"), body=body)
+    github.closes[30] = [f"{REPO}#50"]
+    github.add_issue(40, FEATURE, title="[Feature] A feature")
+    github.events[40][0]["created_at"] = EARLIER
+    github.sub_issues[40] = [
+        github.add_issue(n, locked=True, body=FOLDERS) for n in (50, 51)
+    ]
+    github.blocked_by[51] = [github.issues[50]]
+    return github
+
+
+def test_a_story_directly_under_an_approved_feature_passes() -> None:
+    github = feature_story()
+    report = run(github)
+    assert report.passed, report.problems
+    assert report.outcome is Outcome.STORY
+    assert "Feature #40 has no design" in render(report)
+
+
+def test_a_story_under_a_feature_is_still_limited_to_its_locked_folders() -> None:
+    github = feature_story()
+    github.issues[50]["body"] = folders("docs")
+    assert_fails(github, "aren't in a folder that story #50 listed when it was locked")
+
+
+def test_a_story_under_an_unapproved_or_edited_feature_fails() -> None:
+    github = feature_story()
+    github.issues[40]["labels"] = []
+    assert_fails(github, "doesn't have the `factory:feature-approved` label")
+    github = feature_story()
+    github.edited[40] = LATER
+    assert_fails(github, "was edited after it was approved")
+
+
+def test_a_story_must_be_linked_to_the_feature_it_names() -> None:
+    github = feature_story()
+    github.sub_issues[40] = []
+    assert_fails(github, "#50 isn't a story linked to feature #40")
+
+
+def test_a_stopped_feature_stops_its_direct_story() -> None:
+    github = feature_story()
+    github.issues[40]["labels"].append({"name": POLICY.labels["stop"]})
+    github.events[40].append(
+        github.event("labeled", LATER, label=POLICY.labels["stop"])
+    )
+    assert_fails(github, "Feature #40 is stopped")

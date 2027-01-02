@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from factory.approved_text import Unclear, feature_of, folders_of
+from factory.approved_text import Unclear, folders_of
 from factory.cord import line_stop, missing_reports, revert_stop
 from factory.gate import (
     BASE,
@@ -40,6 +40,7 @@ from factory.policy import (
 )
 from factory.stories import (
     closed_by_merging,
+    feature_above,
     numbers_after,
     open_designs,
     planned_kind,
@@ -186,7 +187,7 @@ def auto_merge_problem(
     if len(designs) != 1:
         return "its feature can't be found, because it doesn't name one design"
     try:
-        number = feature_of(github.get(f"/issues/{min(designs)}"))
+        number = feature_above(policy, github.get(f"/issues/{min(designs)}"))
         if number is None:
             return f"design #{min(designs)} doesn't name a feature"
         feature = github.get(f"/issues/{number}")
@@ -212,7 +213,7 @@ def own_feature_folders(
     """
     try:
         design = min(numbers_after("design:", pull["body"]))
-        feature = feature_of(github.get(f"/issues/{design}"))
+        feature = feature_above(policy, github.get(f"/issues/{design}"))
         texts = [github.get(f"/issues/{n}")["body"] or "" for n in (design, feature)]
         story = min(numbers_after("closes", pull["body"]))
     except (ValueError, TypeError, Unclear, GitHubError):

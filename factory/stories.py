@@ -5,6 +5,7 @@ import time
 import unicodedata
 from typing import Any
 
+from factory.approved_text import feature_of
 from factory.github import GitHub, GitHubError
 from factory.policy import Policy, same_login
 
@@ -133,7 +134,24 @@ def planned_kind(github: GitHub, policy: Policy, issue: dict[str, Any]) -> str |
     if kinds := _kinds(policy, issue):
         return kinds[0]
     parent = github.parent_of(issue["number"])
-    return "story" if parent and "design" in _kinds(policy, parent) else None
+    parents = {"design", "feature"}
+    return "story" if parent and parents & set(_kinds(policy, parent)) else None
+
+
+def is_feature(policy: Policy, issue: dict[str, Any]) -> bool:
+    """Return whether an issue's title says it is a feature."""
+    return "feature" in _kinds(policy, issue)
+
+
+def feature_above(policy: Policy, parent: dict[str, Any]) -> int | None:
+    """Return the feature a story's parent is, or is for.
+
+    A new feature has no design, so its stories sit directly under it. An older story's
+    parent is a design, which names its feature. Raises Unclear if a design doesn't say.
+    """
+    if is_feature(policy, parent):
+        return parent["number"]
+    return feature_of(parent)
 
 
 def closed_by_merging(
@@ -185,12 +203,19 @@ def planned_work_closed(
 def _due_problem(
     github: GitHub, policy: Policy, design: int, number: int
 ) -> str | None:
-    """Return why the issue isn't the design's story, or isn't due yet."""
+    """Return why the issue isn't its parent's story, or isn't due yet.
+
+    The parent is a design, or the feature itself when the feature has no design.
+    """
     story = github.get(f"/issues/{number}")
     # A linked issue can be in another repository, so its number isn't enough.
     stories = github.get_all(f"/issues/{design}/sub_issues")
     if story["id"] not in {item["id"] for item in stories}:
-        return f"#{number} isn't a story linked to design #{design}."
+        parent = github.get(f"/issues/{design}")
+        kind = (
+            "feature" if parent["title"].casefold().startswith("[feature") else "design"
+        )
+        return f"#{number} isn't a story linked to {kind} #{design}."
     if not same_login(story["user"], policy.owner):
         return f"Story #{number} wasn't filed from @{policy.owner}'s account."
     if story["state"] != "open":

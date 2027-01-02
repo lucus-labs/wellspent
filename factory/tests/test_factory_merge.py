@@ -1224,3 +1224,34 @@ def test_a_lookalike_folder_does_not_own_another_feature() -> None:
     path = "src/web/src/features/spendingx/a.js"
     old, new = {path: "a = 1\n"}, {path: "money = 2\n"}
     assert file_reasons(old, new, own=OWN)
+
+
+def test_a_story_directly_under_its_feature_would_merge(
+    github: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = merge.check(github, POLICY, 7, HEAD, 0)
+    report.checked_as = Outcome.STORY
+    monkeypatch.setattr(merge, "check", lambda *_: report)
+    github.add_issue(
+        12,
+        "factory:feature-approved",
+        AUTO,
+        title="[Feature] A feature",
+        body="### Folders\n\ndocs\n",
+    )
+    github.add_issue(14, locked=True)
+    github.pull["body"] = f"Design: #12\nCloses #14\n\n{UX}"
+    github.add_comment(7, QA.replace("nothing planned", "story #14"))
+    assert merge.auto_merge_problem(github, POLICY, github.pull) is None
+    assert decide(github, POLICY, RULES, 7, wait=0).merges
+
+
+def test_a_story_directly_under_a_feature_without_the_switch_waits(
+    github: Fake,
+) -> None:
+    github.add_issue(
+        12, "factory:feature-approved", title="[Feature] A feature", body=""
+    )
+    github.pull["body"] = "Design: #12\nCloses #14\n"
+    problem = merge.auto_merge_problem(github, POLICY, github.pull)
+    assert problem and "factory:auto-merge" in problem
