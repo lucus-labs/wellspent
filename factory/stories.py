@@ -140,7 +140,9 @@ def planned_kind(github: GitHub, policy: Policy, issue: dict[str, Any]) -> str |
 
 def is_feature(policy: Policy, issue: dict[str, Any]) -> bool:
     """Return whether an issue's title says it is a feature."""
-    return "feature" in _kinds(policy, issue)
+    title = unicodedata.normalize("NFKC", issue["title"]).casefold()
+    named = PLANNED.match(title)
+    return bool(named and named[1] == "feature")
 
 
 def feature_above(policy: Policy, parent: dict[str, Any]) -> int | None:
