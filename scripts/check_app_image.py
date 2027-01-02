@@ -37,6 +37,14 @@ ROOT = Path(__file__).resolve().parents[1]
 LABEL = "wellspent.image-check"
 UPDATES = "/app/app/modules/migrations/versions"
 PUBLIC_PATH = "/wellspent"
+BRAND_FILES = {
+    "favicon.svg": "image/svg+xml",
+    "favicon-32.png": "image/png",
+    "apple-touch-icon.png": "image/png",
+    "icon-192.png": "image/png",
+    "icon-512.png": "image/png",
+    "manifest.webmanifest": "application/manifest+json",
+}
 PROVIDER = "id.test"
 
 # Compose reads settings from the environment, so only what Docker itself needs is passed on.
@@ -672,6 +680,7 @@ class ImageCheck:
             expect(status == 200, f"{file} answered {status}.")
             if file.endswith((".js", ".css")):
                 expect(kind in headers["Content-Type"], f"{file} has the wrong type.")
+        self.check_icon_files(browser)
         for path in ("/health", "/ready", "/api/health"):
             status = browser.ask(PUBLIC_PATH + path)[0]
             expect(status == 200, f"{path} answered {status}.")
@@ -687,6 +696,29 @@ class ImageCheck:
             status = browser.ask(path)[0]
             expect(
                 status == 404, f"{path}, outside the public path, answered {status}."
+            )
+
+    def check_icon_files(self, browser: Browser) -> None:
+        for file, kind in BRAND_FILES.items():
+            status, headers, _ = browser.ask(f"{PUBLIC_PATH}/{file}", method="HEAD")
+            expect(status == 200, f"{file} answered {status}.")
+            found = headers.get("Content-Type", "")
+            expect(kind in found, f"{file} has the type {found}, not {kind}.")
+        for file in ("icon-missing.png", "missing.webmanifest"):
+            status, headers, body = browser.ask(f"{PUBLIC_PATH}/{file}")
+            expect(status == 404, f"{file}, which is missing, answered {status}.")
+            kind = headers.get("Content-Type", "")
+            expect(
+                "text/html" not in kind,
+                f"{file}, which is missing, has the type {kind}.",
+            )
+            expect(
+                '<div id="app">' not in body, f"{file}, which is missing, got the app."
+            )
+        for file in ("favicon.svg", "manifest.webmanifest"):
+            status = browser.ask(f"/{file}", method="HEAD")[0]
+            expect(
+                status == 404, f"{file}, outside the public path, answered {status}."
             )
 
     def create_administrator(self) -> None:
