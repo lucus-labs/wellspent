@@ -1,4 +1,5 @@
 <script setup>
+import { ArrowRightIcon } from '@lucide/vue'
 import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -141,7 +142,7 @@ async function submitReset() {
         <p class="text-sm text-muted-foreground">{{ users.length }} {{ users.length === 1 ? 'account' : 'accounts' }}</p>
       </div>
       <div v-if="users.length" ref="tableArea" data-testid="accounts-table-area" @focusin="revealFocused">
-        <p v-if="scrollsSideways" data-testid="accounts-scroll-hint" class="mb-1 text-xs text-muted-foreground">This table is wider than the space it has. Scroll sideways to see every action. <span aria-hidden="true">→</span></p>
+        <p v-if="scrollsSideways" data-testid="accounts-scroll-hint" class="mb-1 text-xs text-muted-foreground">This table is wider than the space it has. Scroll sideways to see every action. <ArrowRightIcon class="inline-block size-3.5 align-text-bottom" aria-hidden="true" /></p>
         <Table class="bg-card">
           <TableHeader><TableRow><TableHead>Account</TableHead><TableHead>Access</TableHead><TableHead>Status</TableHead><TableHead><span class="sr-only">Actions</span></TableHead></TableRow></TableHeader>
           <TableBody>
