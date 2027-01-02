@@ -4,11 +4,11 @@
 
 ## Bottom line
 
-**Fork viability: viable as a tracking application foundation, not viable as the basis for the planned Canadian retirement projection engine.**
+**Product-reference fit: strong for tracking behavior, not a foundation for the Canadian retirement projection engine.**
 
 MoneyMatter provides substantial overlap with the project’s tracking and UI phases: accounts and transactions, budgets, imports, investments, loans, net worth, real-asset tracking, household sharing, Docker self-hosting, Postgres, and a mature test/CI setup. It does **not** implement the core planned engine: versioned Canadian tax parameters, federal/Alberta tax calculations, CPP/OAS/GIS/benefit calculations, RRSP/TFSA/RRIF/LIF modeling, rental CCA/recapture, estate/spousal rollover, Monte Carlo/success simulation, or retirement strategy optimization.
 
-The repository is written primarily in TypeScript/JavaScript on Node/Express/Sequelize, while the local plan specifies a pure-Python engine and FastAPI/Vue BFF architecture ([project-plan.md lines 12-31](project-plan.md#L12-L31), [Phase-0-detailed-requirements.md lines 5-17](Phase-0-detailed-requirements.md#L5-L17)). A fork would therefore require a large architectural addition and substantial feature adaptation, even where the tracking data model is reusable. I recommend **fork only to reuse tracking groundwork** (after a deeper maintenance/license review), or start the planned engine separately and integrate tracking later. I do not recommend transplanting the entire MoneyMatter codebase under the assumption that its FIRE planner substitutes for the Canadian projection engine.
+The repository is written primarily in TypeScript/JavaScript on Node/Express/Sequelize, while Wellspent uses a pure-Python engine and a FastAPI/Vue BFF. This is a material architecture difference even where spending-feature behavior is useful as a reference. MoneyMatter's FIRE planner does not substitute for a Canadian tax-aware projection engine.
 
 ## Evidence and scope
 
@@ -16,13 +16,17 @@ The repository is written primarily in TypeScript/JavaScript on Node/Express/Seq
 
 Confirmed requirements and target scope:
 
-- Build and prove a pure projection engine before UI polish; self-host for one Alberta household in English, with rental support early and corporation last ([project-plan.md lines 1-31](project-plan.md#L1-L31), [feature-breakdown.md lines 1-7](feature-breakdown.md#L1-L7)).
-- The stack is Vue 3/Vite, FastAPI BFF, Pydantic/Alembic/Postgres, Docker Compose, and OIDC with server-backed cookies ([project-plan.md lines 12-31](project-plan.md#L12-L31)).
-- Engine MVP must cover annual tax/benefits, retirement accounts, debts, pensions, rentals/sale, estate/spousal rollover and basic projection input/output ([project-plan.md lines 33-48](project-plan.md#L33-L48)).
-- Phase 2 adds scenario copies/locks/comparison, per-year overrides, home events, charts, Monte Carlo/historical success, lifetime totals and today/future-dollar selection ([project-plan.md lines 50-63](project-plan.md#L50-L63)).
-- Tracking includes CSV/OFX, net worth, budget/transactions, holdings/allocation/fees, debt payoff, RESP, rental metrics and backups ([project-plan.md lines 65-78](project-plan.md#L65-L78)).
-- Phase 4 and Phase 6 are strategy optimization and the corporation module ([project-plan.md lines 80-96](project-plan.md#L80-L96)).
-- Phase 0 requires the repository layout, decimal money, tax parameter files for 2026/2027, and five hand-checked reference households ([Phase-0-detailed-requirements.md lines 1-106](Phase-0-detailed-requirements.md#L1-L106)).
+- The roadmap starts with manual accounts, transactions, budgets and goals, then adds a
+  Canadian retirement planner for one Alberta household. Rentals come before the
+  corporation module. See the [project plan](../project-plan.md) and
+  [feature map](../feature-breakdown.md); both are ideas, not approved requirements.
+- Wellspent uses Vue 3/Vite, a FastAPI BFF, a pure-Python engine, Postgres/Alembic and
+  Docker Compose. Phase 0 keeps the same-origin browser API and private database; see
+  [Phase 0](../Phase-0-detailed-requirements.md).
+- Retirement calculations must use `Decimal`, versioned tax data, official sources and
+  independently hand-calculated reference cases. RetireePlan is a calculation source only
+  where the owner has selected `Port` in the
+  [RetireePlan inventory](retireeplan-research.md).
 
 ### MoneyMatter primary sources
 
@@ -104,19 +108,9 @@ Specific gaps:
 - **License:** AGPL-3.0 requires source disclosure for modified network-served versions and licenses derivative work appropriately. Upstream also describes pre-AGPL commits and contribution/CLA terms; legal review is appropriate before distribution or operational use ([LICENSING.md](https://github.com/letehaha/moneymatter/blob/dev/LICENSING.md)).
 - **Maintenance:** upstream dev commit reviewed is 2026-12-26. The recommendation is tied to that snapshot, not future upstream changes.
 
-### Recommendation
+### Owner decision
 
-**Adopt as a conditional reference or partial tracking fork, not the primary retirement-engine implementation.**
-
-Proceed with a fork only if the project explicitly chooses a TypeScript-first implementation and accepts that the retirement engine, tax rules, Canadian account types and scenario model must be built separately. Before a fork decision, run a costed spike that evaluates:
-
-1. whether upstream household sharing and route authorization satisfy every planned route requirement;
-2. whether MoneyMatter’s decimal and import schemas map cleanly to the local house/account model;
-3. license/CLA/commercial constraints under the AGPL and current CLA; and
-4. the maintenance cost of rebasing the broad upstream product versus maintaining a scoped tracker fork.
-
-If the local plan’s stack and correctness-first engine remain fixed, the better sequence is:
-
-1. establish the pure Python engine and reference households;
-2. keep tracking as a separate or later phase;
-3. use MoneyMatter only as a feature/data-model reference unless a future compatibility spike proves it is cheaper than the existing tracker codebase.
+Use MoneyMatter as a product and implementation-behavior reference for spending features
+only. Do not fork it or copy its code. Keep Wellspent's Python/FastAPI/Vue architecture. A
+future proposal to reuse code would need a separate license and architecture review before
+any port or fork.
