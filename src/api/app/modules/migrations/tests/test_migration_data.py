@@ -314,8 +314,6 @@ def test_n3_database_has_no_rules_for_the_profile_details(
         "FOREIGN KEY (household_id) REFERENCES household(id)",
         "NOT NULL household_id",
     }
-    if table == "second_adult":
-        expected.add("UNIQUE (household_id, id)")
     assert definitions == expected
 
 
