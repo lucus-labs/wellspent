@@ -844,6 +844,10 @@ def is_story(issue: Issue) -> bool:
         return False
 
 
+def is_feature(issue: Issue) -> bool:
+    return issue["title"].startswith(prefix("feature"))
+
+
 def finished(issue: Issue) -> bool:
     return bool(issue["state"] == "closed" and issue["state_reason"] == "completed")
 
@@ -908,6 +912,13 @@ class Issues:
     def waits_for(self, number: int) -> list[Issue]:
         return self.github.get_all(f"/issues/{number}/dependencies/blocked_by")
 
+    def own_feature(self, feature: Issue) -> None:
+        """Stop unless a feature is open and the owner filed it."""
+        if feature["state"] != "open" or not same_login(
+            feature["user"], self.policy.owner
+        ):
+            raise Stop(f"#{feature['number']} isn't an open feature the owner filed.")
+
     def approved_feature(self, feature: Issue) -> None:
         """Stop unless the gate would accept the owner's approval of a feature."""
         try:
@@ -938,7 +949,11 @@ class Issues:
         """Return the parent. Stop unless this can be filed under it."""
         parent = self.github.get(f"/issues/{number}")
         if kind == "story":
-            self.linked_design(parent)
+            if is_feature(parent):
+                self.approved_feature(parent)
+                self.own_feature(parent)
+            else:
+                self.linked_design(parent)
             return parent
         above = PARENTS[kind].lower()
         if (
@@ -1002,9 +1017,46 @@ class Issues:
             and belongs(issue)
         ]
 
+    def feature_story_filing(
+        self, feature: Issue, title: str, body: str, *, ask: bool
+    ) -> Filing:
+        """Return a story filed straight under its feature, which has no design.
+
+        The plan comment on the feature lists the stories, so nothing here compares
+        a story with a design. Its own locked Folders say what it may touch.
+        """
+        parent, number = feature["number"], story_ref(body)[1]
+        linked = [item for item in self.children(parent) if is_story(item)]
+        others = [item for item in linked if item["title"] != title]
+        kept = [
+            item
+            for item in linked
+            if finished(item) or (item["state"] == "open" and item in others)
+        ]
+        problems = [
+            f"Story {number} is already filed as #{item['number']}."
+            for item in by_story(kept).get(number, [])
+        ]
+        outside = self.other_stories(body, parent, kept)
+        known = {item["number"] for item in kept + outside}
+        if waits_in(body) - known:
+            problems.append(
+                "Waits for can only name other stories of its feature, or stories of "
+                "other features or designs, that are open or finished."
+            )
+        stop_on(problems)
+        waiting = waits_in(body)
+        blockers = [item for item in kept + outside if item["number"] in waiting]
+        paths = folders_in(body)
+        labels = {GUARDED} if guarded(self.policy, paths) else set()
+        labels |= {NEEDS_OWNER} if ask else set()
+        return Filing("story", title, body, labels, parent, blockers)
+
     def story_filing(self, title: str, body: str, *, ask: bool) -> Filing:
         parent, number = story_ref(body)
         design = self.check_parent("story", parent, body)
+        if is_feature(design):
+            return self.feature_story_filing(design, title, body, ask=ask)
         paths, text = folders_in(body), tidy(design["body"])
         stop_on(design_problems(self.policy, text))
         problems = design_mismatches(self.policy, title, body, text, folders_of(design))
@@ -1187,6 +1239,17 @@ class Issues:
             problems = [str(error)]
         return f"It doesn't match its design. {problems[0]}" if problems else None
 
+    def feature_story_problem(self, item: Issue, feature: Issue) -> str | None:
+        """Return how a story under a feature, with no design, doesn't hold up."""
+        body = tidy(item["body"])
+        try:
+            problems = draft_problems(self.policy, "story", body, filed=True)
+            if not problems and story_ref(body)[0] != feature["number"]:
+                problems = [f"It names a different feature from #{feature['number']}."]
+        except Stop as error:
+            problems = [str(error)]
+        return f"It doesn't hold up. {problems[0]}" if problems else None
+
     def started(self) -> set[int]:
         """Return the issues that an open pull request in this repository closes."""
         closes = re.compile(
@@ -1234,7 +1297,13 @@ class Issues:
                 problem = lapsed = str(error)
             if issue["state"] == "open" and is_feature:
                 approvals.append((issue, lapsed))
-            if not is_feature:
+            if is_feature:
+                for item in self.children(issue["number"]):
+                    if item["id"] in stories:
+                        stories[item["id"]] = problem or self.feature_story_problem(
+                            item, issue
+                        )
+            else:
                 linked = [
                     item
                     for item in self.children(issue["number"])
@@ -1340,8 +1409,10 @@ class Issues:
         """Return what an approved feature needs. Stop if a person should look."""
         self.approved_feature(feature)
         if not feature["title"].startswith(prefix("feature")):
-            raise Stop("Its title must start with `[Feature]` to have a design.")
+            raise Stop("Its title must start with `[Feature]` to be planned.")
         designs = self.designs_of(feature["number"], issues)
+        if not designs:
+            return self.planned_feature(feature)
         if self.has_open_design(feature["number"], designs):
             return None
         if done := [f"#{design['number']}" for design in designs if finished(design)]:
@@ -1356,6 +1427,34 @@ class Issues:
                 "owner whether they want another."
             )
         return "design it"
+
+    def planned_feature(self, feature: Issue) -> str | None:
+        """Return what a feature with no design needs: a plan, then its stories."""
+        linked = [item for item in self.children(feature["number"]) if is_story(item)]
+        open_ones = [item for item in linked if item["state"] == "open"]
+        if not linked:
+            if self.has_plan(feature["number"]):
+                return "file its stories from the plan comment, then start the first"
+            return "plan it in one comment on the feature, then file its stories"
+        if not open_ones:
+            if any(finished(item) for item in linked):
+                raise Stop(
+                    "Every story is finished. Check that the feature does what its "
+                    "examples say, then close it."
+                )
+            raise Stop(
+                "Its stories were all closed without being finished. Ask the owner."
+            )
+        first = self.start_first(feature, linked)
+        return f"start {first}" if first else None
+
+    def has_plan(self, feature: int) -> bool:
+        """Return whether the owner's account posted a plan comment on a feature."""
+        return any(
+            same_login(comment["user"], self.policy.owner)
+            and comment["body"].lstrip().startswith("## Plan")
+            for comment in self.github.get_all(f"/issues/{feature}/comments")
+        )
 
     def has_open_design(self, feature: int, designs: list[Issue]) -> bool:
         """Return whether one of a feature's designs is open. Stop if several are."""
@@ -1442,7 +1541,11 @@ class Issues:
                     "request yet. Check that a session is working on it."
                 )
         # start_problem() needs a Waits for that story_problem() has checked.
-        problem = self.story_problem(story, design, stories)
+        problem = (
+            self.feature_story_problem(story, design)
+            if is_feature(design)
+            else self.story_problem(story, design, stories)
+        )
         if problem := problem or self.start_problem(story):
             raise Stop(f"Its first story, #{story['number']}, can't start. {problem}")
         return f"#{story['number']}, its first story"

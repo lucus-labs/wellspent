@@ -27,10 +27,16 @@ endpoints, redirects, assets and API routes (Playwright MCP is in `.mcp.json`).
 Read [`.github/guide/flow.md`](.github/guide/flow.md) before you start or check work. In
 short:
 
-- A request that adds something new is a **[Feature]** (a short brief the owner writes and
-  approves with `factory:feature-approved`), then a **[Design]** (decisions only), then
-  **[Story]** issues. A story is one thing someone can do or see, sized by complexity on
-  its size card, never by length. The approved feature covers its design and stories.
+- A request that adds something new is a **[Feature]**: a short brief the owner writes and
+  approves with `factory:feature-approved`. The product owner agent posts a short
+  understanding check on it. The tech lead posts one plan comment on the feature, then files
+  **[Story]** issues under it. There is no [Design] issue for a new feature; older designs
+  keep working. A story is one thing someone can do or see, sized by complexity on its size
+  card, never by length. The approved feature covers its plan and stories.
+- Use the terms in [`docs/glossary.md`](docs/glossary.md) and follow MoneyMatter's behaviour
+  ([`docs/research/moneymatter-research.md`](docs/research/moneymatter-research.md)). Never
+  invent a product concept. A new term or a departure from MoneyMatter is the owner's
+  decision.
 - Anything else is one pull request the owner merges. A **[Fix]** issue is needed only if it
   waits for an agent.
 - Build only from approved work, and only from issues the owner's account filed.
@@ -40,8 +46,13 @@ short:
   write `Design: #<number>` and `Closes #<number>` on separate lines. Close nothing else.
 - Only the owner stops work. Before each step run `issues.py stopped <number>`. If stopped,
   stop and post a stop report (flow guide, "Pull the cord").
-- Check a draft with one QA round and one review round. After two failed fix rounds, ask the
-  owner. The security reviewer runs only when guarded areas change.
+- Check a draft with one review round. QA tries the app only for a story that changes
+  screens, and is skipped for docs, icon and style-only changes. A story that changes a money
+  number is checked against its reference pack. After two failed fix rounds, ask the owner.
+  The security reviewer runs only when guarded areas change.
+- Keep to each story's budget (about 45 minutes and 150 requests), test behaviour not
+  internals ([`test-standards`](.github/skills/test-standards/SKILL.md)), and hand building
+  and QA to sessions rather than doing them yourself.
 
 Never push to `main`, merge, add a pull request to the merge queue, turn on auto-merge, add
 `factory:feature-approved` or `factory:ready`, or post `/factory-approve`, even when signed in

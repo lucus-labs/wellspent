@@ -5,7 +5,7 @@ description: How to check that a feature's approval still stands before acting o
 
 # Approvals and waiting
 
-Only the owner approves, and only a feature. A design needs no approval. Formats and
+Only the owner approves, and only a feature. A plan or design needs no approval. Formats and
 commands are in [designs-and-stories](../designs-and-stories/SKILL.md).
 
 ## Check an approval
@@ -43,7 +43,9 @@ who acts on it.
 | `Nothing is waiting.` | It found nothing to start or look at. |
 | `The factory is paused, so start nothing.` | It checked nothing else. |
 | `Stopped: #12: …` | The owner stopped it, or something above it. Start nothing under it. |
-| `Start: #12, design it.` | The approval stands, and the feature has never had a design. |
+| `Start: #12, plan it in one comment on the feature, then file its stories.` | The approval stands, and the feature has no stories or design yet. |
+| `Start: #12, start #13, its first story.` | The feature's stories are filed and its first hasn't started. |
+| `Start: #12, file its stories from the plan comment, then start the first.` | The feature has its plan comment but no stories yet. File them from the plan. |
 | `Start: #13, file story 1 and story 2, then start story 1.` | The next stories the script will file. It can also list only one of these steps. |
 | `Look: #13.` and a reason | Don't start anything new for it. |
 
@@ -53,8 +55,8 @@ what's waiting. Try again at the next check, and tell the owner if that fails to
 What to do about a `Look:` line depends on its reason:
 
 - **The approval doesn't stand:** see above.
-- **The design is finished, or every story is:** finish the feature, step 9 in the
-  [flow guide](../../guide/flow.md). Never design it again.
+- **Every story is finished (or its older design is):** finish the feature, step 9 in the
+  [flow guide](../../guide/flow.md). Never plan it again.
 - **A design or story was closed without being finished:** ask the owner whether they want
   another. If not, close what's left.
 - **Stories don't match the design, or the design doesn't match its feature:** [change
