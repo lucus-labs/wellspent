@@ -14,12 +14,7 @@ assumes you've used Docker Compose before, but haven't seen this project.
 ## Before you start
 
 You can sign in, manage your account, save the names and birth dates of one or two adults in
-the household profile, save each adult's salary and pay schedule for 2026 or 2027, and type
-one spending total for each category for this month.
-Pay shows each payday's full pay and the month and year totals, before deductions.
-Spending starts with nine categories: Housing, Food, Transportation, Household costs,
-Clothing, Health, Personal care, Recreation and Other. Everyone in the household sees and
-changes the same totals.
+the household profile.
 Administrators can also manage other people's accounts.
 
 Know these limits first:
@@ -209,7 +204,7 @@ Open your address in a browser and sign in. The household profile opens by itsel
 time each person signs in. You don't have to fill it in. After that, signing in opens
 **Account**.
 
-The menu has **Account**, **Household profile**, **Pay**, **Spending** and **Administration**.
+The menu has **Account**, **Household profile** and **Administration**.
 **Administration** is only for administrators. Use it to create accounts for other people.
 
 ## Use more Compose files

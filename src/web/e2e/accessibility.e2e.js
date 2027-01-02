@@ -9,8 +9,6 @@ test('@accessibility loaded screens pass automated WCAG checks', async ({ trial,
     const screens = [
       [guest, 'Sign in', null, () => guest.getByRole('button', { name: 'Sign in' })],
       [member, 'Household profile', 'Household profile', () => member.getByRole('group', { name: 'Household record actions' })],
-      [member, 'Pay', 'Pay', () => member.getByRole('heading', { name: 'Pay entries' })],
-      [member, 'Spending', 'Spending', () => member.getByRole('heading', { name: 'Spending entries' })],
       [member, 'Account', 'Account', () => member.locator('#current-password')],
       [admin, 'Administration', 'Administration', () => admin.getByRole('heading', { name: 'User accounts' })],
     ]

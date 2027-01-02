@@ -72,8 +72,6 @@ const pageTitle = computed(() => (
 const pageDescription = computed(() => ({
   account: 'Manage the ways you sign in to Wellspent.',
   'household-profile': 'The information this household has saved about itself.',
-  pay: 'Pay details for a selected year.',
-  spending: 'Household spending for a selected month.',
   admin: 'Manage account access and identity link requests.',
 }[view.value] ?? ''))
 

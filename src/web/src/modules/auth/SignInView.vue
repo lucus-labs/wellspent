@@ -26,7 +26,7 @@ async function submitLocal() {
   <section class="grid flex-1 items-start gap-8 py-10 md:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)] md:items-center md:gap-16" aria-labelledby="welcome-title">
     <div class="max-w-xl">
       <h1 id="welcome-title" class="text-4xl font-semibold tracking-tight sm:text-5xl">Welcome back</h1>
-      <p class="mt-4 max-w-prose text-muted-foreground">Manage the household profile, pay, and spending saved in Wellspent.</p>
+      <p class="mt-4 max-w-prose text-muted-foreground">Manage the household profile saved in Wellspent.</p>
     </div>
     <Card class="w-full max-w-xl">
       <CardHeader>
