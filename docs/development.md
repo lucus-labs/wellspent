@@ -453,7 +453,7 @@ collected", a test's name changes from run to run, for example because it includ
 current time. Give that test a fixed `id`.
 
 The tests that need PostgreSQL are skipped unless you set `TEST_DATABASE_URL`. They cover
-sign-in, migrations, shared database access, the household profile, Pay and Spending. GitHub runs them
+sign-in, migrations, shared database access and the household profile. GitHub runs them
 for each pull request. To run them yourself, start Docker, then run these commands in the
 main folder:
 
@@ -533,7 +533,7 @@ again.
 | --- | --- |
 | `src/web/` | The web app, built with Vue 3 |
 | `src/api/` | The API that the web app uses, built with FastAPI |
-| `src/engine/` | The Python code for financial projections. It has no projections yet. It handles exact decimal amounts and works out ages, paydays and full pay. |
+| `src/engine/` | The Python code for financial projections. It has no projections yet. It handles exact decimal amounts and works out ages. |
 | `src/taxdata/` | Canadian tax data for each year. The files have no tax figures yet. |
 | `tests/` | Reserved for tests of the whole app, or of several parts together. It has no tests yet. Most tests for the web app, API, engine and tax data are inside those parts' folders. |
 | `deploy/` | The Docker Compose setup for a clone, the one for a published release, the scripts that start the app and update its database, with optional extras for local HTTPS, secret files and setting up the first administrator when you sign in through an identity provider |

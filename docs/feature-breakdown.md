@@ -32,8 +32,8 @@ The [project plan](project-plan.md) gives the order.
 
 | Done | Feature | Useful capability |
 |---|---|---|
-| [x] | Record monthly spending | Enter and revise monthly totals for the household's spending categories. |
-| [x] | Record expected pay | Enter pay schedules by adult and year, and see estimated pay dates and totals. |
+| [ ] | Record monthly spending | Enter and revise monthly totals for the household's spending categories. |
+| [ ] | Record expected pay | Enter pay schedules by adult and year, and see estimated pay dates and totals. |
 | [ ] | Set a monthly budget | Choose a target amount for each spending category. |
 | [ ] | Compare budget with actuals | See each category's budget, actual spending and remaining amount together. |
 | [ ] | Set a savings goal | Name a goal, choose its target amount and optionally set a target date. |

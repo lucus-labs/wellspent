@@ -8,7 +8,6 @@ INTENDED_CHANGES.
 from collections import defaultdict
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -30,7 +29,6 @@ HOUSEHOLD = UUID("00000000-0000-4000-8000-000000000001")
 ADMIN = UUID("00000000-0000-4000-8000-000000000002")
 MEMBER = UUID("00000000-0000-4000-8000-000000000003")
 SECOND_ADULT = UUID("00000000-0000-4000-8000-000000000004")
-FOOD = UUID("00000000-0000-4000-8000-000000000005")
 SESSION = {
     "user_id": ADMIN,
     "csrf_token": "sample-csrf",
@@ -150,54 +148,6 @@ SAMPLES: dict[str, list[tuple[str, Row]]] = {
                 "id": SECOND_ADULT,
                 "name": "Sam Sample",
                 "birth_date": date(1992, 11, 3),
-            },
-        ),
-    ],
-    "008_adult_pay": [
-        (
-            "adult_pay",
-            {
-                "household_id": HOUSEHOLD,
-                "year": 2027,
-                "salary": Decimal("65000.00"),
-                "schedule": "two_weeks",
-                "payday": date(2027, 1, 8),
-            },
-        ),
-        (
-            "adult_pay",
-            {
-                "household_id": HOUSEHOLD,
-                "second_adult_id": SECOND_ADULT,
-                "year": 2026,
-            },
-        ),
-        (
-            "adult_pay",
-            {
-                "household_id": HOUSEHOLD,
-                "year": 2026,
-                "salary": Decimal("60000.00"),
-                "schedule": "twice_a_month",
-                "first_day": 15,
-                "second_day": 31,
-            },
-        ),
-    ],
-    "009_spending": [
-        ("spending_setup", {"household_id": HOUSEHOLD}),
-        (
-            "spending_category",
-            {"household_id": HOUSEHOLD, "id": FOOD, "name": "Food"},
-        ),
-        (
-            "spending_total",
-            {
-                "household_id": HOUSEHOLD,
-                "category_id": FOOD,
-                "month": date(2026, 1, 1),
-                "amount": Decimal("1150.00"),
-                "description": "Includes a birthday dinner",
             },
         ),
     ],
@@ -364,90 +314,7 @@ def test_n3_database_has_no_rules_for_the_profile_details(
         "FOREIGN KEY (household_id) REFERENCES household(id)",
         "NOT NULL household_id",
     }
-    if table == "second_adult":
-        expected.add("UNIQUE (household_id, id)")
     assert definitions == expected
-
-
-def test_n3_database_has_no_rules_for_pay_details(
-    database: psycopg.Connection[Row],
-) -> None:
-    command.upgrade(Config(ALEMBIC), "head")
-    columns, constraints, _ = schema(database)
-    pay_columns = {
-        row["column_name"]: row for row in columns if row["table_name"] == "adult_pay"
-    }
-    assert {
-        name: (row["data_type"], row["is_nullable"])
-        for name, row in pay_columns.items()
-    } == {
-        "household_id": ("uuid", "NO"),
-        "second_adult_id": ("uuid", "YES"),
-        "year": ("smallint", "NO"),
-        "salary": ("numeric", "YES"),
-        "schedule": ("text", "YES"),
-        "payday": ("date", "YES"),
-        "first_day": ("smallint", "YES"),
-        "second_day": ("smallint", "YES"),
-    }
-    assert pay_columns["salary"]["numeric_precision"] is None
-    assert pay_columns["salary"]["numeric_scale"] is None
-    assert {
-        row["definition"] for row in constraints if row["table_name"] == "adult_pay"
-    } == {
-        "UNIQUE NULLS NOT DISTINCT (household_id, year, second_adult_id)",
-        "FOREIGN KEY (household_id) REFERENCES household(id)",
-        "FOREIGN KEY (household_id, second_adult_id) REFERENCES second_adult(household_id, id)",
-        "NOT NULL household_id",
-        "NOT NULL year",
-    }
-
-
-def test_n3_database_has_no_rules_for_spending_details(
-    database: psycopg.Connection[Row],
-) -> None:
-    command.upgrade(Config(ALEMBIC), "head")
-    columns, constraints, _ = schema(database)
-    found = {
-        (row["table_name"], row["column_name"]): (row["data_type"], row["is_nullable"])
-        for row in columns
-        if row["table_name"].startswith("spending_")
-    }
-    assert found == {
-        ("spending_setup", "household_id"): ("uuid", "NO"),
-        ("spending_category", "household_id"): ("uuid", "NO"),
-        ("spending_category", "id"): ("uuid", "NO"),
-        ("spending_category", "name"): ("text", "YES"),
-        ("spending_total", "household_id"): ("uuid", "NO"),
-        ("spending_total", "category_id"): ("uuid", "NO"),
-        ("spending_total", "month"): ("date", "NO"),
-        ("spending_total", "amount"): ("numeric", "YES"),
-        ("spending_total", "description"): ("text", "YES"),
-    }
-    assert {
-        (row["table_name"], row["definition"])
-        for row in constraints
-        if row["table_name"].startswith("spending_")
-    } == {
-        ("spending_setup", "PRIMARY KEY (household_id)"),
-        ("spending_setup", "FOREIGN KEY (household_id) REFERENCES household(id)"),
-        ("spending_setup", "NOT NULL household_id"),
-        ("spending_category", "PRIMARY KEY (household_id, id)"),
-        (
-            "spending_category",
-            "FOREIGN KEY (household_id) REFERENCES household(id)",
-        ),
-        ("spending_category", "NOT NULL household_id"),
-        ("spending_category", "NOT NULL id"),
-        ("spending_total", "PRIMARY KEY (household_id, category_id, month)"),
-        (
-            "spending_total",
-            "FOREIGN KEY (household_id, category_id) REFERENCES spending_category(household_id, id)",
-        ),
-        ("spending_total", "NOT NULL household_id"),
-        ("spending_total", "NOT NULL category_id"),
-        ("spending_total", "NOT NULL month"),
-    }
 
 
 def test_lost_rows_notices_each_kind_of_loss() -> None:
