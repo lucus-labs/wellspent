@@ -94,12 +94,14 @@ def test_it_runs_when_something_it_reads_changes() -> None:
         "schedule",
         "workflow_dispatch",
     }
-    names = {
-        yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))["name"]
-        for name in ("ci.yml", "factory-gate.yml")
+    ci = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["name"]
+    # Only CI on main starts a report. Every pull request's runs would start many.
+    assert TRIGGERS["workflow_run"] == {
+        "workflows": [ci],
+        "branches": ["main"],
+        "types": ["completed"],
     }
-    assert set(TRIGGERS["workflow_run"]["workflows"]) == names
-    assert TRIGGERS["workflow_run"]["types"] == ["completed"]
+    assert TRIGGERS["schedule"] == [{"cron": "23 * * * *"}]
     assert TRIGGERS["push"] == {"branches": ["main"]}
     assert set(TRIGGERS["issues"]["types"]) == {"labeled", "unlabeled"}
     paused = Policy.load().labels["paused"]
