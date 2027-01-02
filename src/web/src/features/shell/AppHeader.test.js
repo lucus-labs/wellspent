@@ -25,11 +25,47 @@ it('disables sign out while busy', () => {
   expect(wrapper.get('button').element.disabled).toBe(true)
 })
 
-it('shows the tagline without a sign-out button when signed out', () => {
+it('shows no tagline and no sign-out button when signed out', () => {
   const wrapper = mount(AppHeader)
 
-  expect(wrapper.text()).toContain('Canadian household planning')
+  expect(wrapper.text()).not.toContain('household planning')
+  expect(wrapper.text()).not.toContain('Household planning')
   expect(wrapper.find('button').exists()).toBe(false)
+})
+
+it('shows no tagline when signed in, and keeps the username and Sign out', () => {
+  const wrapper = mount(AppHeader, {
+    props: { session: { user: { username: 'member' } } },
+  })
+
+  expect(wrapper.text()).not.toMatch(/household planning/i)
+  expect(wrapper.text()).toContain('member')
+  expect(wrapper.get('button').text()).toBe('Sign out')
+})
+
+it('names the link once, with an empty alt on the logo, and follows the colour scheme', () => {
+  const wrapper = mount(AppHeader)
+
+  expect(wrapper.get('a').attributes('aria-label')).toBe('Wellspent home')
+  expect(wrapper.get('img').attributes('alt')).toBe('')
+  const dark = wrapper.get('picture source')
+  expect(dark.attributes('media')).toBe('(prefers-color-scheme: dark)')
+  const light = wrapper.get('img').attributes('src')
+  expect(light).toBeTruthy()
+  expect(dark.attributes('srcset')).toBeTruthy()
+  expect(dark.attributes('srcset')).not.toBe(light)
+  expect(wrapper.get('header').classes()).toEqual(
+    expect.arrayContaining(['bg-brand-paper', 'text-brand-ink', 'dark:bg-brand-ink', 'dark:text-brand-paper']),
+  )
+})
+
+it('shows the name as text in the same link when the logo fails to load', async () => {
+  const wrapper = mount(AppHeader)
+
+  await wrapper.get('img').trigger('error')
+
+  expect(wrapper.find('img').exists()).toBe(false)
+  expect(wrapper.get('a').text()).toBe('Wellspent')
 })
 
 it('keeps the wordmark separated and lets the signed-in controls shrink', () => {

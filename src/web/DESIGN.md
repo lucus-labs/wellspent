@@ -164,15 +164,15 @@ The light palette pairs blue-green ink and muted mineral surfaces. Gold is a sma
 cue, while status colors remain semantic and text-labeled.
 
 ### Primary
-- **Deep blue-green ink** (#12323d): primary actions, the header, and the strongest brand emphasis.
+- **Deep blue-green ink** (#12323d): primary actions, the dark-theme header, and the strongest brand emphasis.
 - **Record green** (#245d58): interactive accent, focus ring, and contextual emphasis.
 - **Restrained gold** (#d4ad4a): small active-navigation or scope marker; never the sole status signal.
-- **Paper** (#f4f6f1): header foreground and primary foreground.
+- **Paper** (#f4f6f1): light-theme header background, dark-theme header foreground and primary foreground.
 - **Pale ground** (#f1f5f1): light page background.
 
 ### Secondary
 - **Mineral wash** (#e5efe9): secondary controls and quiet emphasis; accent uses the same value.
-- **Soft mineral** (#bdd2ca): quiet header text and supporting brand tone.
+- **Soft mineral** (#bdd2ca): supporting brand tone.
 
 ### Neutral
 - **Record text** (#17323a): primary reading text and card text.
