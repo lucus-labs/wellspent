@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import AccountView from './AccountView.vue'
 import AdminView from './AdminView.vue'
@@ -14,6 +14,21 @@ it.each([
   ['Administration', AdminView, { config, session: { user: { id: 1 } }, users, linkUserIds: {}, createUser: vi.fn(), resetPassword: vi.fn() }],
 ])('%s shows no arrow, tick or emoji in its text', (_name, component, props) => {
   const wrapper = mount(component, { props })
+  expect(wrapper.text()).not.toMatch(glyphs)
+  wrapper.unmount()
+})
+
+it('Administration shows no arrow, tick or emoji while the scroll hint is visible', async () => {
+  const wrapper = mount(AdminView, { attachTo: document.body, props: { config, session: { user: { id: 1 } }, users: [], linkUserIds: {}, createUser: vi.fn(), resetPassword: vi.fn() } })
+  await flushPromises()
+  await wrapper.setProps({ users })
+  const scroller = wrapper.find('[data-slot="table-container"]').element
+  Object.defineProperty(scroller, 'scrollWidth', { value: 482, configurable: true })
+  Object.defineProperty(scroller, 'clientWidth', { value: 358, configurable: true })
+  await wrapper.setProps({ users: [...users, { ...users[0], id: 3 }] })
+  await new Promise((r) => requestAnimationFrame(r))
+  await flushPromises()
+  expect(wrapper.find('[data-testid="accounts-scroll-hint"]').exists()).toBe(true)
   expect(wrapper.text()).not.toMatch(glyphs)
   wrapper.unmount()
 })
