@@ -29,7 +29,7 @@ the owner's approval. An older design that's already filed keeps working: file i
 under it. If the request adds something people can do and has no feature, stop and send it
 to the owner. Other work needs no plan, unless the owner asks.
 
-The plan comment is short (about 1,000 words): the approach; the data, in the
+The plan comment starts with the heading `## Plan`, exactly, because the picker looks for it. It is short (about 1,000 words): the approach; the data, in the
 [glossary](../../docs/glossary.md)'s terms (never invent a concept); the stories as a
 checklist, in order; and open questions. Test cases, folders and how each example is checked
 go in each story. Judge size by complexity, never by length.

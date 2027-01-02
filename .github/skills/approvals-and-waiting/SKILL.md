@@ -45,6 +45,7 @@ who acts on it.
 | `Stopped: #12: …` | The owner stopped it, or something above it. Start nothing under it. |
 | `Start: #12, plan it in one comment on the feature, then file its stories.` | The approval stands, and the feature has no stories or design yet. |
 | `Start: #12, start #13, its first story.` | The feature's stories are filed and its first hasn't started. |
+| `Start: #12, file its stories from the plan comment, then start the first.` | The feature has its plan comment but no stories yet. File them from the plan. |
 | `Start: #13, file story 1 and story 2, then start story 1.` | The next stories the script will file. It can also list only one of these steps. |
 | `Look: #13.` and a reason | Don't start anything new for it. |
 

@@ -1433,6 +1433,8 @@ class Issues:
         linked = [item for item in self.children(feature["number"]) if is_story(item)]
         open_ones = [item for item in linked if item["state"] == "open"]
         if not linked:
+            if self.has_plan(feature["number"]):
+                return "file its stories from the plan comment, then start the first"
             return "plan it in one comment on the feature, then file its stories"
         if not open_ones:
             if any(finished(item) for item in linked):
@@ -1445,6 +1447,14 @@ class Issues:
             )
         first = self.start_first(feature, linked)
         return f"start {first}" if first else None
+
+    def has_plan(self, feature: int) -> bool:
+        """Return whether the owner's account posted a plan comment on a feature."""
+        return any(
+            same_login(comment["user"], self.policy.owner)
+            and comment["body"].lstrip().startswith("## Plan")
+            for comment in self.github.get_all(f"/issues/{feature}/comments")
+        )
 
     def has_open_design(self, feature: int, designs: list[Issue]) -> bool:
         """Return whether one of a feature's designs is open. Stop if several are."""

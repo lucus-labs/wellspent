@@ -1676,6 +1676,17 @@ def test_a_story_under_a_feature_needs_the_approval_to_stand() -> None:
     assert github.changes == []
 
 
+def test_the_picker_knows_a_feature_already_has_its_plan(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = under_feature(approved(opened(DESIGN)))
+    assert "plan it in one comment" in waiting(github, capsys)
+    github.add_comment(12, "Looks fine", user=user("someone"))
+    assert "plan it in one comment" in waiting(github, capsys)
+    github.add_comment(12, "## Plan\n\nApproach.")
+    assert "file its stories from the plan comment" in waiting(github, capsys)
+
+
 def test_the_picker_starts_the_first_story_of_a_feature_with_no_design(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

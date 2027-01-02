@@ -49,7 +49,7 @@ Possible features. It only sets direction.
   can say `None:` and why. The factory may research more.
 
 **Plan comment (new features).** A new feature has no [Design] issue. The tech lead posts one
-comment on the feature, about 1,000 words: the approach; the data, in the
+comment on the feature, starting with the heading `## Plan` (the picker looks for it), about 1,000 words: the approach; the data, in the
 [glossary](../../../docs/glossary.md)'s terms; the stories as a checklist, in order; and open
 questions. Then it files each story with `#<feature>, story <n>` under `### Design`. A
 story's parent is the feature. `issues.py` checks the feature's approval and the story's own
