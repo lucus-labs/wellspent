@@ -303,7 +303,7 @@ Project must resume within about 10 minutes of that.
 | The approach was wrong, but the requirement is right | Stop. The tech lead posts a new plan comment and updates the unfinished stories. No approval is needed. |
 | A story has two results, or more than the size card allows | The tech lead splits it. |
 | A story needs a guarded folder it doesn't list | Stop. The tech lead updates the story's Folders. |
-| Work with no design needs a guarded file | Carry on, and explain it in the pull request. If the work turns out to be a feature, stop and send it to the owner. |
+| Work with no feature needs a guarded file | Carry on, and explain it in the pull request. If the work turns out to be a feature, stop and send it to the owner. |
 
 Renaming a feature is treated like editing its text. It cancels its approval, so only do it
 once the owner has agreed to the exact new title and text.

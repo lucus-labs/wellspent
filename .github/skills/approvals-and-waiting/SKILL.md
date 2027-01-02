@@ -55,7 +55,7 @@ What to do about a `Look:` line depends on its reason:
 
 - **The approval doesn't stand:** see above.
 - **Every story is finished (or its older design is):** finish the feature, step 9 in the
-  [flow guide](../../guide/flow.md). Never design it again.
+  [flow guide](../../guide/flow.md). Never plan it again.
 - **A design or story was closed without being finished:** ask the owner whether they want
   another. If not, close what's left.
 - **Stories don't match the design, or the design doesn't match its feature:** [change

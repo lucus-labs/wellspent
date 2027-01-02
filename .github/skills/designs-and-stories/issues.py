@@ -1409,7 +1409,7 @@ class Issues:
         """Return what an approved feature needs. Stop if a person should look."""
         self.approved_feature(feature)
         if not feature["title"].startswith(prefix("feature")):
-            raise Stop("Its title must start with `[Feature]` to have a design.")
+            raise Stop("Its title must start with `[Feature]` to be planned.")
         designs = self.designs_of(feature["number"], issues)
         if not designs:
             return self.planned_feature(feature)

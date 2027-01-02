@@ -1345,14 +1345,20 @@ def test_a_feature_needs_one_design_and_only_one(
 ) -> None:
     design = github.issues.pop(13)
     github.sub_issues[12] = []
-    assert waiting(github, capsys) == "Start: #12, plan it in one comment on the feature, then file its stories.\n"
+    assert (
+        waiting(github, capsys)
+        == "Start: #12, plan it in one comment on the feature, then file its stories.\n"
+    )
 
     # One that names the feature counts, even before it's linked.
     github.issues[13] = design
     says = "Look: #13. Design #13 names feature #12, but isn't a sub-issue of it."
     assert waiting(github, capsys).startswith(says)
     design["user"] = user("stranger")
-    assert waiting(github, capsys) == "Start: #12, plan it in one comment on the feature, then file its stories.\n"
+    assert (
+        waiting(github, capsys)
+        == "Start: #12, plan it in one comment on the feature, then file its stories.\n"
+    )
 
     design["user"] = user(OWNER)
     github.add_draft(20, "design", DESIGN.replace("] ", "] Then ", 1))
@@ -1551,7 +1557,10 @@ def test_one_problem_doesnt_hide_other_work(
     github.edited[12] = LATER
     github.add_draft(21, "feature", FEATURE.replace("] ", "] Then ", 1), FEATURE_YES)
     lines = waiting(github, capsys).splitlines()
-    assert lines[0] == "Start: #21, plan it in one comment on the feature, then file its stories."
+    assert (
+        lines[0]
+        == "Start: #21, plan it in one comment on the feature, then file its stories."
+    )
     assert lines[1].startswith("Look: #12. Feature #12 was edited after")
 
 

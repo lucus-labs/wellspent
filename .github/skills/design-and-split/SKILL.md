@@ -56,7 +56,7 @@ Have QA check the draft once. Fix the gaps it finds, and have it check only thos
   the "nothing can be worked out" reasons, story 5 adds them, not story 6.
 - Don't split by layer. "Add the table" and "add the API" aren't stories. If one really
   can't be useful alone, start it "This only prepares for story 2:" and say what it makes
-  possible. A design can have one of those at most.
+  possible. A feature can have one of those at most.
 - Each story's **Folders** lists everything it changes, including docs.
 
 ## The size card
