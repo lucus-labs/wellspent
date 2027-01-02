@@ -453,7 +453,7 @@ collected", a test's name changes from run to run, for example because it includ
 current time. Give that test a fixed `id`.
 
 The tests that need PostgreSQL are skipped unless you set `TEST_DATABASE_URL`. They cover
-sign-in, migrations, shared database access, the household profile. GitHub runs them
+sign-in, migrations, shared database access and the household profile. GitHub runs them
 for each pull request. To run them yourself, start Docker, then run these commands in the
 main folder:
 
